@@ -55,11 +55,4 @@ class DocumentResource extends Resource
             'edit' => EditDocument::route('/{record}/edit'),
         ];
     }
-
-    public static function create($schema, array $data): Model
-    {
-        $data['user_id'] = auth()->id();
-        
-        return static::getModel()::create($data);
-    }
 }
