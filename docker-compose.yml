@@ -115,8 +115,7 @@ services:
     container_name: db-${DOCKER_PROJECT_NAME:-default}
     restart: unless-stopped
     volumes:
-      - ./docker/db/data:/var/lib/postgresql/data
-      - ./docker/db/sql:/docker-entrypoint-initdb.d
+      - postgres_data:/var/lib/postgresql/data
     environment:
       POSTGRES_DB: ${DB_DATABASE:-docwise}
       POSTGRES_USER: ${DB_USERNAME:-docwise}

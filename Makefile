@@ -119,24 +119,30 @@ env: ## Установка переменных окружения
 	  fi; \
 	done
 
-
-
-##############################################################################
-# DOCKER
-##############################################################################
-
 .PHONY: init
 init: ## Инициализация проекта
 	@echo "Инициализация проекта..."
 	$(MAKE) env
 	$(DOCKER_COMPOSE) build
 	$(DOCKER_COMPOSE) up -d
+	@echo "Ожидание готовности БД..."
+	@ATTEMPTS=60; \
+	until $(DOCKER_COMPOSE) exec -T db sh -lc 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" >/dev/null 2>&1'; do \
+	  printf "."; \
+	  ATTEMPTS=$$((ATTEMPTS-1)); \
+	  if [ $$ATTEMPTS -le 0 ]; then \
+	    echo ""; \
+	    echo "$(COLOR_ERROR)❌ БД не готова (таймаут)$(COLOR_RESET)"; \
+	    exit 1; \
+	  fi; \
+	  sleep 1; \
+	done; \
+	echo ""; \
+	echo "$(COLOR_SUCCESS)✅ БД готова$(COLOR_RESET)"
 	$(MAKE) backend key
-	$(MAKE) backend clear
 	$(MAKE) backend migrate
 	$(MAKE) backend seed
-
-.PHONY: up
+	$(MAKE) backend clear
 up: ## Создание и запуск контейнеров
 	@echo "Создание и запуск контейнеров..."
 	@$(DOCKER_COMPOSE) up -d || (echo "$(COLOR_ERROR)❌ Ошибка при запуске контейнеров$(COLOR_RESET)" && exit 1)
