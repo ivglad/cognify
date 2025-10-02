@@ -29,7 +29,11 @@
 ## Демо
 👉 [Попробовать демо-версию. (v0.x)](https://docwise.analyticumplus.ru/)
 
-## Установка и запуск (Linux/WSL)
+## Установка и запуск
+
+<details >
+<summary><b>Linux/WSL</b></summary>
+
 ```bash
 git clone https://github.com/void-environment/docwise.git --branch=1.x
 ```
@@ -67,3 +71,5 @@ php artisan serve
 ```bash
 sudo apt-get install php-sqlite3
 ```
+
+</details>
