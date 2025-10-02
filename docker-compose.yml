@@ -1,0 +1,169 @@
+services:
+  nginx:
+    build:
+      context: ./docker/nginx
+      dockerfile: Dockerfile
+    container_name: nginx-${DOCKER_PROJECT_NAME:-default}
+    restart: always
+    tty: true
+    volumes:
+      - ./backend:/var/www/backend:ro
+      - backend_storage:/var/www/backend/storage:ro
+    ports:
+      - ${HOST_FRONTEND_PORT}:80
+    env_file:
+      - ./.env
+    networks:
+      - default-network
+    depends_on:
+      - frontend
+      - backend
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 1G
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "--no-verbose",
+          "--tries=1",
+          "--spider",
+          "http://localhost:80",
+        ]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    command: >
+      sh -c "ln -sf /dev/stdout /var/log/nginx/access.log &&
+             ln -sf /dev/stderr /var/log/nginx/error.log &&
+             nginx -g 'daemon off;'"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: ./docker/frontend/Dockerfile
+      args:
+        APP_UID: ${APP_UID:-1000}
+        APP_GID: ${APP_GID:-1000}
+    container_name: frontend-${DOCKER_PROJECT_NAME:-default}
+    restart: unless-stopped
+    volumes:
+      - ./frontend:/var/www/frontend
+      - frontend_dependencies:/var/www/frontend/node_modules
+      - frontend_npm_cache:/home/node/.npm
+    env_file:
+      - ./frontend/.env
+    networks:
+      - default-network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 2G
+
+  backend:
+    build:
+      context: .
+      dockerfile: ./docker/backend/Dockerfile
+      args:
+        APP_UID: ${APP_UID:-1000}
+        APP_GID: ${APP_GID:-1000}
+    container_name: backend-${DOCKER_PROJECT_NAME:-default}
+    restart: unless-stopped
+    volumes:
+      - ./backend:/var/www/backend
+      - backend_vendor:/var/www/backend/vendor
+      - backend_storage:/var/www/backend/storage
+      - backend_bootstrap_cache:/var/www/backend/bootstrap/cache
+    env_file:
+      - ./.env
+      - ./backend/.env
+    networks:
+      - default-network
+    depends_on:
+      - db
+      # - redis
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 3G
+
+  db:
+    build:
+      context: .
+      dockerfile: docker/db/Dockerfile
+    container_name: db-${DOCKER_PROJECT_NAME:-default}
+    restart: unless-stopped
+    volumes:
+      - ./docker/db/data:/var/lib/postgresql/data
+      - ./docker/db/sql:/docker-entrypoint-initdb.d
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-docwise}
+      POSTGRES_USER: ${DB_USERNAME:-docwise}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-password}
+    env_file:
+      - ./backend/.env
+    networks:
+      - default-network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 8G
+
+  # redis:
+  #   image: redis:7-alpine
+  #   container_name: redis-${DOCKER_PROJECT_NAME:-default}
+  #   restart: unless-stopped
+  #   volumes:
+  #     - redis_data:/data
+  #   networks:
+  #     - default-network
+  #   logging:
+  #     driver: "json-file"
+  #     options:
+  #       max-size: "10m"
+  #       max-file: "3"
+  #   deploy:
+  #     resources:
+  #       limits:
+  #         cpus: "0.5"
+  #         memory: 512M
+
+volumes:
+  frontend_dependencies:
+  frontend_npm_cache:
+  backend_vendor:
+  backend_storage:
+  backend_bootstrap_cache:
+  postgres_data:
+  # redis_data:
+
+networks:
+  default-network:
+    driver: bridge

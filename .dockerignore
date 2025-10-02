@@ -1,0 +1,66 @@
+# VCS
+.git
+.gitmodules
+.gitignore
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/
+
+# Env files (keep example)
+.env
+.env.*
+!.env.example
+
+# Node.js caches and deps (monorepo-safe)
+**/node_modules/
+**/.npm
+**/.pnpm-store
+**/.yarn
+**/.yarn/cache
+**/.yarn/patches
+**/.yarn/releases
+**/.yarn/unplugged
+**/.yarn/build-state.yml
+**/.yarn/install-state.gz
+**/npm-debug.log*
+**/yarn-error.log*
+
+# PHP vendor
+**/vendor/
+
+# Laravel storage (runtime artifacts)
+backend/storage/framework/cache/**
+backend/storage/framework/sessions/**
+backend/storage/framework/views/**
+backend/storage/logs/**
+backend/storage/debugbar/**
+backend/.phpunit.cache/
+backend/bootstrap/cache/*.php
+
+# Frontend build artifacts (будут собираться внутри контейнера)
+backend/public/dist/**
+
+# Coverage / temp / misc
+coverage/
+dist/
+.tmp/
+tmp/
+
+# Docker noise
+*.pid
+*.seed
+*.log
+**/*.log
+Dockerfile.old
+**/.docker-temp/**
+docker-compose*.log
+
+# Database persistent data (should never be in build context)
+docker/db/data/
+docker/db/data/pgdata/
+docker/db/backups/

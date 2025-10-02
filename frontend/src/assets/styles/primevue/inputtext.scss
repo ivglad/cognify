@@ -1,0 +1,43 @@
+@layer preset {
+  :root {
+    --p-inputtext-app-min-width: 10rem;
+    --p-inputtext-app-min-height: 3.25rem;
+    --p-inputtext-app-sm-min-width: 6rem;
+    --p-inputtext-app-sm-min-height: 3.2rem;
+    --p-inputtext-app-sm-font-size: 1.2rem;
+    --p-inputtext-app-lg-min-height: 5.2rem;
+  }
+
+  .p-inputtext {
+    width: 100%;
+    &:not(.p-inputtext-sm):not(.p-inputtext-lg) {
+      min-height: var(--p-inputtext-app-min-height);
+    }
+    &:not(:disabled):not(.p-invalid) {
+      &:placeholder-shown,
+      &::placeholder {
+        color: var(--p-inputtext-placeholder-color);
+      }
+    }
+    &:placeholder-shown,
+    &::placeholder {
+      color: var(--p-surface-200);
+    }
+    &.p-invalid {
+      color: var(--p-inputtext-invalid-placeholder-color);
+    }
+  }
+
+  .p-inputtext-sm {
+    min-height: var(--p-inputtext-app-sm-min-height);
+    font-size: var(--p-inputtext-app-sm-font-size);
+  }
+
+  .p-inputtext-lg {
+    min-height: var(--p-inputtext-app-lg-min-height);
+  }
+
+  .p-inputwrapper {
+    width: 100%;
+  }
+}

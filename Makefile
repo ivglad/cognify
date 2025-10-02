@@ -1,0 +1,259 @@
+.ONESHELL: ;
+.NOTPARALLEL: ;
+default: help;
+
+# Автоматическое определение UID/GID текущего пользователя
+export APP_UID ?= $(shell id -u)
+export APP_GID ?= $(shell id -g)
+
+# Переменные для повторяющихся команд
+DOCKER_PROJECT = $(shell grep DOCKER_PROJECT_NAME .env | cut -d '=' -f2 2>/dev/null || echo "default")
+DOCKER_COMPOSE = docker compose
+DOCKER_COMPOSE_EXEC = $(DOCKER_COMPOSE) exec
+DOCKER_COMPOSE_EXEC_APP = $(DOCKER_COMPOSE) exec --user app
+ARTISAN = $(DOCKER_COMPOSE_EXEC_APP) backend php artisan
+
+ENV_TEMPLATE_PAIRS = \
+  .env:.env.example \
+  backend/.env:backend/.env.example \
+  frontend/.env:frontend/.env.example
+
+# Цвета для вывода
+COLOR_RESET = \033[0m
+COLOR_INFO = \033[36m
+COLOR_SUCCESS = \033[32m
+COLOR_WARNING = \033[33m
+COLOR_ERROR = \033[31m
+
+# Определение списков доступных команд
+define FRONTEND_COMMANDS
+  console - Открыть консоль фронтенда
+  logs    - Посмотреть логи фронтенда
+  dev     - Запуск фронтенда в режиме разработки
+  build   - Сборка frontend-образа
+endef
+export FRONTEND_COMMANDS
+
+define BACKEND_COMMANDS
+  console - Открыть консоль бэкенда
+  logs    - Посмотреть логи бэкенда
+  clear   - Очистка кэша приложения
+  migrate - Прогон миграций
+  seed    - Прогон сидов
+  refresh - Полное обновление схемы БД
+  key     - Генерация APP_KEY
+  build   - Сборка backend-образа
+endef
+export BACKEND_COMMANDS
+
+FRONTEND_KNOWN_ARGS := console logs dev build
+BACKEND_KNOWN_ARGS := console logs clear migrate seed refresh key build
+FRONTEND_CMD :=
+FRONTEND_EXTRA_ARGS :=
+BACKEND_CMD :=
+BACKEND_EXTRA_ARGS :=
+define REQUIRE_SERVICE
+  if ! $(DOCKER_COMPOSE) ps --services --filter "status=running" | grep -q "^$(1)$$"; then \
+    echo "$(COLOR_ERROR)❌ Сервис $(1) не запущен$(COLOR_RESET)"; \
+    echo "$(COLOR_INFO)💡 Запустите контейнеры: make up$(COLOR_RESET)"; \
+    exit 1; \
+  fi
+endef
+
+# Получение аргументов командной строки
+ifeq (build,$(firstword $(MAKECMDGOALS)))
+  # Для build берем первый аргумент после build как имя сервиса
+  BUILD_ARGS := $(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS))
+  # Убираем эти цели из обработки, чтобы избежать ошибок "No rule to make target"
+  ifneq ($(BUILD_ARGS),)
+    $(eval $(BUILD_ARGS):;@:)
+  endif
+endif
+
+# Обработка аргументов для команд frontend и backend
+ifeq (frontend,$(firstword $(MAKECMDGOALS)))
+  FRONTEND_CMD := $(word 2,$(MAKECMDGOALS))
+  FRONTEND_EXTRA_ARGS := $(wordlist 3,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS))
+  ifneq ($(strip $(FRONTEND_CMD)),)
+    override MAKECMDGOALS := $(filter-out $(FRONTEND_CMD) $(FRONTEND_EXTRA_ARGS),$(MAKECMDGOALS))
+  endif
+endif
+
+ifeq (backend,$(firstword $(MAKECMDGOALS)))
+  BACKEND_CMD := $(word 2,$(MAKECMDGOALS))
+  BACKEND_EXTRA_ARGS := $(wordlist 3,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS))
+  ifneq ($(strip $(BACKEND_CMD)),)
+    override MAKECMDGOALS := $(filter-out $(BACKEND_CMD) $(BACKEND_EXTRA_ARGS),$(MAKECMDGOALS))
+    $(eval $(BACKEND_CMD):;@:)
+  endif
+endif
+
+##############################################################################
+# БАЗОВЫЕ КОМАНДЫ
+##############################################################################
+
+.PHONY: help
+help: ## Информация о доступных командах
+	@egrep -h '\s##\s' Makefile | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "$(COLOR_INFO)%-20s$(COLOR_RESET) %s\n", $$1, $$2}'
+	@echo ""
+	@echo "$(COLOR_INFO)Доступные подкоманды:$(COLOR_RESET)"
+	@echo ""
+	@echo "$(COLOR_INFO)frontend [команда]:$(COLOR_RESET)"
+	@echo "$$FRONTEND_COMMANDS"
+	@echo ""
+	@echo "$(COLOR_INFO)backend [команда]:$(COLOR_RESET)"
+	@echo "$$BACKEND_COMMANDS"
+	@echo ""
+	
+.PHONY: env
+env: ## Установка переменных окружения
+	@echo "Установка переменных окружения..."
+	@for pair in $(ENV_TEMPLATE_PAIRS); do \
+	  dest=$${pair%%:*}; \
+	  src=$${pair##*:}; \
+	  if [ ! -f "$$dest" ]; then \
+	    cp "$$src" "$$dest"; \
+	    echo "Создан $$dest"; \
+	  else \
+	    echo "$$dest уже существует"; \
+	  fi; \
+	done
+
+
+
+##############################################################################
+# DOCKER
+##############################################################################
+
+.PHONY: init
+init: ## Инициализация проекта
+	@echo "Инициализация проекта..."
+	$(MAKE) env
+	$(DOCKER_COMPOSE) build
+	$(DOCKER_COMPOSE) up -d
+	$(MAKE) backend key
+	$(MAKE) backend clear
+	$(MAKE) backend migrate
+	$(MAKE) backend seed
+
+.PHONY: up
+up: ## Создание и запуск контейнеров
+	@echo "Создание и запуск контейнеров..."
+	@$(DOCKER_COMPOSE) up -d || (echo "$(COLOR_ERROR)❌ Ошибка при запуске контейнеров$(COLOR_RESET)" && exit 1)
+
+.PHONY: down
+down: ## Остановка и удаление контейнеров
+	@echo "Остановка и удаление контейнеров..."
+	@$(DOCKER_COMPOSE) down || (echo "$(COLOR_ERROR)❌ Ошибка при остановке контейнеров$(COLOR_RESET)" && exit 1)
+
+.PHONY: restart
+restart: ## Перезапуск контейнеров
+	@echo "Перезапуск контейнеров..."
+	@$(DOCKER_COMPOSE) restart
+
+##############################################################################
+# ФРОНТЕНД
+##############################################################################
+
+.PHONY: frontend
+frontend: ## Выполнение команд для фронтенда, использование: make frontend [команда]
+	@if [ -z "$(FRONTEND_CMD)" ]; then \
+		echo "$(COLOR_ERROR)Требуется указать команду. Использование: make frontend [команда]$(COLOR_RESET)"; \
+		echo "Доступные команды:"; \
+		echo "$$FRONTEND_COMMANDS"; \
+		exit 1; \
+	elif [ -n "$(FRONTEND_EXTRA_ARGS)" ]; then \
+		echo "$(COLOR_ERROR)Передано слишком много аргументов: $(FRONTEND_CMD) $(FRONTEND_EXTRA_ARGS)$(COLOR_RESET)"; \
+		echo "Использование: make frontend [команда]"; \
+		exit 1; \
+	elif ! printf '%s\n' $(FRONTEND_KNOWN_ARGS) | grep -qx "$(FRONTEND_CMD)"; then \
+		echo "$(COLOR_ERROR)Неизвестная команда: $(FRONTEND_CMD)$(COLOR_RESET)"; \
+		echo "Доступные команды:"; \
+		echo "$$FRONTEND_COMMANDS"; \
+		exit 1; \
+	else \
+		$(MAKE) --no-print-directory frontend-$(FRONTEND_CMD); \
+	fi
+
+.PHONY: frontend-console frontend-logs frontend-dev frontend-build
+frontend-console:
+	@$(call REQUIRE_SERVICE,frontend)
+	@$(DOCKER_COMPOSE_EXEC) frontend bash
+
+frontend-logs:
+	@$(call REQUIRE_SERVICE,frontend)
+	@echo "Логи фронтенда..."
+
+frontend-dev:
+	@$(call REQUIRE_SERVICE,frontend)
+	@echo "Запуск фронтенда в режиме разработки..."
+	@$(DOCKER_COMPOSE_EXEC) frontend npm run dev
+
+frontend-build:
+	@echo "Сборка frontend-образа..."
+	@$(DOCKER_COMPOSE) build frontend
+
+##############################################################################
+# БЭКЕНД
+##############################################################################
+
+.PHONY: backend
+backend: ## Выполнение команд для бэкенда, использование: make backend [команда]
+	@if [ -z "$(BACKEND_CMD)" ]; then \
+		echo "$(COLOR_ERROR)Требуется указать команду. Использование: make backend [команда]$(COLOR_RESET)"; \
+		echo "Доступные команды:"; \
+		echo "$$BACKEND_COMMANDS"; \
+		exit 1; \
+	elif [ -n "$(BACKEND_EXTRA_ARGS)" ]; then \
+		echo "$(COLOR_ERROR)Передано слишком много аргументов: $(BACKEND_CMD) $(BACKEND_EXTRA_ARGS)$(COLOR_RESET)"; \
+		echo "Использование: make backend [команда]"; \
+		exit 1; \
+	elif ! printf '%s\n' $(BACKEND_KNOWN_ARGS) | grep -qx "$(BACKEND_CMD)"; then \
+		echo "$(COLOR_ERROR)Неизвестная команда: $(BACKEND_CMD)$(COLOR_RESET)"; \
+		echo "Доступные команды:"; \
+		echo "$$BACKEND_COMMANDS"; \
+		exit 1; \
+	else \
+		$(MAKE) --no-print-directory backend-$(BACKEND_CMD); \
+	fi
+
+.PHONY: backend-console backend-logs backend-clear backend-migrate backend-seed backend-refresh backend-key backend-build
+backend-console:
+	@$(call REQUIRE_SERVICE,backend)
+	@echo "Открытие консоли бэкенда..."
+	@$(DOCKER_COMPOSE_EXEC) backend bash
+
+backend-logs:
+	@$(call REQUIRE_SERVICE,backend)
+	@echo "Логи бэкенда..."
+	@$(DOCKER_COMPOSE) logs -f backend
+
+backend-clear:
+	@$(call REQUIRE_SERVICE,backend)
+	@echo "Очистка кешей и пересборка автодискавери..."
+	@$(ARTISAN) optimize:clear
+	@$(ARTISAN) package:discover --ansi
+
+backend-migrate:
+	@$(call REQUIRE_SERVICE,backend)
+	@echo "Прогон миграций..."
+	@$(ARTISAN) migrate --force
+
+backend-seed:
+	@$(call REQUIRE_SERVICE,backend)
+	@echo "Прогон сидов..."
+	@$(ARTISAN) db:seed --force
+
+backend-refresh:
+	@$(call REQUIRE_SERVICE,backend)
+	@echo "Повторный прогон миграций и сидов..."
+	@$(ARTISAN) migrate:fresh --seed --force
+
+backend-key:
+	@$(call REQUIRE_SERVICE,backend)
+	@echo "Генерация APP_KEY..."
+	@$(ARTISAN) key:generate --force
+
+backend-build:
+	@echo "Сборка backend-образа..."
+	@$(DOCKER_COMPOSE) build backend
