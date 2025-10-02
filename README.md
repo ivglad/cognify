@@ -21,9 +21,49 @@
 
 </div>
 
+- [Fast, flexible and pragmatic, PHP powers everything. 8.2+](https://www.php.net/)
 - [Laravel is a web application framework.](https://laravel.com/docs/12.x)
 - [Filament is a Server-Driven UI (SDUI) framework for Laravel.](https://filamentphp.com/docs/4.x/)
 - [Spatie is user permissions and roles in a database.](https://spatie.be/docs/laravel-permission/v6/)
 
 ## Демо
 👉 [Попробовать демо-версию. (v0.x)](https://docwise.analyticumplus.ru/)
+
+## Установка и запуск (Linux/WSL)
+```bash
+git clone https://github.com/void-environment/docwise.git --branch=1.x
+```
+
+```bash
+cd backend
+```
+
+```bash
+php artisan composer install
+```
+
+```bash
+npm install && npm run build
+```
+
+```bash
+cp .env.example .env
+```
+
+```bash
+php artisan key:generate
+```
+
+```bash
+composer run dev
+```
+
+```bash
+php artisan serve
+```
+
+### Для разработки потребуется SQLite PHP extension, например: 
+
+```bash
+sudo apt-get install php-sqlite3
+```
