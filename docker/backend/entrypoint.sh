@@ -9,5 +9,8 @@ mkdir -p storage/framework/{cache,sessions,views} \
          storage/logs \
          bootstrap/cache
 
+# Обновляем autoload для корректной работы с классами
+composer dump-autoload --optimize
+
 # Запускаем переданную команду
 exec "$@"
