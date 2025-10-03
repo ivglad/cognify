@@ -16,7 +16,6 @@ class Document extends Model implements HasMedia
 
     protected $fillable = [
         'name',
-        'file',
         'user_id',
     ];
 
