@@ -76,11 +76,15 @@ sudo apt-get install php-sqlite3
 ### Dedoc
 
 ```bash
-cd services/rad/dedoc
+cd services/rag/dedoc
 ```
 
 ```bash
 docker compose up --build
 ```
+
+### После установки будут доступны:
+- http://127.0.0.1:8000/dedoc - тестирование парсера
+- http://127.0.0.1:8000/admin - админ панель filament
 
 </details>
