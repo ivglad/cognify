@@ -38,7 +38,7 @@ class AdminPanelProvider extends PanelProvider
                 'danger' =>     Color::Rose,
                 'gray' =>       Color::Gray,
                 'info' =>       Color::Blue,
-                'primary' =>    Color::Purple,
+                'primary' =>    Color::hex('#0C8CE9'),
                 'success' =>    Color::Emerald,
                 'warning' =>    Color::Orange,
             ])
