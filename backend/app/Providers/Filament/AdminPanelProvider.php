@@ -30,7 +30,7 @@ class AdminPanelProvider extends PanelProvider
             ->login()
             ->darkMode()
             ->brandName('Docwise')
-            ->brandLogo(asset('logo-light.svg'))
+            ->brandLogo(asset('images/logo-light.svg'))
             ->colors([
                 'danger' =>     Color::Rose,
                 'gray' =>       Color::Gray,

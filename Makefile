@@ -150,8 +150,9 @@ init: ## Инициализация проекта
 	   printf 'HOST_UID=%s\nHOST_GID=%s\n' "$$HOST_UID" "$$HOST_GID" > .env; \
 	 fi
 	$(DOCKER_COMPOSE) build
-	$(DOCKER_COMPOSE) up -d
 	$(MAKE) deps-check
+	$(DOCKER_COMPOSE) up -d
+	$(MAKE) backend key
 	@echo "Ожидание готовности БД..."
 	@ATTEMPTS=60; \
 	until $(DOCKER_COMPOSE) exec -T db sh -lc 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" >/dev/null 2>&1'; do \
@@ -166,10 +167,12 @@ init: ## Инициализация проекта
 	done; \
 	echo ""; \
 	echo "$(COLOR_SUCCESS)✅ БД готова$(COLOR_RESET)"
-	$(MAKE) backend key
 	$(MAKE) backend migrate
 	$(MAKE) backend seed
 	$(MAKE) backend clear
+	$(DOCKER_COMPOSE) restart
+
+.PHONY: up
 up: ## Создание и запуск контейнеров
 	@echo "Создание и запуск контейнеров..."
 	$(MAKE) deps-check
