@@ -28,10 +28,7 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login()
-            ->colors([
-                'primary' => Color::Amber,
-            ])
-
+            ->darkMode()
             ->brandName('Docwise')
             ->brandLogo(asset('logo.png'))
             ->colors([
