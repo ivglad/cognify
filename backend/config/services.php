@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    'dedoc' => [
+        'url' => env('DEDOC_URL', 'http://localhost:1231'),
+        'timeout' => env('DEDOC_TIMEOUT', 300),
+    ],
+
 ];
