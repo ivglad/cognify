@@ -21,6 +21,7 @@
 
 </div>
 
+- [Dedoc the system for document structure extraction](https://dedoc.readthedocs.io/en/latest/)
 - [Fast, flexible and pragmatic, PHP powers everything. 8.2+](https://www.php.net/)
 - [Laravel is a web application framework.](https://laravel.com/docs/12.x)
 - [Filament is a Server-Driven UI (SDUI) framework for Laravel.](https://filamentphp.com/docs/4.x/)
@@ -70,6 +71,16 @@ php artisan serve
 
 ```bash
 sudo apt-get install php-sqlite3
+```
+
+### Dedoc
+
+```bash
+cd services/rad/dedoc
+```
+
+```bash
+docker compose up --build
 ```
 
 </details>
