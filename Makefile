@@ -1,17 +1,31 @@
+# Проверка наличия зависимостей
+FRONTEND_NODE_MODULES := $(wildcard frontend/node_modules/.pnpm) $(wildcard frontend/node_modules)
+
+
+.PHONY: deps-check
+deps-check: ## Проверка наличия зависимостей и автоматическая доустановка
+	@if ! $(DOCKER_COMPOSE) run --rm --no-deps --user app:app --entrypoint sh backend -c "test -f vendor/autoload.php" >/dev/null 2>&1; then \
+		echo "$(COLOR_WARNING)PHP-зависимости отсутствуют — выполняю composer install...$(COLOR_RESET)"; \
+		$(MAKE) backend install; \
+	else \
+		echo "$(COLOR_SUCCESS)PHP-зависимости готовы$(COLOR_RESET)"; \
+	fi
+	@if [ ! -x "frontend/node_modules/.bin/vite" ]; then \
+		echo "$(COLOR_WARNING)Vite не найден — выполняю npm install...$(COLOR_RESET)"; \
+		$(MAKE) frontend install; \
+	else \
+		echo "$(COLOR_SUCCESS)npm-зависимости готовы (vite обнаружен)$(COLOR_RESET)"; \
+	fi
+
 .ONESHELL: ;
 .NOTPARALLEL: ;
 default: help;
-
-# Автоматическое определение UID/GID текущего пользователя
-export APP_UID ?= $(shell id -u)
-export APP_GID ?= $(shell id -g)
 
 # Переменные для повторяющихся команд
 DOCKER_PROJECT = $(shell grep DOCKER_PROJECT_NAME .env | cut -d '=' -f2 2>/dev/null || echo "default")
 DOCKER_COMPOSE = docker compose
 DOCKER_COMPOSE_EXEC = $(DOCKER_COMPOSE) exec
-DOCKER_COMPOSE_EXEC_APP = $(DOCKER_COMPOSE) exec --user app
-ARTISAN = $(DOCKER_COMPOSE_EXEC_APP) backend php artisan
+ARTISAN = $(DOCKER_COMPOSE) exec --user app:app backend php artisan
 
 ENV_TEMPLATE_PAIRS = \
   .env:.env.example \
@@ -31,6 +45,7 @@ define FRONTEND_COMMANDS
   logs    - Посмотреть логи фронтенда
   dev     - Запуск фронтенда в режиме разработки
   build   - Сборка frontend-образа
+  install - Установка npm-зависимостей
 endef
 export FRONTEND_COMMANDS
 
@@ -43,11 +58,12 @@ define BACKEND_COMMANDS
   refresh - Полное обновление схемы БД
   key     - Генерация APP_KEY
   build   - Сборка backend-образа
+  install - Установка PHP-зависимостей
 endef
 export BACKEND_COMMANDS
 
-FRONTEND_KNOWN_ARGS := console logs dev build
-BACKEND_KNOWN_ARGS := console logs clear migrate seed refresh key build
+FRONTEND_KNOWN_ARGS := console logs dev build install
+BACKEND_KNOWN_ARGS := console logs clear migrate seed refresh key build install
 FRONTEND_CMD :=
 FRONTEND_EXTRA_ARGS :=
 BACKEND_CMD :=
@@ -76,6 +92,7 @@ ifeq (frontend,$(firstword $(MAKECMDGOALS)))
   FRONTEND_EXTRA_ARGS := $(wordlist 3,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS))
   ifneq ($(strip $(FRONTEND_CMD)),)
     override MAKECMDGOALS := $(filter-out $(FRONTEND_CMD) $(FRONTEND_EXTRA_ARGS),$(MAKECMDGOALS))
+    $(eval $(FRONTEND_CMD):;@:)
   endif
 endif
 
@@ -123,8 +140,18 @@ env: ## Установка переменных окружения
 init: ## Инициализация проекта
 	@echo "Инициализация проекта..."
 	$(MAKE) env
+	@HOST_UID=$$(id -u); HOST_GID=$$(id -g); TMP_FILE=$$(mktemp); \
+	 echo "Обновление .env значениями HOST_UID/HOST_GID..."; \
+	 if [ -f .env ]; then \
+	   grep -v '^HOST_UID=' .env | grep -v '^HOST_GID=' > $$TMP_FILE; \
+	   printf 'HOST_UID=%s\nHOST_GID=%s\n' "$$HOST_UID" "$$HOST_GID" >> $$TMP_FILE; \
+	   mv $$TMP_FILE .env; \
+	 else \
+	   printf 'HOST_UID=%s\nHOST_GID=%s\n' "$$HOST_UID" "$$HOST_GID" > .env; \
+	 fi
 	$(DOCKER_COMPOSE) build
 	$(DOCKER_COMPOSE) up -d
+	$(MAKE) deps-check
 	@echo "Ожидание готовности БД..."
 	@ATTEMPTS=60; \
 	until $(DOCKER_COMPOSE) exec -T db sh -lc 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" >/dev/null 2>&1'; do \
@@ -145,6 +172,7 @@ init: ## Инициализация проекта
 	$(MAKE) backend clear
 up: ## Создание и запуск контейнеров
 	@echo "Создание и запуск контейнеров..."
+	$(MAKE) deps-check
 	@$(DOCKER_COMPOSE) up -d || (echo "$(COLOR_ERROR)❌ Ошибка при запуске контейнеров$(COLOR_RESET)" && exit 1)
 
 .PHONY: down
@@ -182,6 +210,7 @@ frontend: ## Выполнение команд для фронтенда, исп
 	fi
 
 .PHONY: frontend-console frontend-logs frontend-dev frontend-build
+.PHONY: frontend-install
 frontend-console:
 	@$(call REQUIRE_SERVICE,frontend)
 	@$(DOCKER_COMPOSE_EXEC) frontend bash
@@ -198,6 +227,10 @@ frontend-dev:
 frontend-build:
 	@echo "Сборка frontend-образа..."
 	@$(DOCKER_COMPOSE) build frontend
+
+frontend-install:
+	@echo "Установка npm-зависимостей (frontend)..."
+	@$(DOCKER_COMPOSE) run --rm --no-deps frontend npm install --no-audit --no-fund
 
 ##############################################################################
 # БЭКЕНД
@@ -224,10 +257,11 @@ backend: ## Выполнение команд для бэкенда, испол�
 	fi
 
 .PHONY: backend-console backend-logs backend-clear backend-migrate backend-seed backend-refresh backend-key backend-build
+.PHONY: backend-install
 backend-console:
 	@$(call REQUIRE_SERVICE,backend)
 	@echo "Открытие консоли бэкенда..."
-	@$(DOCKER_COMPOSE_EXEC) backend bash
+	@$(DOCKER_COMPOSE) exec --user app:app backend bash
 
 backend-logs:
 	@$(call REQUIRE_SERVICE,backend)
@@ -263,3 +297,7 @@ backend-key:
 backend-build:
 	@echo "Сборка backend-образа..."
 	@$(DOCKER_COMPOSE) build backend
+
+backend-install:
+	@echo "Установка PHP-зависимостей (backend)..."
+	@$(DOCKER_COMPOSE) run --rm --no-deps --user app:app backend composer install --prefer-dist --no-interaction

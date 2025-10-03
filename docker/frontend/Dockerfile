@@ -13,19 +13,12 @@ RUN --mount=type=cache,target=/root/.npm \
 
 FROM node:22-alpine
 
-# Аргументы для выравнивания UID/GID с хостом
-ARG APP_UID=1000
-ARG APP_GID=1000
-
-RUN apk add --no-cache tini curl shadow \
-    && usermod -u ${APP_UID} node \
-    && groupmod -g ${APP_GID} node \
-    && chown -R node:node /home/node
+RUN apk add --no-cache tini curl shadow
 
 WORKDIR /var/www/frontend
 
-COPY --from=builder --chown=node:node /build/node_modules ./node_modules
-COPY --chown=node:node frontend/package*.json ./
+COPY --from=builder /build/node_modules ./node_modules
+COPY frontend/package*.json ./
 
 # Entrypoint для установки umask
 COPY docker/frontend/entrypoint.sh /usr/local/bin/entrypoint.sh

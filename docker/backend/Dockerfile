@@ -38,16 +38,6 @@ RUN composer install \
 
 FROM php:8.4-fpm-alpine
 
-# Аргументы для выравнивания UID/GID с хостом
-ARG APP_UID=1000
-ARG APP_GID=1000
-
-# Создаем пользователя/группу с нужными UID/GID и настраиваем php-fpm
-RUN addgroup -g ${APP_GID} -S app \
-    && adduser -u ${APP_UID} -S -G app app \
-    && sed -i "s/^user = .*/user = app/" /usr/local/etc/php-fpm.d/www.conf \
-    && sed -i "s/^group = .*/group = app/" /usr/local/etc/php-fpm.d/www.conf
-
 # Рантайм пакеты
 RUN apk add --no-cache \
     unzip \
@@ -63,6 +53,14 @@ RUN apk add --no-cache \
     libzip \
     icu-libs \
     libffi
+
+# UID/GID для пользователя приложения (сопоставляется с UID/GID хоста)
+ARG APP_UID=1000
+ARG APP_GID=1000
+
+# Создание системной группы/пользователя app с заданными UID/GID
+RUN addgroup -g ${APP_GID} -S app \
+    && adduser -u ${APP_UID} -S -G app -H -D app
 
 # Сборочные зависимости и dev-библиотеки для сборки PHP-расширений/PECL
 RUN set -eux; \
@@ -92,6 +90,17 @@ RUN set -eux; \
     && docker-php-ext-enable redis \
     && apk del .build-deps
 
+# Конфигурация php-fpm: запуск под app и логирование в stdout/stderr
+RUN set -eux; \
+    { \
+      echo 'catch_workers_output = yes'; \
+      echo 'access.log = /proc/self/fd/2'; \
+    } > /usr/local/etc/php-fpm.d/zz-docker-logging.conf; \
+    sed -ri 's/^user = .*/user = app/' /usr/local/etc/php-fpm.d/www.conf; \
+    sed -ri 's/^group = .*/group = app/' /usr/local/etc/php-fpm.d/www.conf; \
+    sed -ri 's/^;?listen\.owner = .*/listen.owner = app/' /usr/local/etc/php-fpm.d/www.conf || true; \
+    sed -ri 's/^;?listen\.group = .*/listen.group = app/' /usr/local/etc/php-fpm.d/www.conf || true
+
 # Устанавливаем Composer в финальном образе, чтобы entrypoint мог управлять автозагрузкой и кешем
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 
@@ -100,23 +109,21 @@ RUN mkdir -p /var/log/supervisor
 WORKDIR /var/www/backend
 
 # Копируем исходники приложения
-COPY --chown=app:app ./backend .
+COPY ./backend .
 
 # Копируем PHP-зависимости из composer-builder (после исходников, чтобы не перезаписать vendor)
-COPY --chown=app:app --from=composer-builder /app/vendor ./vendor
+COPY --from=composer-builder /app/vendor ./vendor
 
 # Копируем собранные фронтенд-артефакты (laravel-vite-plugin по умолчанию -> public/build)
-COPY --chown=app:app --from=node-builder /app/public/build ./public/build
+COPY --from=node-builder /app/public/build ./public/build
 
-# Создаем необходимые директории с правильными правами
+# Создаем необходимые директории с правами по умолчанию
 RUN mkdir -p storage/framework/{cache,sessions,views} \
              storage/logs \
-             bootstrap/cache \
-    && chown -R app:app storage bootstrap/cache \
-    && chmod -R 775 storage bootstrap/cache
+             bootstrap/cache
 
 # Копируем конфигурационные файлы
-COPY --chown=app:app docker/backend/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
+COPY docker/backend/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 COPY docker/backend/entrypoint.sh /usr/local/bin/entrypoint.sh
 
 # Делаем entrypoint исполняемым

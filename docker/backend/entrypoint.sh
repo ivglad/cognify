@@ -1,21 +1,32 @@
 #!/bin/sh
 set -e
 
-# Устанавливаем umask для разрешения группе на запись
 umask 0002
 
 # Обеспечиваем наличие критичных директорий
-mkdir -p storage/framework/{cache,sessions,views} \
-         storage/logs \
-         bootstrap/cache
+mkdir -p \
+  storage/framework/cache \
+  storage/framework/sessions \
+  storage/framework/views \
+  storage/logs \
+  bootstrap/cache \
+  vendor
 
-# Логи php-fpm в файлы внутри приложения
-sed -i 's~^\s*error_log\s*=.*~error_log = /var/www/backend/storage/logs/php-fpm.log~' /usr/local/etc/php-fpm.d/docker.conf || true
-sed -i 's~^\s*access\.log\s*=.*~access.log = /var/www/backend/storage/logs/php-fpm-access.log~' /usr/local/etc/php-fpm.d/docker.conf || true
+# Назначаем владельца app для рабочих директорий
+chown -R app:app storage bootstrap/cache vendor || true
 
-# Обновляем autoload
-composer dump-autoload --optimize --no-scripts
-php artisan package:discover --ansi
+# Выставляем права для совместной разработки (групповая запись)
+chmod -R ug+rwX storage bootstrap/cache vendor || true
+# Флаг g+s на каталогах, чтобы новые файлы наследовали группу
+find storage bootstrap/cache vendor -type d -exec chmod g+s {} + || true
+
+# Обновляем autoload и пакет‑дискавери, только если vendor готов
+if [ -d vendor/composer ]; then
+  su-exec app:app composer dump-autoload --optimize --no-scripts || true
+  su-exec app:app php artisan package:discover --ansi || true
+else
+  echo "[entrypoint] vendor/ отсутствует — пропускаю composer dump-autoload и artisan package:discover"
+fi
 
 # Запускаем переданную команду
 exec "$@"
