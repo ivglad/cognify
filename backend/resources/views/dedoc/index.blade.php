@@ -174,22 +174,8 @@
                     <div class="card mb-4">
                         <div class="card-header">
                             <h6 class="mb-0">
-                                <i class="bi bi-info-circle"></i> Информация о документе
+                                <i class="bi bi-info-circle"></i> Время обработки: <span id="processTime"></span>
                             </h6>
-                        </div>
-                        <div class="card-body">
-                            <div class="row">
-                                <div class="col-md-6">
-                                    <strong>ID документа:</strong> <span id="docId"></span><br>
-                                    <strong>Имя файла:</strong> <span id="docName"></span><br>
-                                    <strong>Время обработки:</strong> <span id="processTime"></span>
-                                </div>
-                                <div class="col-md-6">
-                                    <strong>Пользователь:</strong> <span id="docUser"></span><br>
-                                    <strong>Размер файла:</strong> <span id="docSize"></span><br>
-                                    <strong>Статус:</strong> <span id="docStatus" class="badge bg-success">Успешно</span>
-                                </div>
-                            </div>
                         </div>
                     </div>
 
@@ -445,10 +431,6 @@
         
         function showResults(data, processTime) {
             // Заполняем информацию о документе
-            document.getElementById('docId').textContent = data.document.id;
-            document.getElementById('docName').textContent = data.document.name;
-            document.getElementById('docSize').textContent = formatFileSize(data.document.media?.[0]?.size || 0);
-            document.getElementById('docUser').textContent = data.document.user_id || 'Не указан';
             document.getElementById('processTime').textContent = `${processTime}ms`;
             
             // Показываем результаты парсинга
