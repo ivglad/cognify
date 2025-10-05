@@ -17,6 +17,15 @@ class Document extends Model implements HasMedia
     protected $fillable = [
         'name',
         'user_id',
+        'processing_status',
+        'parsed_content',
+        'processing_error',
+        'processed_at',
+    ];
+
+    protected $casts = [
+        'parsed_content' => 'array',
+        'processed_at' => 'datetime',
     ];
 
     public function user(): BelongsTo

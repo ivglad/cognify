@@ -66,6 +66,30 @@
                 <form id="uploadForm">
                     @csrf
                     
+                    <!-- Имя документа -->
+                    <div class="mb-3">
+                        <label for="documentName" class="form-label fw-bold">Имя документа</label>
+                        <input type="text" class="form-control" id="documentName" name="document_name" 
+                               placeholder="Введите имя документа" required>
+                    </div>
+
+                    <!-- Режим обработки -->
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Режим обработки</label>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="processing_mode" id="syncMode" value="sync" checked>
+                            <label class="form-check-label" for="syncMode">
+                                Синхронная (ждать результат)
+                            </label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="processing_mode" id="asyncMode" value="async">
+                            <label class="form-check-label" for="asyncMode">
+                                Асинхронная (в очереди)
+                            </label>
+                        </div>
+                    </div>
+
                     <!-- Загрузка файла -->
                     <div class="mb-4">
                         <label class="form-label fw-bold">Файл для обработки</label>
@@ -167,6 +191,23 @@
 
                 <!-- Сообщения -->
                 <div id="messages"></div>
+
+                <!-- Список документов в очереди -->
+                <div id="queuedDocuments" class="d-none">
+                    <div class="card mb-4">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <h6 class="mb-0">
+                                <i class="bi bi-clock-history"></i> Документы в обработке
+                            </h6>
+                            <button type="button" class="btn btn-outline-primary btn-sm" onclick="refreshQueue()">
+                                <i class="bi bi-arrow-clockwise"></i> Обновить
+                            </button>
+                        </div>
+                        <div class="card-body">
+                            <div id="documentsList"></div>
+                        </div>
+                    </div>
+                </div>
 
                 <!-- Результаты -->
                 <div id="results" class="d-none">
@@ -336,6 +377,12 @@
                 return;
             }
             
+            // Автозаполнение имени документа
+            if (!document.getElementById('documentName').value) {
+                const nameWithoutExt = file.name.replace(/\.[^/.]+$/, "");
+                document.getElementById('documentName').value = nameWithoutExt;
+            }
+            
             // Обновляем превью
             fileInput.files = createFileList(file);
             updateFilePreview(file);
@@ -371,7 +418,17 @@
                     return;
                 }
                 
-                processDocument();
+                if (!document.getElementById('documentName').value.trim()) {
+                    showMessage('Введите имя документа', 'warning');
+                    return;
+                }
+                
+                const isAsync = document.getElementById('asyncMode').checked;
+                if (isAsync) {
+                    processDocumentAsync();
+                } else {
+                    processDocument();
+                }
             });
         }
         
@@ -501,13 +558,157 @@
             URL.revokeObjectURL(url);
         }
         
+        // Асинхронная обработка документа
+        function processDocumentAsync() {
+            const formData = new FormData(uploadForm);
+            
+            // Показываем загрузку
+            setLoading(true);
+            clearMessages();
+            
+            fetch('/api/dedoc/parse-async', {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': csrfToken,
+                    'Accept': 'application/json'
+                },
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showMessage(data.message, 'success');
+                    showQueuedDocuments();
+                    startStatusPolling(data.document_id);
+                } else {
+                    showMessage(data.message || 'Произошла ошибка при добавлении документа в очередь', 'danger');
+                }
+            })
+            .catch(error => {
+                console.error('Ошибка:', error);
+                showMessage('Произошла ошибка при отправке запроса', 'danger');
+            })
+            .finally(() => {
+                setLoading(false);
+            });
+        }
+        
+        // Показать секцию с документами в очереди
+        function showQueuedDocuments() {
+            document.getElementById('queuedDocuments').classList.remove('d-none');
+            document.getElementById('emptyState').classList.add('d-none');
+            refreshQueue();
+        }
+        
+        // Обновить список документов в очереди
+        function refreshQueue() {
+            // Здесь можно добавить запрос для получения списка всех документов пользователя
+            // Пока что просто показываем сообщение
+            const documentsList = document.getElementById('documentsList');
+            documentsList.innerHTML = '<p class="text-muted">Обновите страницу для просмотра всех документов</p>';
+        }
+        
+        // Опрос статуса документа
+        function startStatusPolling(documentId) {
+            const pollInterval = setInterval(() => {
+                fetch(`/api/dedoc/status/${documentId}`, {
+                    headers: {
+                        'X-CSRF-TOKEN': csrfToken,
+                        'Accept': 'application/json'
+                    }
+                })
+                .then(response => response.json())
+                .then(data => {
+                    updateDocumentStatus(documentId, data);
+                    
+                    if (data.is_completed || data.has_error) {
+                        clearInterval(pollInterval);
+                        
+                        if (data.is_completed) {
+                            showMessage(`Документ "${data.document_id}" успешно обработан!`, 'success');
+                            showAsyncResults(data);
+                        } else if (data.has_error) {
+                            showMessage(`Ошибка обработки документа "${data.document_id}": ${data.error_message}`, 'danger');
+                        }
+                    }
+                })
+                .catch(error => {
+                    console.error('Ошибка проверки статуса:', error);
+                    clearInterval(pollInterval);
+                });
+            }, 2000); // Проверяем каждые 2 секунды
+        }
+        
+        // Обновить статус документа в интерфейсе
+        function updateDocumentStatus(documentId, data) {
+            const statusElement = document.getElementById(`status-${documentId}`);
+            if (statusElement) {
+                let statusText = '';
+                let statusClass = '';
+                
+                switch (data.status) {
+                    case 'pending':
+                        statusText = 'В очереди';
+                        statusClass = 'text-warning';
+                        break;
+                    case 'processing':
+                        statusText = 'Обрабатывается...';
+                        statusClass = 'text-info';
+                        break;
+                    case 'completed':
+                        statusText = 'Завершено';
+                        statusClass = 'text-success';
+                        break;
+                    case 'failed':
+                        statusText = 'Ошибка';
+                        statusClass = 'text-danger';
+                        break;
+                }
+                
+                statusElement.innerHTML = `<span class="${statusClass}">${statusText}</span>`;
+            }
+        }
+        
+        // Показать результаты асинхронной обработки
+        function showAsyncResults(data) {
+            if (data.parsed_content) {
+                // Показываем результаты парсинга
+                let displayResult;
+                if (typeof data.parsed_content === 'string') {
+                    displayResult = data.parsed_content;
+                    parsedResult.style.whiteSpace = 'pre-wrap';
+                } else {
+                    displayResult = JSON.stringify(data.parsed_content, null, 2);
+                    parsedResult.style.whiteSpace = 'pre';
+                }
+                parsedResult.textContent = displayResult;
+                if (typeof hljs !== 'undefined' && typeof data.parsed_content !== 'string') {
+                    hljs.highlightElement(parsedResult);
+                }
+                
+                // Показываем время обработки
+                if (data.processed_at) {
+                    document.getElementById('processTime').textContent = new Date(data.processed_at).toLocaleString();
+                }
+                
+                // Переключаем видимость
+                document.getElementById('emptyState').classList.add('d-none');
+                document.getElementById('results').classList.remove('d-none');
+                
+                // Прокручиваем к результатам
+                document.getElementById('results').scrollIntoView({ behavior: 'smooth' });
+            }
+        }
+        
         function clearAll() {
             uploadForm.reset();
             filePreview.classList.add('d-none');
             results.classList.add('d-none');
+            document.getElementById('queuedDocuments').classList.add('d-none');
             emptyState.classList.remove('d-none');
             clearMessages();
             fileInput.value = '';
+            document.getElementById('documentName').value = '';
         }
     </script>
 </body>

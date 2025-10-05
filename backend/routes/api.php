@@ -9,6 +9,8 @@ Route::get('/user', function (Request $request) {
 })->middleware('auth:sanctum');
 
 
-Route::post('/dedoc/parse', [DedocController::class, 'parse'])->name('api.dedoc.parse');
-Route::get('/dedoc/version', [DedocController::class, 'version'])->name('api.dedoc.version');
+Route::post('/dedoc/parse', [DedocController::class, 'parse'])->name('dedoc.parse');
+Route::post('/dedoc/parse-async', [DedocController::class, 'parseAsync'])->name('dedoc.parse-async');
+Route::get('/dedoc/status/{document}', [DedocController::class, 'status'])->name('dedoc.status');
+Route::get('/dedoc/version', [DedocController::class, 'version'])->name('dedoc.version');
 
