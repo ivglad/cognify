@@ -88,3 +88,21 @@ docker compose up --build
 - http://127.0.0.1:8000/admin - админ панель filament
 
 </details>
+
+<details >
+<summary><b>Docker</b></summary>
+
+```bash
+make init
+```
+
+### Dedoc
+
+```bash
+cd services/rag/dedoc
+```
+
+```bash
+docker compose up --build
+```
+</details>
