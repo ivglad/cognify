@@ -1,7 +1,7 @@
 
 <div align="center">
     <a href="https://analyticum.pro/">
-        <img src="backend/public/github/logo.png" width="320" alt="docwise logo">
+        <img src="backend/public/images/logo-light.svg" width="320" alt="docwise logo">
     </a>
 </div>
 
