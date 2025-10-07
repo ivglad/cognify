@@ -92,6 +92,7 @@ services:
       - default-network
     depends_on:
       - db
+      - docling
       # - redis
     logging:
       driver: "json-file"
@@ -103,6 +104,38 @@ services:
         limits:
           cpus: "2"
           memory: 3G
+
+  docling:
+    build:
+      context: ./docker/docling
+      dockerfile: Dockerfile
+      args:
+        DOCLING_IMAGE: ${DOCLING_IMAGE:-ghcr.io/docling-project/docling-serve-cpu:latest}
+    container_name: docling-${DOCKER_PROJECT_NAME:-default}
+    restart: unless-stopped
+    environment:
+      DOCLING_SERVE_ENABLE_UI: ${DOCLING_SERVE_ENABLE_UI:-0}
+      HF_HOME: /models/hf
+      TORCH_HOME: /models/torch
+      DOCLING_ARTIFACTS_PATH: /models/artifacts
+    volumes:
+      - docling_models:/models
+    networks:
+      - default-network
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS http://localhost:5001/docs >/dev/null || exit 1",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 4G
 
   db:
     build:
@@ -155,3 +188,4 @@ networks:
 volumes:
   backend_vendor:
   backend_bootstrap_cache:
+  docling_models:
