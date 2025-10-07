@@ -108,14 +108,13 @@ services:
   docling:
     build:
       context: .
-      dockerfile: docker/docling/Dockerfile
+      dockerfile: ./docker/docling/Dockerfile
       args:
         DOCLING_IMAGE: ${DOCLING_IMAGE:-ghcr.io/docling-project/docling-serve-cpu:latest}
     container_name: docling-${DOCKER_PROJECT_NAME:-default}
     restart: unless-stopped
     environment:
       DOCLING_SERVE_ENABLE_UI: ${DOCLING_SERVE_ENABLE_UI:-1}
-      UVICORN_ROOT_PATH: /docling
       UVICORN_PROXY_HEADERS: "true"
       HF_HOME: /models/hf
       TORCH_HOME: /models/torch
