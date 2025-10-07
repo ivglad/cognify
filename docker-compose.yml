@@ -107,14 +107,16 @@ services:
 
   docling:
     build:
-      context: ./docker/docling
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: docker/docling/Dockerfile
       args:
         DOCLING_IMAGE: ${DOCLING_IMAGE:-ghcr.io/docling-project/docling-serve-cpu:latest}
     container_name: docling-${DOCKER_PROJECT_NAME:-default}
     restart: unless-stopped
     environment:
-      DOCLING_SERVE_ENABLE_UI: ${DOCLING_SERVE_ENABLE_UI:-0}
+      DOCLING_SERVE_ENABLE_UI: ${DOCLING_SERVE_ENABLE_UI:-1}
+      UVICORN_ROOT_PATH: /docling
+      UVICORN_PROXY_HEADERS: "true"
       HF_HOME: /models/hf
       TORCH_HOME: /models/torch
       DOCLING_ARTIFACTS_PATH: /models/artifacts
@@ -163,7 +165,7 @@ services:
         limits:
           cpus: "2"
           memory: 8G
-    
+
   adminer:
     image: adminer
     restart: always
@@ -173,7 +175,6 @@ services:
       - default-network
     depends_on:
       - db
-      
 
   # redis:
   #   image: redis:7-alpine
