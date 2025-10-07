@@ -163,6 +163,17 @@ services:
         limits:
           cpus: "2"
           memory: 8G
+    
+  adminer:
+    image: adminer
+    restart: always
+    ports:
+      - ${HOST_ADMINER_PORT}:8080
+    networks:
+      - default-network
+    depends_on:
+      - db
+      
 
   # redis:
   #   image: redis:7-alpine
