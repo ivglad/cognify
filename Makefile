@@ -170,7 +170,8 @@ init: ## Инициализация проекта
 	$(MAKE) backend migrate
 	$(MAKE) backend seed
 	$(MAKE) backend clear
-	$(DOCKER_COMPOSE) restart
+	$(DOCKER_COMPOSE) down
+	$(DOCKER_COMPOSE) up -d
 
 .PHONY: up
 up: ## Создание и запуск контейнеров
