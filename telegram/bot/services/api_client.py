@@ -12,6 +12,8 @@ load_dotenv()
 class APIClient:
     def __init__(self):
         self.base_url = os.getenv("EXTERNAL_API_URL")
+        self.telegram_url = f"{self.base_url}/telegram"
+        self.chat_url = f"{self.base_url}/chat"
         self.timeout = 10
 
     def register_user(self, telegram_user) -> Dict:
@@ -42,7 +44,7 @@ class APIClient:
 
         try:
             response = requests.post(
-                f"{self.base_url}/register",
+                f"{self.telegram_url}/register",
                 json=data,
                 timeout=self.timeout
             )
@@ -65,7 +67,7 @@ class APIClient:
 
         try:
             response = requests.post(
-                f"{self.base_url}/user-info",
+                f"{self.telegram_url}/user-info",
                 json=data,
                 timeout=self.timeout
             )
@@ -78,13 +80,112 @@ class APIClient:
                 'message': 'Ошибка соединения с сервером'
             }
 
+    def send_message(self, telegram_id: str, message: str, message_type: str = 'text', metadata: Optional[Dict] = None) -> Dict:
+        """
+        Отправка сообщения и получение ответа от бота
+        """
+        data = {
+            'telegram_id': telegram_id,
+            'message': message,
+            'message_type': message_type,
+        }
+        
+        if metadata:
+            data['metadata'] = metadata
+
+        try:
+            response = requests.post(
+                f"{self.chat_url}/send-message",
+                json=data,
+                timeout=self.timeout
+            )
+            response.raise_for_status()
+            return response.json()
+        except requests.exceptions.RequestException as e:
+            print(f"Ошибка при отправке сообщения: {e}")
+            return {
+                'success': False,
+                'error': 'Ошибка соединения с сервером'
+            }
+
+    def get_chat_history(self, telegram_id: str, limit: int = 50) -> Dict:
+        """
+        Получение истории чата пользователя
+        """
+        params = {
+            'telegram_id': telegram_id,
+            'limit': limit
+        }
+
+        try:
+            response = requests.get(
+                f"{self.chat_url}/history",
+                params=params,
+                timeout=self.timeout
+            )
+            response.raise_for_status()
+            return response.json()
+        except requests.exceptions.RequestException as e:
+            print(f"Ошибка при получении истории чата: {e}")
+            return {
+                'success': False,
+                'error': 'Ошибка соединения с сервером'
+            }
+
+    def get_chat_context(self, telegram_id: str, messages_count: int = 10) -> Dict:
+        """
+        Получение контекста чата для LLM
+        """
+        params = {
+            'telegram_id': telegram_id,
+            'messages_count': messages_count
+        }
+
+        try:
+            response = requests.get(
+                f"{self.chat_url}/context",
+                params=params,
+                timeout=self.timeout
+            )
+            response.raise_for_status()
+            return response.json()
+        except requests.exceptions.RequestException as e:
+            print(f"Ошибка при получении контекста чата: {e}")
+            return {
+                'success': False,
+                'error': 'Ошибка соединения с сервером'
+            }
+
+    def clear_chat_history(self, telegram_id: str) -> Dict:
+        """
+        Очистка истории чата пользователя
+        """
+        data = {
+            'telegram_id': telegram_id
+        }
+
+        try:
+            response = requests.delete(
+                f"{self.chat_url}/history",
+                json=data,
+                timeout=self.timeout
+            )
+            response.raise_for_status()
+            return response.json()
+        except requests.exceptions.RequestException as e:
+            print(f"Ошибка при очистке истории чата: {e}")
+            return {
+                'success': False,
+                'error': 'Ошибка соединения с сервером'
+            }
+
     def health_check(self) -> bool:
         """
         Проверка доступности API
         """
         try:
             response = requests.get(
-                f"{self.base_url}/health",
+                f"{self.telegram_url}/health",
                 timeout=5
             )
             response.raise_for_status()

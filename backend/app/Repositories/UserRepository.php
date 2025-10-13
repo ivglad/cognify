@@ -8,6 +8,11 @@ use Illuminate\Support\Str;
 
 class UserRepository
 {
+    public function findById(int $id): ?User
+    {
+        return User::find($id);
+    }
+
     public function findByTelegramId(string $telegramId): ?User
     {
         return User::where('telegram_id', $telegramId)->first();

@@ -2,7 +2,7 @@ import os
 from dotenv import load_dotenv
 from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, filters
 
-from handlers.commands import start, profile
+from handlers.commands import start, profile, handle_message, history, clear_history, context
 from handlers.audio import handle_voice, handle_audio, handle_document
 
 load_dotenv()
@@ -22,10 +22,16 @@ def main():
     
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("profile", profile))
+    app.add_handler(CommandHandler("history", history))
+    app.add_handler(CommandHandler("context", context))
+    app.add_handler(CommandHandler("clear", clear_history))
     
     app.add_handler(MessageHandler(filters.VOICE, handle_voice))
     app.add_handler(MessageHandler(filters.AUDIO, handle_audio))
     app.add_handler(MessageHandler(filters.Document.AUDIO, handle_document))
+    
+    # Обработчик текстовых сообщений (должен быть последним)
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
     
     print("✅ Бот запущен и готов к работе!")
     print("🛑 Для остановки нажмите Ctrl+C")

@@ -86,3 +86,112 @@ async def profile(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """
     
     await update.message.reply_text(profile_message.strip())
+
+async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Обработчик обычных сообщений - отправка в чат с ботом
+    """
+    user = update.effective_user
+    message_text = update.message.text
+    
+    # Проверяем доступность API
+    if not api_client.health_check():
+        await update.message.reply_text(
+            "❌ Сервис временно недоступен. Попробуйте позже."
+        )
+        return
+
+    # Отправляем сообщение в API и получаем ответ
+    result = api_client.send_message(str(user.id), message_text)
+    
+    if not result.get('success'):
+        await update.message.reply_text(
+            f"❌ Ошибка: {result.get('error', 'Не удалось обработать сообщение')}"
+        )
+        return
+    
+    # Отправляем ответ пользователю
+    bot_response = result.get('response', 'Извините, не смог сформировать ответ.')
+    await update.message.reply_text(bot_response)
+
+async def history(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Показать историю чата
+    """
+    user = update.effective_user
+    
+    # Получаем историю чата
+    result = api_client.get_chat_history(str(user.id), limit=10)
+    
+    if not result.get('success'):
+        await update.message.reply_text(
+            f"❌ Ошибка: {result.get('error', 'Не удалось получить историю чата')}"
+        )
+        return
+    
+    history_data = result.get('history', [])
+    
+    if not history_data:
+        await update.message.reply_text("📝 История чата пуста.")
+        return
+    
+    # Формируем сообщение с историей
+    history_message = "📝 Последние сообщения:\n\n"
+    
+    for record in reversed(history_data[-5:]):  # Показываем последние 5 сообщений
+        user_msg = record['user_message'][:50] + ('...' if len(record['user_message']) > 50 else '')
+        bot_msg = record['bot_response'][:50] + ('...' if len(record['bot_response']) > 50 else '')
+        
+        history_message += f"👤 Вы: {user_msg}\n"
+        history_message += f"🤖 Бот: {bot_msg}\n"
+        history_message += f"⏰ {record['created_at'][:19].replace('T', ' ')}\n\n"
+    
+    await update.message.reply_text(history_message.strip())
+
+async def clear_history(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Очистить историю чата
+    """
+    user = update.effective_user
+    
+    # Очищаем историю чата
+    result = api_client.clear_chat_history(str(user.id))
+    
+    if not result.get('success'):
+        await update.message.reply_text(
+            f"❌ Ошибка: {result.get('error', 'Не удалось очистить историю чата')}"
+        )
+        return
+    
+    await update.message.reply_text("🗑️ История чата успешно очищена!")
+
+async def context(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Показать контекст чата для LLM
+    """
+    user = update.effective_user
+    
+    # Получаем контекст чата
+    result = api_client.get_chat_context(str(user.id), messages_count=5)
+    
+    if not result.get('success'):
+        await update.message.reply_text(
+            f"❌ Ошибка: {result.get('error', 'Не удалось получить контекст чата')}"
+        )
+        return
+    
+    context_data = result.get('context', [])
+    
+    if not context_data:
+        await update.message.reply_text("🤖 Контекст чата пуст.")
+        return
+    
+    # Формируем сообщение с контекстом
+    context_message = "🤖 Контекст чата для LLM:\n\n"
+    
+    for i, message in enumerate(context_data[-10:]):  # Показываем последние 10 записей
+        role_emoji = "👤" if message['role'] == 'user' else "🤖"
+        content = message['content'][:100] + ('...' if len(message['content']) > 100 else '')
+        context_message += f"{role_emoji} {message['role']}: {content}\n"
+    
+    await update.message.reply_text(context_message.strip())

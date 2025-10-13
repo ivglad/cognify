@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Http\Requests\GetUserTelegramRequest;
 use App\Http\Requests\StoreUserTelegramRequest;
 use App\Http\Responses\NotExistsResponse;
-use App\Http\Resources\Users\TelegramUserCollection;
 use App\Http\Resources\Users\TelegramUserResource;
 use App\Repositories\UserRepository;
 
