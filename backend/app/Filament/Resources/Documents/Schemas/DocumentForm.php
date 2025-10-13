@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Documents\Schemas;
 
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Select;
 use Filament\Schemas\Schema;
 use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
 
@@ -26,7 +27,20 @@ class DocumentForm
                         'application/pdf',
                         'application/msword',
                     ])
-                    ->maxSize(10240)
+                    ->maxSize(10240),
+
+                Select::make('roles')
+                    ->relationship('roles', 'name')
+                    ->multiple()
+                    ->preload()
+                    ->searchable()
+                    ->label('Роли'),
+                Select::make('permissions')
+                    ->relationship('permissions', 'name')
+                    ->multiple()
+                    ->preload()
+                    ->searchable()
+                    ->label('Разрешения')
             ]);
     }
 }
