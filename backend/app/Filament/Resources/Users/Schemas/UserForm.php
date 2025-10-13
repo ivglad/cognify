@@ -19,11 +19,6 @@ class UserForm
                     ->label('Email address')
                     ->email()
                     ->required(),
-                    
-                DateTimePicker::make('email_verified_at'),
-                TextInput::make('password')
-                    ->password()
-                    ->required(),
                 Select::make('roles')
                     ->relationship('roles', 'name')
                     ->multiple()
