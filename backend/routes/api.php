@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\DedocController;
 use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\TelegramController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -15,10 +16,15 @@ Route::post('/dedoc/parse-async', [DedocController::class, 'parseAsync'])->name(
 Route::get('/dedoc/status/{document}', [DedocController::class, 'status'])->name('dedoc.status');
 Route::get('/dedoc/version', [DedocController::class, 'version'])->name('dedoc.version');
 
-Route::get('/telegram/health', function () {
-    return response()->json([
-        'success' => true,
-    ]);
+Route::prefix('telegram')->group(function () {
+    Route::get('/health', function () {
+        return response()->json([
+            'success' => true,
+        ]);
+    });
+    
+    Route::post('/register', [TelegramController::class, 'register']);
+    Route::post('/user-info', [TelegramController::class, 'getUserInfo']);
 });
 
 Route::get('/documents', [DocumentController::class, 'list']); //  for test

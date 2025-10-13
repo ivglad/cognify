@@ -2,7 +2,7 @@ import os
 from dotenv import load_dotenv
 from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, filters
 
-from handlers.commands import start
+from handlers.commands import start, profile
 from handlers.audio import handle_voice, handle_audio, handle_document
 
 load_dotenv()
@@ -21,6 +21,7 @@ def main():
     app = ApplicationBuilder().token(TELEGRAM_TOKEN).build()
     
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("profile", profile))
     
     app.add_handler(MessageHandler(filters.VOICE, handle_voice))
     app.add_handler(MessageHandler(filters.AUDIO, handle_audio))
