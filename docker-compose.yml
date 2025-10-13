@@ -116,11 +116,6 @@ services:
     environment:
       DOCLING_SERVE_ENABLE_UI: ${DOCLING_SERVE_ENABLE_UI:-1}
       UVICORN_PROXY_HEADERS: "true"
-      HF_HOME: /models/hf
-      TORCH_HOME: /models/torch
-      DOCLING_ARTIFACTS_PATH: /models/artifacts
-    volumes:
-      - docling_models:/models
     networks:
       - default-network
     healthcheck:
