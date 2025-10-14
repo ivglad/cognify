@@ -7,6 +7,9 @@ import asyncio
 from telegram import Update
 from telegram.ext import ContextTypes
 from services.speechkit import transcribe_audio_file
+from services.api_client import APIClient
+
+api_client = APIClient()
 
 async def handle_voice(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Обработчик голосовых сообщений"""
@@ -16,7 +19,10 @@ async def handle_voice(update: Update, context: ContextTypes.DEFAULT_TYPE):
         
     try:
         # Отправляем сообщение о начале обработки
-        processing_msg = await update.message.reply_text("🎤 Обрабатываю голосовое сообщение...")
+        processing_msg = await update.message.reply_text(
+            "🎤 **Обрабатываю голосовое сообщение**...",
+            parse_mode='Markdown'
+        )
         
         # Скачиваем файл
         file_id = voice.file_id
@@ -28,11 +34,30 @@ async def handle_voice(update: Update, context: ContextTypes.DEFAULT_TYPE):
         # Транскрибируем
         transcript = await transcribe_audio_file(file_path)
         
-        # Отправляем результат
+        # Обновляем сообщение с транскрипцией
         await context.bot.edit_message_text(
             chat_id=update.effective_chat.id,
             message_id=processing_msg.message_id,
-            text=f"📝 Текст из голосового сообщения:\n\n{transcript}"
+            text=f"🎤 **Распознано**: {transcript}\n\n⏳ Получаю ответ...",
+            parse_mode='Markdown'
+        )
+        
+        # Отправляем транскрипцию в API и получаем ответ
+        user = update.effective_user
+        result = api_client.send_message(str(user.id), transcript, message_type='voice')
+        
+        if result.get('data', {}).get('success'):
+            bot_response = result.get('data', {}).get('bot_response', 'Извините, не смог сформировать ответ.')
+            final_message = f"🎤 **Распознано**: {transcript}\n\n🤖 **Ответ**: {bot_response}"
+        else:
+            final_message = f"🎤 **Распознано**: {transcript}\n\n❌ **Ошибка**: {result.get('error', 'Не удалось получить ответ')}"
+        
+        # Обновляем сообщение с финальным результатом
+        await context.bot.edit_message_text(
+            chat_id=update.effective_chat.id,
+            message_id=processing_msg.message_id,
+            text=final_message,
+            parse_mode='Markdown'
         )
         
         # Удаляем временный файл
@@ -42,7 +67,10 @@ async def handle_voice(update: Update, context: ContextTypes.DEFAULT_TYPE):
             pass
             
     except Exception as e:
-        await update.message.reply_text(f"❌ Ошибка при обработке голосового сообщения: {str(e)}")
+        await update.message.reply_text(
+            f"❌ **Ошибка при обработке голосового сообщения**: {str(e)}",
+            parse_mode='Markdown'
+        )
 
 async def handle_audio(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Обработчик аудио файлов"""
@@ -52,7 +80,10 @@ async def handle_audio(update: Update, context: ContextTypes.DEFAULT_TYPE):
         
     try:
         # Отправляем сообщение о начале обработки
-        processing_msg = await update.message.reply_text("🎵 Обрабатываю аудио файл...")
+        processing_msg = await update.message.reply_text(
+            "🎵 **Обрабатываю аудио файл**...",
+            parse_mode='Markdown'
+        )
         
         # Скачиваем файл
         file_id = audio.file_id
@@ -75,11 +106,30 @@ async def handle_audio(update: Update, context: ContextTypes.DEFAULT_TYPE):
         # Транскрибируем
         transcript = await transcribe_audio_file(file_path)
         
-        # Отправляем результат
+        # Обновляем сообщение с транскрипцией
         await context.bot.edit_message_text(
             chat_id=update.effective_chat.id,
             message_id=processing_msg.message_id,
-            text=f"📝 Текст из аудио файла:\n\n{transcript}"
+            text=f"🎵 **Распознано**: {transcript}\n\n⏳ Получаю ответ...",
+            parse_mode='Markdown'
+        )
+        
+        # Отправляем транскрипцию в API и получаем ответ
+        user = update.effective_user
+        result = api_client.send_message(str(user.id), transcript, message_type='audio')
+        
+        if result.get('data', {}).get('success'):
+            bot_response = result.get('data', {}).get('bot_response', 'Извините, не смог сформировать ответ.')
+            final_message = f"🎵 **Распознано**: {transcript}\n\n🤖 **Ответ**: {bot_response}"
+        else:
+            final_message = f"🎵 **Распознано**: {transcript}\n\n❌ **Ошибка**: {result.get('error', 'Не удалось получить ответ')}"
+        
+        # Обновляем сообщение с финальным результатом
+        await context.bot.edit_message_text(
+            chat_id=update.effective_chat.id,
+            message_id=processing_msg.message_id,
+            text=final_message,
+            parse_mode='Markdown'
         )
         
         # Удаляем временный файл
@@ -89,7 +139,10 @@ async def handle_audio(update: Update, context: ContextTypes.DEFAULT_TYPE):
             pass
             
     except Exception as e:
-        await update.message.reply_text(f"❌ Ошибка при обработке аудио файла: {str(e)}")
+        await update.message.reply_text(
+            f"❌ **Ошибка при обработке аудио файла**: {str(e)}",
+            parse_mode='Markdown'
+        )
 
 async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Обработчик документов (аудио файлы, отправленные как документы)"""
@@ -105,13 +158,17 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     if document.mime_type not in audio_mime_types:
         await update.message.reply_text(
-            "📄 Этот файл не является аудио. Отправьте аудио файл или голосовое сообщение."
+            "📄 **Этот файл не является аудио**. Отправьте аудио файл или голосовое сообщение.",
+            parse_mode='Markdown'
         )
         return
     
     try:
         # Отправляем сообщение о начале обработки
-        processing_msg = await update.message.reply_text("🎵 Обрабатываю аудио документ...")
+        processing_msg = await update.message.reply_text(
+            "🎵 **Обрабатываю аудио документ**...",
+            parse_mode='Markdown'
+        )
         
         # Скачиваем файл
         file_id = document.file_id
@@ -140,11 +197,30 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
         # Транскрибируем
         transcript = await transcribe_audio_file(file_path)
         
-        # Отправляем результат
+        # Обновляем сообщение с транскрипцией
         await context.bot.edit_message_text(
             chat_id=update.effective_chat.id,
             message_id=processing_msg.message_id,
-            text=f"📝 Текст из аудио документа:\n\n{transcript}"
+            text=f"📄 **Распознано**: {transcript}\n\n⏳ Получаю ответ...",
+            parse_mode='Markdown'
+        )
+        
+        # Отправляем транскрипцию в API и получаем ответ
+        user = update.effective_user
+        result = api_client.send_message(str(user.id), transcript, message_type='document')
+        
+        if result.get('data', {}).get('success'):
+            bot_response = result.get('data', {}).get('bot_response', 'Извините, не смог сформировать ответ.')
+            final_message = f"📄 **Распознано**: {transcript}\n\n🤖 **Ответ**: {bot_response}"
+        else:
+            final_message = f"📄 **Распознано**: {transcript}\n\n❌ **Ошибка**: {result.get('error', 'Не удалось получить ответ')}"
+        
+        # Обновляем сообщение с финальным результатом
+        await context.bot.edit_message_text(
+            chat_id=update.effective_chat.id,
+            message_id=processing_msg.message_id,
+            text=final_message,
+            parse_mode='Markdown'
         )
         
         # Удаляем временный файл
@@ -154,4 +230,7 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
             pass
             
     except Exception as e:
-        await update.message.reply_text(f"❌ Ошибка при обработке аудио документа: {str(e)}")
+        await update.message.reply_text(
+            f"❌ **Ошибка при обработке аудио документа**: {str(e)}",
+            parse_mode='Markdown'
+        )
