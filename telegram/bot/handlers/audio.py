@@ -4,26 +4,22 @@
 
 import os
 import asyncio
-from telegram import Update
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 from services.speechkit import transcribe_audio_file
 from services.api_client import APIClient
+from services.mcp_service import MCPService
 
 api_client = APIClient()
+mcp_service = MCPService()
 
 async def handle_voice(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Обработчик голосовых сообщений"""
+    """Обработчик голосовых сообщений - унифицированная логика с текстовыми"""
     voice = update.message.voice
     if not voice:
         return
         
     try:
-        # Отправляем сообщение о начале обработки
-        processing_msg = await update.message.reply_text(
-            "🎤 **Обрабатываю голосовое сообщение**...",
-            parse_mode='Markdown'
-        )
-        
         # Скачиваем файл
         file_id = voice.file_id
         file = await context.bot.get_file(file_id)
@@ -34,37 +30,14 @@ async def handle_voice(update: Update, context: ContextTypes.DEFAULT_TYPE):
         # Транскрибируем
         transcript = await transcribe_audio_file(file_path)
         
-        # Обновляем сообщение с транскрипцией
-        await context.bot.edit_message_text(
-            chat_id=update.effective_chat.id,
-            message_id=processing_msg.message_id,
-            text=f"🎤 **Распознано**: {transcript}\n\n⏳ Получаю ответ...",
-            parse_mode='Markdown'
-        )
-        
-        # Отправляем транскрипцию в API и получаем ответ
-        user = update.effective_user
-        result = api_client.send_message(str(user.id), transcript, message_type='voice')
-        
-        if result.get('data', {}).get('success'):
-            bot_response = result.get('data', {}).get('bot_response', 'Извините, не смог сформировать ответ.')
-            final_message = f"🎤 **Распознано**: {transcript}\n\n🤖 **Ответ**: {bot_response}"
-        else:
-            final_message = f"🎤 **Распознано**: {transcript}\n\n❌ **Ошибка**: {result.get('error', 'Не удалось получить ответ')}"
-        
-        # Обновляем сообщение с финальным результатом
-        await context.bot.edit_message_text(
-            chat_id=update.effective_chat.id,
-            message_id=processing_msg.message_id,
-            text=final_message,
-            parse_mode='Markdown'
-        )
-        
         # Удаляем временный файл
         try:
             os.remove(file_path)
         except:
             pass
+        
+        # Обрабатываем транскрипцию как обычное текстовое сообщение
+        await process_transcribed_message(update, context, transcript)
             
     except Exception as e:
         await update.message.reply_text(
@@ -73,18 +46,12 @@ async def handle_voice(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
 async def handle_audio(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Обработчик аудио файлов"""
+    """Обработчик аудио файлов - унифицированная логика с текстовыми"""
     audio = update.message.audio
     if not audio:
         return
         
     try:
-        # Отправляем сообщение о начале обработки
-        processing_msg = await update.message.reply_text(
-            "🎵 **Обрабатываю аудио файл**...",
-            parse_mode='Markdown'
-        )
-        
         # Скачиваем файл
         file_id = audio.file_id
         file = await context.bot.get_file(file_id)
@@ -106,37 +73,14 @@ async def handle_audio(update: Update, context: ContextTypes.DEFAULT_TYPE):
         # Транскрибируем
         transcript = await transcribe_audio_file(file_path)
         
-        # Обновляем сообщение с транскрипцией
-        await context.bot.edit_message_text(
-            chat_id=update.effective_chat.id,
-            message_id=processing_msg.message_id,
-            text=f"🎵 **Распознано**: {transcript}\n\n⏳ Получаю ответ...",
-            parse_mode='Markdown'
-        )
-        
-        # Отправляем транскрипцию в API и получаем ответ
-        user = update.effective_user
-        result = api_client.send_message(str(user.id), transcript, message_type='audio')
-        
-        if result.get('data', {}).get('success'):
-            bot_response = result.get('data', {}).get('bot_response', 'Извините, не смог сформировать ответ.')
-            final_message = f"🎵 **Распознано**: {transcript}\n\n🤖 **Ответ**: {bot_response}"
-        else:
-            final_message = f"🎵 **Распознано**: {transcript}\n\n❌ **Ошибка**: {result.get('error', 'Не удалось получить ответ')}"
-        
-        # Обновляем сообщение с финальным результатом
-        await context.bot.edit_message_text(
-            chat_id=update.effective_chat.id,
-            message_id=processing_msg.message_id,
-            text=final_message,
-            parse_mode='Markdown'
-        )
-        
         # Удаляем временный файл
         try:
             os.remove(file_path)
         except:
             pass
+        
+        # Обрабатываем транскрипцию как обычное текстовое сообщение
+        await process_transcribed_message(update, context, transcript)
             
     except Exception as e:
         await update.message.reply_text(
@@ -145,7 +89,7 @@ async def handle_audio(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
 async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Обработчик документов (аудио файлы, отправленные как документы)"""
+    """Обработчик документов (аудио файлы, отправленные как документы) - унифицированная логика с текстовыми"""
     document = update.message.document
     if not document:
         return
@@ -164,12 +108,6 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     
     try:
-        # Отправляем сообщение о начале обработки
-        processing_msg = await update.message.reply_text(
-            "🎵 **Обрабатываю аудио документ**...",
-            parse_mode='Markdown'
-        )
-        
         # Скачиваем файл
         file_id = document.file_id
         file = await context.bot.get_file(file_id)
@@ -197,40 +135,93 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
         # Транскрибируем
         transcript = await transcribe_audio_file(file_path)
         
-        # Обновляем сообщение с транскрипцией
-        await context.bot.edit_message_text(
-            chat_id=update.effective_chat.id,
-            message_id=processing_msg.message_id,
-            text=f"📄 **Распознано**: {transcript}\n\n⏳ Получаю ответ...",
-            parse_mode='Markdown'
-        )
-        
-        # Отправляем транскрипцию в API и получаем ответ
-        user = update.effective_user
-        result = api_client.send_message(str(user.id), transcript, message_type='document')
-        
-        if result.get('data', {}).get('success'):
-            bot_response = result.get('data', {}).get('bot_response', 'Извините, не смог сформировать ответ.')
-            final_message = f"📄 **Распознано**: {transcript}\n\n🤖 **Ответ**: {bot_response}"
-        else:
-            final_message = f"📄 **Распознано**: {transcript}\n\n❌ **Ошибка**: {result.get('error', 'Не удалось получить ответ')}"
-        
-        # Обновляем сообщение с финальным результатом
-        await context.bot.edit_message_text(
-            chat_id=update.effective_chat.id,
-            message_id=processing_msg.message_id,
-            text=final_message,
-            parse_mode='Markdown'
-        )
-        
         # Удаляем временный файл
         try:
             os.remove(file_path)
         except:
             pass
+        
+        # Обрабатываем транскрипцию как обычное текстовое сообщение
+        await process_transcribed_message(update, context, transcript)
             
     except Exception as e:
         await update.message.reply_text(
             f"❌ **Ошибка при обработке аудио документа**: {str(e)}",
             parse_mode='Markdown'
         )
+
+async def process_transcribed_message(update: Update, context: ContextTypes.DEFAULT_TYPE, transcript: str):
+    """
+    Обрабатывает транскрибированное сообщение точно так же, как текстовое сообщение:
+    сначала через MCP, потом через обычную логику
+    """
+    user = update.effective_user
+    
+    # Проверяем доступность API
+    if not api_client.health_check():
+        await update.message.reply_text(
+            "❌ *Сервис временно недоступен*. Попробуйте позже.",
+            parse_mode='Markdown'
+        )
+        return
+
+    # Сначала пробуем обработать через MCP
+    print(f"🔄 Обрабатываю транскрипцию от пользователя {user.id}: {transcript}")
+    mcp_result = await mcp_service.process_message(str(user.id), transcript)
+    
+    if mcp_result is not None:
+        # MCP функция выполнена успешно
+        print("✅ MCP обработка транскрипции успешна, выполняю действие")
+        
+        if mcp_result["action"] == "docs":
+            # Используем существующую логику из команды /docs
+            result = api_client.get_user_documents(mcp_result["telegram_id"])
+            
+            if not result.get('success'):
+                await update.message.reply_text(
+                    f"❌ *Ошибка*: {result.get('error', 'Не удалось получить список документов')}",
+                    parse_mode='Markdown'
+                )
+                return
+            
+            documents = result.get('data', [])
+            
+            if not documents:
+                await update.message.reply_text("📄 *У вас нет доступных документов*.", parse_mode='Markdown')
+                return
+            
+            # Создаем inline кнопки для каждого документа
+            keyboard = []
+            for doc in documents:
+                button_text = f"📄 {doc.get('title', doc.get('name', 'Без названия'))}"
+                callback_data = f"doc_{doc['id']}"
+                keyboard.append([InlineKeyboardButton(button_text, callback_data=callback_data)])
+            
+            reply_markup = InlineKeyboardMarkup(keyboard)
+            
+            await update.message.reply_text(
+                "📚 *Ваши доступные документы*:\n\nВыберите документ для работы:",
+                reply_markup=reply_markup,
+                parse_mode='Markdown'
+            )
+            return
+            
+        elif mcp_result["action"] == "simple_response":
+            # Простой текстовый ответ
+            await update.message.reply_text(mcp_result["message"], parse_mode='Markdown')
+            return
+    
+    # Fallback к обычной логике через API
+    print("🔄 MCP не обработал транскрипцию, используем обычную логику")
+    result = api_client.send_message(str(user.id), transcript)
+    
+    if not result.get('data', {}).get('success'):
+        await update.message.reply_text(
+            f"❌ *Ошибка*: {result.get('error', 'Не удалось обработать сообщение')}",
+            parse_mode='Markdown'
+        )
+        return
+    
+    # Отправляем ответ пользователю
+    bot_response = result.get('data', {}).get('bot_response', 'Извините, не смог сформировать ответ.')
+    await update.message.reply_text(bot_response, parse_mode='Markdown')
