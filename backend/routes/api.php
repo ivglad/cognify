@@ -20,3 +20,4 @@ Route::prefix('chat')->group(base_path('routes/api/chat.php'));
 Route::prefix('telegram')->group(base_path('routes/api/telegram.php'));
 Route::prefix('documents')->group(base_path('routes/api/documents.php'));
 Route::prefix('dedoc')->group(base_path('routes/api/dedoc.php'));
+Route::prefix('yandex')->group(base_path('routes/api/yandex.php'));

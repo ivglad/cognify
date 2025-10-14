@@ -27,7 +27,7 @@ class YandexService
                 return null;
             }
 
-            $currentPrompt = $question;
+            $currentPrompt = !empty($context) ? $context . "\n\n" . $question : $question;
 
             $messages = [
                 [
