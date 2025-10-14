@@ -3,9 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\SendMessageRequest;
+use App\Http\Requests\ClearChatHistoryRequest;
+use App\Http\Requests\GetChatContextRequest;
 use App\Http\Resources\Users\ChatHistoryResource;
+use App\Http\Responses\NotExistsResponse;
 use App\Repositories\UserRepository;
 use App\Repositories\ChatHistoryRepository;
+use App\Services\YandexService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 
@@ -13,10 +17,11 @@ class ChatHistoryController extends Controller
 {
     public function __construct(
         private UserRepository $userRepository,
-        private ChatHistoryRepository $chatHistoryRepository
+        private ChatHistoryRepository $chatHistoryRepository,
+        private YandexService $yandexService
     ) {}
 
-    public function sendMessage(SendMessageRequest $request): NotExistsResponse
+    public function sendMessage(SendMessageRequest $request): JsonResponse  | NotExistsResponse
     {
         if ($request->telegram_id) {
             $user = $this->userRepository->findByTelegramId($request->telegram_id);
@@ -25,10 +30,14 @@ class ChatHistoryController extends Controller
         }
         
         if (!$user) {
-            return new NotExistsResponse("Пользователь не найден");
+            return new NotExistsResponse('Пользователь не найден');
         }
 
-        $botResponse = $this->generateStaticBotResponse($request->message);
+        $botResponse = $this->yandexService->generateResponse('', $request->message);
+        
+        if (!$botResponse) {
+            $botResponse = $this->generateStaticBotResponse($request->message);
+        }
 
         $chatRecord = $this->chatHistoryRepository->create(
             $user,
@@ -38,23 +47,11 @@ class ChatHistoryController extends Controller
             $request->metadata
         );
 
-        return response()->json([
-            'success' => true,
-            'response' => $botResponse,
-            'chat_id' => $chatRecord->id,
-            'timestamp' => $chatRecord->created_at->toISOString(),
-        ]);
+        return (new ChatHistoryResource($chatRecord))->response();
     }
 
-    public function getChatHistory(Request $request): JsonResponse
+    public function getChatHistory(ClearChatHistoryRequest $request): JsonResponse
     {
-        $request->validate([
-            'telegram_id' => 'required_without:user_id|string',
-            'user_id' => 'required_without:telegram_id|integer|exists:users,id',
-            'limit' => 'sometimes|integer|min:1|max:100',
-            'offset' => 'sometimes|integer|min:0',
-        ]);
-
         if ($request->telegram_id) {
             $user = $this->userRepository->findByTelegramId($request->telegram_id);
         } else {
@@ -62,7 +59,7 @@ class ChatHistoryController extends Controller
         }
         
         if (!$user) {
-            return new NotExistsResponse('Пользователь не найден');
+            return response()->json(['error' => 'Пользователь не найден'], 404);
         }
 
         $history = $request->offset 
@@ -76,17 +73,15 @@ class ChatHistoryController extends Controller
                 $request->limit ?? 50
             );
 
-        return ChatHistoryResource::collection($history);
+        return response()->json([
+            'success' => true,
+            'history' => ChatHistoryResource::collection($history),
+            'total_messages' => $this->chatHistoryRepository->getUserMessageCount($user),
+        ]);
     }
 
-    public function getChatContext(Request $request): NotExistsResponse
+    public function getChatContext(GetChatContextRequest $request): JsonResponse
     {
-        $request->validate([
-            'telegram_id' => 'required_without:user_id|string',
-            'user_id' => 'required_without:telegram_id|integer|exists:users,id',
-            'messages_count' => 'sometimes|integer|min:1|max:50',
-        ]);
-
         if ($request->telegram_id) {
             $user = $this->userRepository->findByTelegramId($request->telegram_id);
         } else {
@@ -94,7 +89,7 @@ class ChatHistoryController extends Controller
         }
         
         if (!$user) {
-            return new NotExistsResponse('Пользователь не найден');
+            return response()->json(['error' => 'Пользователь не найден'], 404);
         }
 
         $context = $this->chatHistoryRepository->getRecentChatContext(
@@ -108,7 +103,7 @@ class ChatHistoryController extends Controller
         ]);
     }
 
-    public function clearHistory(Request $request): NotExistsResponse
+    public function clearHistory(Request $request): JsonResponse
     {
         $request->validate([
             'telegram_id' => 'required_without:user_id|string',
@@ -122,7 +117,7 @@ class ChatHistoryController extends Controller
         }
         
         if (!$user) {
-            return new NotExistsResponse('Пользователь не найден');
+            return response()->json(['error' => 'Пользователь не найден'], 404);
         }
 
         $deleted = $this->chatHistoryRepository->deleteUserHistory($user);

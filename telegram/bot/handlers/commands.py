@@ -104,14 +104,14 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # Отправляем сообщение в API и получаем ответ
     result = api_client.send_message(str(user.id), message_text)
     
-    if not result.get('success'):
+    if not result.get('data', {}).get('success'):
         await update.message.reply_text(
             f"❌ Ошибка: {result.get('error', 'Не удалось обработать сообщение')}"
         )
         return
     
     # Отправляем ответ пользователю
-    bot_response = result.get('response', 'Извините, не смог сформировать ответ.')
+    bot_response = result.get('data', {}).get('bot_response', 'Извините, не смог сформировать ответ.')
     await update.message.reply_text(bot_response)
 
 async def history(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -123,13 +123,13 @@ async def history(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # Получаем историю чата
     result = api_client.get_chat_history(str(user.id), limit=10)
     
-    if not result.get('success'):
+    if not result.get('data', {}).get('success'):
         await update.message.reply_text(
             f"❌ Ошибка: {result.get('error', 'Не удалось получить историю чата')}"
         )
         return
     
-    history_data = result.get('history', [])
+    history_data = result.get('data', {}).get('history', [])
     
     if not history_data:
         await update.message.reply_text("📝 История чата пуста.")
@@ -157,7 +157,7 @@ async def clear_history(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # Очищаем историю чата
     result = api_client.clear_chat_history(str(user.id))
     
-    if not result.get('success'):
+    if not if not result.get('data', {}).get('success'):
         await update.message.reply_text(
             f"❌ Ошибка: {result.get('error', 'Не удалось очистить историю чата')}"
         )
@@ -174,13 +174,13 @@ async def context(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # Получаем контекст чата
     result = api_client.get_chat_context(str(user.id), messages_count=5)
     
-    if not result.get('success'):
+    if not result.get('data', {}).get('success'):
         await update.message.reply_text(
             f"❌ Ошибка: {result.get('error', 'Не удалось получить контекст чата')}"
         )
         return
     
-    context_data = result.get('context', [])
+    context_data = if not result.get('data', {}).get('context', [])
     
     if not context_data:
         await update.message.reply_text("🤖 Контекст чата пуст.")

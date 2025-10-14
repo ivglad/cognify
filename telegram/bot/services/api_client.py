@@ -12,8 +12,8 @@ load_dotenv()
 class APIClient:
     def __init__(self):
         self.base_url = os.getenv("EXTERNAL_API_URL")
-        self.telegram_url = f"{self.base_url}/telegram"
-        self.chat_url = f"{self.base_url}/chat"
+        self.telegram_url = f"{self.base_url}"
+        self.chat_url = f"http://localhost:8001/api/chat"
         self.timeout = 10
 
     def register_user(self, telegram_user) -> Dict:
@@ -100,6 +100,9 @@ class APIClient:
                 timeout=self.timeout
             )
             response.raise_for_status()
+
+            print(response.json())
+
             return response.json()
         except requests.exceptions.RequestException as e:
             print(f"Ошибка при отправке сообщения: {e}")
