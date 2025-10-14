@@ -20,6 +20,9 @@ async def handle_voice(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
         
     try:
+        # Показываем статус "печатает" во время обработки
+        await context.bot.send_chat_action(chat_id=update.effective_chat.id, action="typing")
+        
         # Скачиваем файл
         file_id = voice.file_id
         file = await context.bot.get_file(file_id)
@@ -52,6 +55,9 @@ async def handle_audio(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
         
     try:
+        # Показываем статус "печатает" во время обработки
+        await context.bot.send_chat_action(chat_id=update.effective_chat.id, action="typing")
+        
         # Скачиваем файл
         file_id = audio.file_id
         file = await context.bot.get_file(file_id)
@@ -108,6 +114,9 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     
     try:
+        # Показываем статус "печатает" во время обработки
+        await context.bot.send_chat_action(chat_id=update.effective_chat.id, action="typing")
+        
         # Скачиваем файл
         file_id = document.file_id
         file = await context.bot.get_file(file_id)
@@ -165,6 +174,9 @@ async def process_transcribed_message(update: Update, context: ContextTypes.DEFA
         )
         return
 
+    # Показываем статус "печатает" во время обработки MCP и API
+    await context.bot.send_chat_action(chat_id=update.effective_chat.id, action="typing")
+
     # Сначала пробуем обработать через MCP
     print(f"🔄 Обрабатываю транскрипцию от пользователя {user.id}: {transcript}")
     mcp_result = await mcp_service.process_message(str(user.id), transcript)
@@ -213,6 +225,10 @@ async def process_transcribed_message(update: Update, context: ContextTypes.DEFA
     
     # Fallback к обычной логике через API
     print("🔄 MCP не обработал транскрипцию, используем обычную логику")
+    
+    # Показываем статус "печатает" перед API запросом
+    await context.bot.send_chat_action(chat_id=update.effective_chat.id, action="typing")
+    
     result = api_client.send_message(str(user.id), transcript)
     
     if not result.get('data', {}).get('success'):

@@ -107,6 +107,9 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
+    # Показываем статус "печатает" во время обработки
+    await context.bot.send_chat_action(chat_id=update.effective_chat.id, action="typing")
+
     # Сначала пробуем обработать через MCP
     print(f"🔄 Обрабатываю сообщение от пользователя {user.id}: {message_text}")
     mcp_result = await mcp_service.process_message(str(user.id), message_text)
@@ -155,6 +158,10 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     # Fallback к обычной логике через API
     print("🔄 MCP не обработал сообщение, используем обычную логику")
+    
+    # Показываем статус "печатает" перед API запросом
+    await context.bot.send_chat_action(chat_id=update.effective_chat.id, action="typing")
+    
     result = api_client.send_message(str(user.id), message_text)
     
     if not result.get('data', {}).get('success'):
