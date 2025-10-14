@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Responses\Admin;
+namespace App\Http\Responses;
 
 use Illuminate\Http\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
