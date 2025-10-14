@@ -5,8 +5,10 @@
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 from services.api_client import APIClient
+from services.mcp_service import MCPService
 
 api_client = APIClient()
+mcp_service = MCPService()
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """
@@ -92,7 +94,7 @@ async def profile(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """
-    Обработчик обычных сообщений - отправка в чат с ботом
+    Обработчик обычных сообщений - сначала пробуем MCP, потом fallback к обычной логике
     """
     user = update.effective_user
     message_text = update.message.text
@@ -105,7 +107,54 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    # Отправляем сообщение в API и получаем ответ
+    # Сначала пробуем обработать через MCP
+    print(f"🔄 Обрабатываю сообщение от пользователя {user.id}: {message_text}")
+    mcp_result = await mcp_service.process_message(str(user.id), message_text)
+    
+    if mcp_result is not None:
+        # MCP функция выполнена успешно
+        print("✅ MCP обработка успешна, выполняю действие")
+        
+        if mcp_result["action"] == "docs":
+            # Используем существующую логику из команды /docs
+            result = api_client.get_user_documents(mcp_result["telegram_id"])
+            
+            if not result.get('success'):
+                await update.message.reply_text(
+                    f"❌ *Ошибка*: {result.get('error', 'Не удалось получить список документов')}",
+                    parse_mode='Markdown'
+                )
+                return
+            
+            documents = result.get('data', [])
+            
+            if not documents:
+                await update.message.reply_text("📄 *У вас нет доступных документов*.", parse_mode='Markdown')
+                return
+            
+            # Создаем inline кнопки для каждого документа (как в оригинальной команде /docs)
+            keyboard = []
+            for doc in documents:
+                button_text = f"📄 {doc.get('title', doc.get('name', 'Без названия'))}"
+                callback_data = f"doc_{doc['id']}"
+                keyboard.append([InlineKeyboardButton(button_text, callback_data=callback_data)])
+            
+            reply_markup = InlineKeyboardMarkup(keyboard)
+            
+            await update.message.reply_text(
+                "📚 *Ваши доступные документы*:\n\nВыберите документ для работы:",
+                reply_markup=reply_markup,
+                parse_mode='Markdown'
+            )
+            return
+            
+        elif mcp_result["action"] == "simple_response":
+            # Простой текстовый ответ
+            await update.message.reply_text(mcp_result["message"], parse_mode='Markdown')
+            return
+    
+    # Fallback к обычной логике через API
+    print("🔄 MCP не обработал сообщение, используем обычную логику")
     result = api_client.send_message(str(user.id), message_text)
     
     if not result.get('data', {}).get('success'):

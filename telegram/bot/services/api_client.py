@@ -12,7 +12,7 @@ load_dotenv()
 class APIClient:
     def __init__(self):
         self.base_url = os.getenv("EXTERNAL_API_URL")
-        self.telegram_url = f"{self.base_url}"
+        self.telegram_url = f"{self.base_url}/telegram"
         self.chat_url = f"http://localhost:8001/api/chat"
         self.timeout = 10
 
@@ -212,7 +212,7 @@ class APIClient:
         """
         try:
             response = requests.get(
-                f"{self.telegram_url}/health",
+                f"{self.base_url}/health",
                 timeout=5
             )
             response.raise_for_status()
