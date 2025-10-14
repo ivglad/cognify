@@ -1,0 +1,10 @@
+<?php
+
+use App\Http\Controllers\ChatHistoryController;
+use Illuminate\Support\Facades\Route;
+
+
+Route::post('/send-message', [ChatHistoryController::class, 'sendMessage']);
+Route::get('/history', [ChatHistoryController::class, 'getChatHistory']);
+Route::get('/context', [ChatHistoryController::class, 'getChatContext']);
+Route::delete('/history', [ChatHistoryController::class, 'clearHistory']);
