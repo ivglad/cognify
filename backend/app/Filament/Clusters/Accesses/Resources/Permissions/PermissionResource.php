@@ -24,6 +24,9 @@ class PermissionResource extends Resource
     protected static ?string $cluster = AccessesCluster::class;
 
     protected static ?string $recordTitleAttribute = 'Разрешения';
+    protected static ?string $navigationLabel = 'Разрешения';
+    protected static ?string $pluralLabel = 'Разрешения';
+    protected static ?string $label = 'Разрешение';
 
     public static function form(Schema $schema): Schema
     {

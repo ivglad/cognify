@@ -24,6 +24,9 @@ class RoleResource extends Resource
     protected static ?string $cluster = AccessesCluster::class;
 
     protected static ?string $recordTitleAttribute = 'Роли';
+    protected static ?string $navigationLabel = 'Роли';
+    protected static ?string $pluralLabel = 'Роли';
+    protected static ?string $label = 'Роли';
 
     public static function form(Schema $schema): Schema
     {
