@@ -182,6 +182,30 @@ class APIClient:
                 'error': 'Ошибка соединения с сервером'
             }
 
+    def get_user_documents(self, telegram_id: str) -> Dict:
+        """
+        Получение документов пользователя
+        """
+        params = {
+            'telegram_id': telegram_id
+        }
+
+        try:
+            response = requests.get(
+                f"http://localhost:8001/api/documents",
+                params=params,
+                timeout=self.timeout
+            )
+            response.raise_for_status()
+
+            return response.json()
+        except requests.exceptions.RequestException as e:
+            print(f"Ошибка при получении документов: {e}")
+            return {
+                'success': False,
+                'error': 'Ошибка соединения с сервером'
+            }
+
     def health_check(self) -> bool:
         """
         Проверка доступности API

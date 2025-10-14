@@ -2,7 +2,7 @@
 Обработчики команд телеграм бота
 """
 
-from telegram import Update
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 from services.api_client import APIClient
 
@@ -157,7 +157,7 @@ async def clear_history(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # Очищаем историю чата
     result = api_client.clear_chat_history(str(user.id))
     
-    if not if not result.get('data', {}).get('success'):
+    if not result.get('data', {}).get('success'):
         await update.message.reply_text(
             f"❌ Ошибка: {result.get('error', 'Не удалось очистить историю чата')}"
         )
@@ -180,7 +180,7 @@ async def context(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
     
-    context_data = if not result.get('data', {}).get('context', [])
+    context_data = result.get('data', {}).get('context', [])
     
     if not context_data:
         await update.message.reply_text("🤖 Контекст чата пуст.")
@@ -195,3 +195,55 @@ async def context(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context_message += f"{role_emoji} {message['role']}: {content}\n"
     
     await update.message.reply_text(context_message.strip())
+
+async def docs(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Показать список доступных документов с inline кнопками
+    """
+    user = update.effective_user
+    
+    # Получаем документы пользователя
+    result = api_client.get_user_documents(str(user.id))
+    
+    if not result.get('success'):
+        await update.message.reply_text(
+            f"❌ Ошибка: {result.get('error', 'Не удалось получить список документов')}"
+        )
+        return
+    
+    documents = result.get('data', [])
+    
+    if not documents:
+        await update.message.reply_text("📄 У вас нет доступных документов.")
+        return
+    
+    # Создаем inline кнопки для каждого документа
+    keyboard = []
+    for doc in documents:
+        button_text = f"📄 {doc.get('title', doc.get('name', 'Без названия'))}"
+        callback_data = f"doc_{doc['id']}"
+        keyboard.append([InlineKeyboardButton(button_text, callback_data=callback_data)])
+    
+    reply_markup = InlineKeyboardMarkup(keyboard)
+    
+    await update.message.reply_text(
+        "📚 Ваши доступные документы:\n\nВыберите документ для работы:",
+        reply_markup=reply_markup
+    )
+
+async def handle_document_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Обработчик нажатий на inline кнопки документов
+    """
+    query = update.callback_query
+    await query.answer()
+    
+    # Извлекаем ID документа из callback_data
+    if query.data.startswith('doc_'):
+        doc_id = query.data.replace('doc_', '')
+        
+        # Пока просто показываем ID документа, позже можно добавить больше функций
+        await query.edit_message_text(
+            f"📄 Выбран документ ID: {doc_id}\n\n"
+            f"Теперь вы можете задавать вопросы по этому документу в чате!"
+        )
