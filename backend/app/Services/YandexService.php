@@ -27,7 +27,7 @@ class YandexService
                 return null;
             }
 
-            $currentPrompt = "Контекст: {$context}\n\nВопрос: {$question}\n\nОтветь на вопрос, используя только информацию из контекста. Если в контексте нет информации для ответа, тогда ответь с юмором.";
+            $currentPrompt = $question;
 
             $messages = [
                 [
