@@ -7,14 +7,10 @@ deps-check: ## Проверка наличия зависимостей и ав�
 	@if ! $(DOCKER_COMPOSE) run --rm --no-deps --user app:app --entrypoint sh backend -c "test -f vendor/autoload.php" >/dev/null 2>&1; then \
 		echo "$(COLOR_WARNING)PHP-зависимости отсутствуют — выполняю composer install...$(COLOR_RESET)"; \
 		$(MAKE) backend install; \
-	else \
-		echo "$(COLOR_SUCCESS)PHP-зависимости готовы$(COLOR_RESET)"; \
 	fi
 	@if [ ! -x "frontend/node_modules/.bin/vite" ]; then \
 		echo "$(COLOR_WARNING)Vite не найден — выполняю npm install...$(COLOR_RESET)"; \
 		$(MAKE) frontend install; \
-	else \
-		echo "$(COLOR_SUCCESS)npm-зависимости готовы (vite обнаружен)$(COLOR_RESET)"; \
 	fi
 
 .ONESHELL: ;
@@ -30,7 +26,8 @@ ARTISAN = $(DOCKER_COMPOSE) exec --user app:app backend php artisan
 ENV_TEMPLATE_PAIRS = \
   .env:.env.example \
   backend/.env:backend/.env.example \
-  frontend/.env:frontend/.env.example
+  frontend/.env:frontend/.env.example \
+  rag/.env:rag/.env.example
 
 # Цвета для вывода
 COLOR_RESET = \033[0m

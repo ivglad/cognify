@@ -19,6 +19,7 @@ services:
     depends_on:
       - frontend
       - backend
+      - rag-api
     logging:
       driver: "json-file"
       options:
@@ -92,8 +93,6 @@ services:
       - default-network
     depends_on:
       - db
-      - docling
-      # - redis
     logging:
       driver: "json-file"
       options:
@@ -104,34 +103,125 @@ services:
         limits:
           cpus: "2"
           memory: 3G
-
-  docling:
+  rag-api:
+    image: docwise-rag:${DOCKER_PROJECT_NAME:-default}
     build:
       context: .
-      dockerfile: ./docker/docling/Dockerfile
-      args:
-        DOCLING_IMAGE: ${DOCLING_IMAGE:-ghcr.io/docling-project/docling-serve-cpu:latest}
-    container_name: docling-${DOCKER_PROJECT_NAME:-default}
+      dockerfile: docker/rag-api/Dockerfile
+    container_name: rag-api-${DOCKER_PROJECT_NAME:-default}
     restart: unless-stopped
-    environment:
-      DOCLING_SERVE_ENABLE_UI: ${DOCLING_SERVE_ENABLE_UI:-1}
-      UVICORN_PROXY_HEADERS: "true"
+    env_file:
+      - ./.env
+      - ./rag/.env
+    volumes:
+      - ./rag/config:/app/rag/config
+      - rag_data:/app/data
+      - ./rag:/app/rag:delegated
+      - hf_cache:/cache/huggingface
+    depends_on:
+      - redis
+      - qdrant
     networks:
       - default-network
-    healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "curl -fsS http://localhost:5001/docs >/dev/null || exit 1",
-        ]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    deploy:
-      resources:
-        limits:
-          cpus: "2"
-          memory: 4G
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  rag-convertor:
+    image: docwise-rag:${DOCKER_PROJECT_NAME:-default}
+    container_name: rag-convertor-${DOCKER_PROJECT_NAME:-default}
+    restart: unless-stopped
+    env_file:
+      - ./.env
+      - ./rag/.env
+    command:
+      [
+        "python",
+        "-c",
+        "from rag.workers.stream import ConvertorStreamWorker; ConvertorStreamWorker().run()",
+      ]
+    volumes:
+      - ./rag/config:/app/rag/config
+      - rag_data:/app/data
+      - ./rag:/app/rag:delegated
+      - hf_cache:/cache/huggingface
+    depends_on:
+      - redis
+    networks:
+      - default-network
+
+  rag-chunker:
+    image: docwise-rag:${DOCKER_PROJECT_NAME:-default}
+    container_name: rag-chunker-${DOCKER_PROJECT_NAME:-default}
+    restart: unless-stopped
+    env_file:
+      - ./.env
+      - ./rag/.env
+    command:
+      [
+        "python",
+        "-c",
+        "from rag.workers.stream import ChunkerStreamWorker; ChunkerStreamWorker().run()",
+      ]
+    volumes:
+      - ./rag/config:/app/rag/config
+      - rag_data:/app/data
+      - ./rag:/app/rag:delegated
+      - hf_cache:/cache/huggingface
+    depends_on:
+      - redis
+    networks:
+      - default-network
+
+  rag-embedder:
+    image: docwise-rag:${DOCKER_PROJECT_NAME:-default}
+    container_name: rag-embedder-${DOCKER_PROJECT_NAME:-default}
+    restart: unless-stopped
+    env_file:
+      - ./.env
+      - ./rag/.env
+    command:
+      [
+        "python",
+        "-c",
+        "from rag.workers.stream import EmbedderStreamWorker; EmbedderStreamWorker().run()",
+      ]
+    volumes:
+      - ./rag/config:/app/rag/config
+      - rag_data:/app/data
+      - ./rag:/app/rag:delegated
+      - hf_cache:/cache/huggingface
+    depends_on:
+      - redis
+      - qdrant
+    networks:
+      - default-network
+
+  rag-indexer:
+    image: docwise-rag:${DOCKER_PROJECT_NAME:-default}
+    container_name: rag-indexer-${DOCKER_PROJECT_NAME:-default}
+    restart: unless-stopped
+    env_file:
+      - ./.env
+      - ./rag/.env
+    command:
+      [
+        "python",
+        "-c",
+        "from rag.workers.stream import IndexerStreamWorker; IndexerStreamWorker().run()",
+      ]
+    volumes:
+      - ./rag/config:/app/rag/config
+      - rag_data:/app/data
+      - ./rag:/app/rag:delegated
+      - hf_cache:/cache/huggingface
+    depends_on:
+      - redis
+      - qdrant
+    networks:
+      - default-network
 
   db:
     build:
@@ -160,8 +250,52 @@ services:
           cpus: "2"
           memory: 8G
 
+  qdrant:
+    image: qdrant/qdrant:v1.15
+    container_name: qdrant-${DOCKER_PROJECT_NAME:-default}
+    restart: unless-stopped
+    volumes:
+      - qdrant_data:/qdrant/storage
+    ports:
+      - ${HOST_QDRANT_PORT}:6333
+    networks:
+      - default-network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # infinity:
+  #   image: infiniflow/infinity:nightly
+  #   container_name: infinity-${DOCKER_PROJECT_NAME:-default}
+  #   restart: unless-stopped
+  #   volumes:
+  #     - infinity_data:/var/infinity
+  #   networks:
+  #     - default-network
+  #   logging:
+  #     driver: "json-file"
+  #     options:
+  #       max-size: "10m"
+  #       max-file: "3"
+
+  redis:
+    image: redis:7-alpine
+    container_name: redis-${DOCKER_PROJECT_NAME:-default}
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    networks:
+      - default-network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   adminer:
     image: adminer
+    container_name: adminer-${DOCKER_PROJECT_NAME:-default}
     restart: always
     ports:
       - ${HOST_ADMINER_PORT}:8080
@@ -170,23 +304,6 @@ services:
     depends_on:
       - db
 
-  # redis:
-  #   image: redis:7-alpine
-  #   container_name: redis-${DOCKER_PROJECT_NAME:-default}
-  #   restart: unless-stopped
-  #   volumes:
-  #     - redis_data:/data
-  #   networks:
-  #     - default-network
-  #   logging:
-  #     driver: "json-file"
-  #     options:
-  #       max-size: "10m"
-  #     resources:
-  #       limits:
-  #         cpus: "0.5"
-  #         memory: 512M
-
 networks:
   default-network:
     driver: bridge
@@ -194,4 +311,7 @@ networks:
 volumes:
   backend_vendor:
   backend_bootstrap_cache:
-  docling_models:
+  qdrant_data:
+  rag_data:
+  infinity_data:
+  hf_cache:

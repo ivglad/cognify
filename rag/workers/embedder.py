@@ -1,0 +1,46 @@
+from __future__ import annotations
+
+from typing import Any, Mapping, Sequence
+
+from rag.config import get_config
+from rag.providers import load_embedding_provider
+from rag.workers.common import Chunk, EmbeddedChunk, EmbeddingProvider
+
+
+class EmbedderWorker:
+    def __init__(self, config_path: str | None = None) -> None:
+        config = get_config(config_path)
+        entry: Any = config.get(
+            "embedding_provider",
+            {"name": "sentence_transformers"},
+        )
+        self._provider: EmbeddingProvider = load_embedding_provider(entry)
+
+    def process(self, chunks: Sequence[Chunk]) -> list[EmbeddedChunk]:
+        if not chunks:
+            return []
+
+        texts = [chunk.text for chunk in chunks]
+        titles: list[str | None] = []
+        for chunk in chunks:
+            metadata = chunk.metadata or {}
+            title = self._select_title(metadata)
+            titles.append(title)
+        dense_vectors = self._provider.embed_document(texts, titles)
+        if len(dense_vectors) != len(chunks):
+            raise ValueError("Количество эмбеддингов не совпадает с количеством чанков")
+
+        sparse_vectors = self._provider.embed_sparse(texts)
+        sparse_map = list(sparse_vectors) if sparse_vectors is not None else [None] * len(chunks)
+
+        embedded: list[EmbeddedChunk] = []
+        for chunk, vector, sparse in zip(chunks, dense_vectors, sparse_map, strict=True):
+            embedded.append(EmbeddedChunk(chunk=chunk, vector=vector, sparse_vector=sparse))
+        return embedded
+
+    def _select_title(self, metadata: Mapping[str, Any]) -> str | None:
+        for key in ("title", "heading", "label", "name"):
+            value = metadata.get(key)
+            if isinstance(value, str) and value.strip():
+                return value
+        return None

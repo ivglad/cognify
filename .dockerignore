@@ -33,6 +33,24 @@ Thumbs.db
 # PHP vendor
 **/vendor/
 
+# Python build artifacts и тесты
+**/__pycache__/
+**/*.py[cod]
+**/tests/
+**/.pytest_cache/
+
+# RAG специфичные каталоги, не нужные в сборке
+rag/docs/
+rag/tests/
+rag/.mypy_cache/
+rag/.ruff_cache/
+
+# Локальные библиотеки: исключить тестовые и скрытые файлы
+libs/**/.git/
+libs/**/tests/
+libs/**/.mypy_cache/
+libs/**/.pytest_cache/
+
 # Laravel storage (runtime artifacts)
 backend/storage/framework/cache/**
 backend/storage/framework/sessions/**
