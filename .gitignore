@@ -1,3 +1,5 @@
 /.vscode
 .env
 docker/db/data
+docs/conversations
+tmp

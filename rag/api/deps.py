@@ -1,0 +1,95 @@
+from __future__ import annotations
+
+from functools import lru_cache
+
+import redis
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from rag.adapters import load_vector_db_adapter
+from rag.config import get_config
+from rag.providers import load_embedding_provider, load_llm_provider, load_normalizer, load_reranker
+from rag.workers.common import EmbeddingProvider, LLMProvider, Normalizer, Reranker, VectorDBAdapter
+
+
+class AppSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="RAG_", env_file=".env", extra="allow")
+
+    config_path: str | None = None
+    search_default_limit: int = 10
+    answer_context_limit: int = 5
+    redis_url: str = "redis://redis:6379/0"
+    redis_ingest_stream: str = "ingest:documents"
+    redis_convert_stream: str = "converted:documents"
+    redis_chunk_stream: str = "chunked:documents"
+    redis_embed_stream: str = "embedded:documents"
+    redis_dlq_stream: str = "dlq:documents"
+    redis_stream_maxlen: int = 10_000
+    redis_job_ttl_seconds: int = 7 * 24 * 3600
+    redis_max_attempts: int = 3
+    redis_retry_delay_seconds: float = 5.0
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> AppSettings:
+    return AppSettings()
+
+
+@lru_cache(maxsize=1)
+def get_app_config() -> dict:
+    settings = get_settings()
+    return dict(get_config(settings.config_path))
+
+
+@lru_cache(maxsize=1)
+def get_embedding_provider() -> EmbeddingProvider:
+    config = get_app_config()
+    entry = config.get("embedding_provider", {"name": "sentence_transformers"})
+    return load_embedding_provider(entry)
+
+
+@lru_cache(maxsize=1)
+def get_normalizer() -> Normalizer:
+    config = get_app_config()
+    entry = config.get("normalizer", {"name": "default"})
+    return load_normalizer(entry)
+
+
+@lru_cache(maxsize=1)
+def get_vector_db_adapter() -> VectorDBAdapter:
+    config = get_app_config()
+    entry = config.get("vector_db", {"name": "qdrant"})
+    return load_vector_db_adapter(entry)
+
+
+@lru_cache(maxsize=1)
+def get_reranker() -> Reranker:
+    config = get_app_config()
+    entry = config.get("reranker", {"name": "passthrough"})
+    return load_reranker(entry)
+
+
+@lru_cache(maxsize=1)
+def get_llm_provider() -> LLMProvider:
+    config = get_app_config()
+    entry = config.get("llm_provider", {"name": "stub"})
+    return load_llm_provider(entry)
+
+
+@lru_cache(maxsize=1)
+def get_redis() -> redis.Redis:
+    settings = get_settings()
+    return redis.from_url(settings.redis_url, decode_responses=True)
+
+
+def get_stream_settings() -> dict[str, str | int | float]:
+    settings = get_settings()
+    return {
+        "ingest": settings.redis_ingest_stream,
+        "converted": settings.redis_convert_stream,
+        "chunked": settings.redis_chunk_stream,
+        "embedded": settings.redis_embed_stream,
+        "dlq": settings.redis_dlq_stream,
+        "maxlen": settings.redis_stream_maxlen,
+        "max_attempts": settings.redis_max_attempts,
+        "retry_delay": settings.redis_retry_delay_seconds,
+    }

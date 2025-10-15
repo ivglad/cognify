@@ -1,0 +1,47 @@
+# Базовая конфигурация RAG-сервиса
+converter:
+  name: docling
+  max_pages: 10000
+  max_file_size: 4294967296
+  min_mean_grade: FAIR
+  min_low_grade: POOR
+chunker:
+  name: docling
+  tokenizer:
+    model_id: google/embeddinggemma-300M
+    max_tokens: 2048
+  chunk_tokens: 900
+  token_headroom: 150
+  merge_peers: true
+  serializer:
+    enabled: true
+    markdown_params:
+      separator: "\n"
+embedding_provider:
+  name: sentence_transformers
+  model_id: google/embeddinggemma-300M
+  batch_size: 16
+  use_gpu: false
+  use_sparse: true
+  sparse_model: Qdrant/bm25
+  sparse_batch_size: 64
+  query_prompt_name: Retrieval-query
+  document_prompt_name: Retrieval-document
+  document_prompt_template: "title: {title} | text: "
+  document_default_title: none
+vector_db:
+  name: qdrant
+  collection: dw_chunks
+  dense_dim: 768
+  use_sparse: true
+  dense_weight: 1.0
+  sparse_weight: 1.0
+  fusion:
+    type: rrf
+    k: 60
+normalizer:
+  name: default
+reranker:
+  name: passthrough
+llm_provider:
+  name: stub
