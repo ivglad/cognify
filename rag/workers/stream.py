@@ -7,10 +7,13 @@ import pickle
 import shutil
 import time
 from abc import ABC, abstractmethod
+import socket
+import uuid
 from pathlib import Path
 from typing import Any, Mapping
 
 from rag.api import deps
+from redis.exceptions import ResponseError
 from rag.api.services import jobs
 from rag.workers.chunker import ChunkerWorker
 from rag.workers.common import Chunk, DocumentSource, EmbeddedChunk, NormalizedDocument
@@ -70,17 +73,36 @@ class RedisStreamWorker(ABC):
         self._max_attempts = int(stream_settings.get("max_attempts", 3))
         self._retry_delay = float(stream_settings.get("retry_delay", 5.0))
         self._dlq_stream = stream_settings.get("dlq")
-        self._cursor_key = f"worker:{name}:last_id"
+        self._group = name
+        self._consumer = f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
         self._block_ms = 1_000
         self._sleep_on_error = 1.0
         self._logger = logging.getLogger(f"rag.worker.{name}")
 
+    def _ensure_group(self) -> None:
+        try:
+            self._redis.xgroup_create(self._source_stream, self._group, id="$", mkstream=True)
+        except ResponseError as e:
+            if "BUSYGROUP" in str(e):
+                return
+            if "NOGROUP" in str(e):
+                return
+            raise
+
     def run(self) -> None:
-        last_id = self._redis.get(self._cursor_key) or "0-0"
-        self._logger.info("Запуск воркера для потока %s (стартовый ID=%s)", self._source_stream, last_id)
+        self._ensure_group()
+        self._logger.info(
+            "Запуск воркера для потока %s (group=%s consumer=%s)", self._source_stream, self._group, self._consumer
+        )
         while True:
             try:
-                response = self._redis.xread({self._source_stream: last_id}, block=self._block_ms, count=10)
+                response = self._redis.xreadgroup(
+                    self._group,
+                    self._consumer,
+                    {self._source_stream: ">"},
+                    block=self._block_ms,
+                    count=10,
+                )
             except Exception as exc:  # noqa: BLE001
                 self._logger.exception("Ошибка чтения из потока %s: %s", self._source_stream, exc)
                 time.sleep(self._sleep_on_error)
@@ -104,11 +126,9 @@ class RedisStreamWorker(ABC):
                                 maxlen=self._maxlen,
                                 approximate=True,
                             )
+                        self._redis.xack(self._source_stream, self._group, message_id)
                     except Exception as exc:  # noqa: BLE001
-                        self._handle_failure(fields, job_id, attempt, exc)
-                    finally:
-                        last_id = message_id
-                        self._redis.set(self._cursor_key, last_id)
+                        self._handle_failure(message_id, fields, job_id, attempt, exc)
 
     @abstractmethod
     def process_message(self, message_id: str, fields: Mapping[str, str]) -> Mapping[str, str] | None:
@@ -116,6 +136,7 @@ class RedisStreamWorker(ABC):
 
     def _handle_failure(
         self,
+        message_id: str,
         fields: Mapping[str, str],
         job_id: str,
         attempt: int,
@@ -137,6 +158,10 @@ class RedisStreamWorker(ABC):
                     maxlen=self._maxlen,
                     approximate=True,
                 )
+            try:
+                self._redis.xack(self._source_stream, self._group, message_id)
+            except Exception:  # noqa: BLE001
+                pass
             return
 
         jobs.update_job(job_id, "retrying", detail=detail)
@@ -149,6 +174,10 @@ class RedisStreamWorker(ABC):
             maxlen=self._maxlen,
             approximate=True,
         )
+        try:
+            self._redis.xack(self._source_stream, self._group, message_id)
+        except Exception:  # noqa: BLE001
+            pass
 
 
 class ConvertorStreamWorker(RedisStreamWorker):
@@ -160,31 +189,43 @@ class ConvertorStreamWorker(RedisStreamWorker):
 
     def process_message(self, message_id: str, fields: Mapping[str, str]) -> Mapping[str, str]:
         job_id = fields["job_id"]
-        metadata_str = fields.get("metadata", "{}")
-        metadata = json.loads(metadata_str) if metadata_str else {}
-        source = DocumentSource(
-            document_id=fields["document_id"],
-            tenant_id=fields["tenant_id"],
-            uri=fields.get("uri", ""),
-            content_hash=fields.get("content_hash", ""),
-            metadata=metadata,
-        )
-        normalized: NormalizedDocument = self._worker.process(source)
-        jobs.update_job(job_id, "converted")
-        norm_path = _artifact_path(job_id, "normalized.pkl")
-        _save_pickle(norm_path, normalized)
-        payload = {
-            "job_id": job_id,
-            "document_id": source.document_id,
-            "tenant_id": source.tenant_id,
-            "uri": source.uri,
-            "content_hash": source.content_hash,
-            "metadata": metadata_str,
-            "normalized_path": str(norm_path),
-            "attempt": "0",
-        }
-        self._logger.info("Конвертация завершена: job=%s msg=%s", job_id, message_id)
-        return payload
+        lock_key = f"lock:{self._name}:{fields['tenant_id']}:{fields['document_id']}"
+        lock_val = message_id
+        acquired = self._redis.set(lock_key, lock_val, nx=True, ex=120)
+        if not acquired:
+            raise RuntimeError("stage_locked")
+        try:
+            metadata_str = fields.get("metadata", "{}")
+            metadata = json.loads(metadata_str) if metadata_str else {}
+            source = DocumentSource(
+                document_id=fields["document_id"],
+                tenant_id=fields["tenant_id"],
+                uri=fields.get("uri", ""),
+                content_hash=fields.get("content_hash", ""),
+                metadata=metadata,
+            )
+            normalized: NormalizedDocument = self._worker.process(source)
+            jobs.update_job(job_id, "converted")
+            norm_path = _artifact_path(job_id, "normalized.pkl")
+            _save_pickle(norm_path, normalized)
+            payload = {
+                "job_id": job_id,
+                "document_id": source.document_id,
+                "tenant_id": source.tenant_id,
+                "uri": source.uri,
+                "content_hash": source.content_hash,
+                "metadata": metadata_str,
+                "normalized_path": str(norm_path),
+                "attempt": "0",
+            }
+            self._logger.info("Конвертация завершена: job=%s msg=%s", job_id, message_id)
+            return payload
+        finally:
+            try:
+                if self._redis.get(lock_key) == lock_val:
+                    self._redis.delete(lock_key)
+            except Exception:  # noqa: BLE001
+                pass
 
 
 class ChunkerStreamWorker(RedisStreamWorker):
@@ -196,25 +237,37 @@ class ChunkerStreamWorker(RedisStreamWorker):
 
     def process_message(self, message_id: str, fields: Mapping[str, str]) -> Mapping[str, str]:
         job_id = fields["job_id"]
-        norm_path = Path(fields["normalized_path"])  # путь к файлу артефакта
-        normalized: NormalizedDocument = _load_pickle(norm_path)
-        chunks = list(self._worker.process(normalized))
-        jobs.update_job(job_id, "chunked", detail=f"chunks={len(chunks)}")
-        chunks_path = _artifact_path(job_id, "chunks.pkl")
-        _save_pickle(chunks_path, chunks)
-        payload = {
-            "job_id": job_id,
-            "document_id": fields["document_id"],
-            "tenant_id": fields["tenant_id"],
-            "uri": fields.get("uri", ""),
-            "content_hash": fields.get("content_hash", ""),
-            "metadata": fields.get("metadata", "{}"),
-            "chunks_path": str(chunks_path),
-            "chunk_count": str(len(chunks)),
-            "attempt": "0",
-        }
-        self._logger.info("Чанкинг завершён: job=%s msg=%s chunks=%d", job_id, message_id, len(chunks))
-        return payload
+        lock_key = f"lock:{self._name}:{fields['tenant_id']}:{fields['document_id']}"
+        lock_val = message_id
+        acquired = self._redis.set(lock_key, lock_val, nx=True, ex=120)
+        if not acquired:
+            raise RuntimeError("stage_locked")
+        try:
+            norm_path = Path(fields["normalized_path"])  # путь к файлу артефакта
+            normalized: NormalizedDocument = _load_pickle(norm_path)
+            chunks = list(self._worker.process(normalized))
+            jobs.update_job(job_id, "chunked", detail=f"chunks={len(chunks)}")
+            chunks_path = _artifact_path(job_id, "chunks.pkl")
+            _save_pickle(chunks_path, chunks)
+            payload = {
+                "job_id": job_id,
+                "document_id": fields["document_id"],
+                "tenant_id": fields["tenant_id"],
+                "uri": fields.get("uri", ""),
+                "content_hash": fields.get("content_hash", ""),
+                "metadata": fields.get("metadata", "{}"),
+                "chunks_path": str(chunks_path),
+                "chunk_count": str(len(chunks)),
+                "attempt": "0",
+            }
+            self._logger.info("Чанкинг завершён: job=%s msg=%s chunks=%d", job_id, message_id, len(chunks))
+            return payload
+        finally:
+            try:
+                if self._redis.get(lock_key) == lock_val:
+                    self._redis.delete(lock_key)
+            except Exception:  # noqa: BLE001
+                pass
 
 
 class EmbedderStreamWorker(RedisStreamWorker):
@@ -226,25 +279,37 @@ class EmbedderStreamWorker(RedisStreamWorker):
 
     def process_message(self, message_id: str, fields: Mapping[str, str]) -> Mapping[str, str]:
         job_id = fields["job_id"]
-        chunks_path = Path(fields["chunks_path"])  # путь к файлу артефакта
-        chunks: list[Chunk] = _load_pickle(chunks_path)
-        embedded = self._worker.process(chunks)
-        jobs.update_job(job_id, "embedded", detail=f"vectors={len(embedded)}")
-        embedded_path = _artifact_path(job_id, "embedded.pkl")
-        _save_pickle(embedded_path, embedded)
-        payload = {
-            "job_id": job_id,
-            "document_id": fields["document_id"],
-            "tenant_id": fields["tenant_id"],
-            "uri": fields.get("uri", ""),
-            "content_hash": fields.get("content_hash", ""),
-            "metadata": fields.get("metadata", "{}"),
-            "embedded_path": str(embedded_path),
-            "vector_count": str(len(embedded)),
-            "attempt": "0",
-        }
-        self._logger.info("Эмбеддинг завершён: job=%s msg=%s vectors=%d", job_id, message_id, len(embedded))
-        return payload
+        lock_key = f"lock:{self._name}:{fields['tenant_id']}:{fields['document_id']}"
+        lock_val = message_id
+        acquired = self._redis.set(lock_key, lock_val, nx=True, ex=120)
+        if not acquired:
+            raise RuntimeError("stage_locked")
+        try:
+            chunks_path = Path(fields["chunks_path"])  # путь к файлу артефакта
+            chunks: list[Chunk] = _load_pickle(chunks_path)
+            embedded = self._worker.process(chunks)
+            jobs.update_job(job_id, "embedded", detail=f"vectors={len(embedded)}")
+            embedded_path = _artifact_path(job_id, "embedded.pkl")
+            _save_pickle(embedded_path, embedded)
+            payload = {
+                "job_id": job_id,
+                "document_id": fields["document_id"],
+                "tenant_id": fields["tenant_id"],
+                "uri": fields.get("uri", ""),
+                "content_hash": fields.get("content_hash", ""),
+                "metadata": fields.get("metadata", "{}"),
+                "embedded_path": str(embedded_path),
+                "vector_count": str(len(embedded)),
+                "attempt": "0",
+            }
+            self._logger.info("Эмбеддинг завершён: job=%s msg=%s vectors=%d", job_id, message_id, len(embedded))
+            return payload
+        finally:
+            try:
+                if self._redis.get(lock_key) == lock_val:
+                    self._redis.delete(lock_key)
+            except Exception:  # noqa: BLE001
+                pass
 
 
 class IndexerStreamWorker(RedisStreamWorker):
@@ -256,13 +321,25 @@ class IndexerStreamWorker(RedisStreamWorker):
 
     def process_message(self, message_id: str, fields: Mapping[str, str]) -> None:
         job_id = fields["job_id"]
-        embedded_path = Path(fields["embedded_path"])  # путь к файлу артефакта
-        embedded: list[EmbeddedChunk] = _load_pickle(embedded_path)
-        self._worker.process(embedded)
-        jobs.update_job(job_id, "indexed", detail=f"indexed={len(embedded)}")
-        self._logger.info("Индексация завершена: job=%s msg=%s vectors=%d", job_id, message_id, len(embedded))
-        _cleanup_job_dir(job_id)
-        return None
+        lock_key = f"lock:{self._name}:{fields['tenant_id']}:{fields['document_id']}"
+        lock_val = message_id
+        acquired = self._redis.set(lock_key, lock_val, nx=True, ex=120)
+        if not acquired:
+            raise RuntimeError("stage_locked")
+        try:
+            embedded_path = Path(fields["embedded_path"])  # путь к файлу артефакта
+            embedded: list[EmbeddedChunk] = _load_pickle(embedded_path)
+            self._worker.process(embedded)
+            jobs.update_job(job_id, "indexed", detail=f"indexed={len(embedded)}")
+            self._logger.info("Индексация завершена: job=%s msg=%s vectors=%d", job_id, message_id, len(embedded))
+            _cleanup_job_dir(job_id)
+            return None
+        finally:
+            try:
+                if self._redis.get(lock_key) == lock_val:
+                    self._redis.delete(lock_key)
+            except Exception:  # noqa: BLE001
+                pass
 
 
 __all__ = [

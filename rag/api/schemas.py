@@ -13,14 +13,18 @@ class IngestDocument(BaseModel):
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
 
-class IngestRequest(BaseModel):
-    documents: List[IngestDocument] = Field(min_length=1)
-    options: Optional[Dict[str, Any]] = None
-
-
-class IngestResponse(BaseModel):
+class DocumentUploadInfo(BaseModel):
+    document_id: str
     job_id: str
+    tenant_id: str
+    content_hash: str
+    uri: str
+
+
+class IngestUploadResponse(BaseModel):
+    batch_id: str
     status: str
+    documents: List[DocumentUploadInfo]
 
 
 class DensePlan(BaseModel):
@@ -80,6 +84,14 @@ class JobStatusResponse(BaseModel):
     job_id: str
     status: str
     detail: Optional[str] = None
+
+
+class JobsBatchRequest(BaseModel):
+    job_ids: List[str]
+
+
+class JobsBatchResponse(BaseModel):
+    statuses: List[JobStatusResponse]
 
 
 class AnswerRequest(SearchRequest):

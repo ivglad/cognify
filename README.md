@@ -89,6 +89,24 @@ docker compose up --build
 
 </details>
 
+## Работа с форком `libs/docling/`
+
+- **[добавить_remote]** Подключите удалённый репозиторий форка (делается один раз на локальной машине):
+```bash
+git remote add docling https://github.com/ivglad/docling.git
+```
+
+- **[обновить_форк]** Подтяните свежие изменения из форка и объедините их с рабочим деревом проекта:
+```bash
+git fetch docling
+git subtree pull --prefix=libs/docling docling main --squash -m "chore(docling): pull updates from fork"
+```
+
+- **[отправить_изменения]** Чтобы передать свои правки обратно в форк:
+```bash
+git subtree push --prefix=libs/docling docling main
+```
+
 <details >
 <summary><b>Docker</b></summary>
 

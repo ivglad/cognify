@@ -116,6 +116,7 @@ services:
     volumes:
       - ./rag/config:/app/rag/config
       - rag_data:/app/data
+      - rag_uploads:/app/uploads
       - ./rag:/app/rag:delegated
       - hf_cache:/cache/huggingface
     depends_on:
@@ -145,6 +146,7 @@ services:
     volumes:
       - ./rag/config:/app/rag/config
       - rag_data:/app/data
+      - rag_uploads:/app/uploads
       - ./rag:/app/rag:delegated
       - hf_cache:/cache/huggingface
     depends_on:
@@ -168,6 +170,7 @@ services:
     volumes:
       - ./rag/config:/app/rag/config
       - rag_data:/app/data
+      - rag_uploads:/app/uploads
       - ./rag:/app/rag:delegated
       - hf_cache:/cache/huggingface
     depends_on:
@@ -191,6 +194,7 @@ services:
     volumes:
       - ./rag/config:/app/rag/config
       - rag_data:/app/data
+      - rag_uploads:/app/uploads
       - ./rag:/app/rag:delegated
       - hf_cache:/cache/huggingface
     depends_on:
@@ -215,6 +219,7 @@ services:
     volumes:
       - ./rag/config:/app/rag/config
       - rag_data:/app/data
+      - rag_uploads:/app/uploads
       - ./rag:/app/rag:delegated
       - hf_cache:/cache/huggingface
     depends_on:
@@ -313,5 +318,6 @@ volumes:
   backend_bootstrap_cache:
   qdrant_data:
   rag_data:
+  rag_uploads:
   infinity_data:
   hf_cache:

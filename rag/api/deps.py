@@ -27,6 +27,9 @@ class AppSettings(BaseSettings):
     redis_job_ttl_seconds: int = 7 * 24 * 3600
     redis_max_attempts: int = 3
     redis_retry_delay_seconds: float = 5.0
+    uploads_dir: str = "/app/uploads"
+    upload_max_size_mb: int = 512
+    upload_allowed_types: str | None = None
 
 
 @lru_cache(maxsize=1)
