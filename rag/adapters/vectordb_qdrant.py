@@ -7,6 +7,7 @@ from qdrant_client import QdrantClient
 from qdrant_client.http.models import (
     Distance,
     Filter,
+    NamedSparseVector,
     Payload,
     PointStruct,
     SparseVector,
@@ -179,9 +180,10 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
             return []
         values = [float(vector_map[i]) for i in indices]
         sparse_vector = SparseVector(indices=indices, values=values)
+        named_sparse_vector = NamedSparseVector(name="sparse", vector=sparse_vector)
         response = self._client.search(
             collection_name=self._collection,
-            query_vector=("sparse", sparse_vector),
+            query_vector=named_sparse_vector,
             query_filter=filter_,
             limit=max(top_k, limit),
             with_payload=True,

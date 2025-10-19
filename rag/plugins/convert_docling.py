@@ -49,6 +49,11 @@ class DoclingConverterPlugin(Converter):
         if result.confidence is not None:
             metadata["confidence"] = result.confidence.model_dump()
 
+        # Дополняем метаданными источника (в т.ч. original_filename)
+        src_meta = dict(source.metadata or {})
+        for key, value in src_meta.items():
+            metadata.setdefault(key, value)
+
         assets = []
         for element, _level in result.document.iterate_items():
             if isinstance(element, (PictureItem, TableItem)):

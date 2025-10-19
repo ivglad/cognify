@@ -7,10 +7,9 @@ from rag.workers.common import RetrievalResult
 
 
 def prepare_plan(request: schemas.SearchRequest, default_limit: int) -> tuple[int, dict]:
-    limit = request.limit or default_limit
-    plan = request.plan.model_dump(exclude_none=True) if request.plan else {}
-    if request.filters:
-        plan.setdefault("filters", request.filters)
+    desired = request.context_limit or 0
+    limit = max(default_limit, desired)
+    plan: dict = {}
     return limit, plan
 
 

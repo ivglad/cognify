@@ -17,6 +17,7 @@ _REGISTRY: Mapping[str, Mapping[str, str]] = {
     },
     "llm": {
         "stub": "rag.providers.llm_stub:StubLLMProvider",
+        "yandex": "rag.providers.llm_yandex:YandexLLMProvider",
     },
 }
 

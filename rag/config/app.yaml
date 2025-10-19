@@ -31,7 +31,7 @@ embedding_provider:
   document_default_title: none
 vector_db:
   name: qdrant
-  collection: dw_chunks
+  collection: chunks
   dense_dim: 768
   use_sparse: true
   dense_weight: 1.0
@@ -44,4 +44,10 @@ normalizer:
 reranker:
   name: passthrough
 llm_provider:
-  name: stub
+  name: yandex
+  # model: yandexgpt
+  model: gpt-oss-120b
+  # openai или удалить поле
+  compat: openai
+  base_url: https://llm.api.cloud.yandex.net/v1
+  temperature: 0.2

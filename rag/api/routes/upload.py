@@ -43,11 +43,12 @@ def _enqueue_document(
     return job_id
 
 
-_FILENAME_SAFE_RE = re.compile(r"[^A-Za-z0-9._-]+")
+_FILENAME_SAFE_RE = re.compile(r"[^\w.\-]+", re.UNICODE)
 
 
 def _sanitize_filename(name: str) -> str:
     name = name.strip().replace(" ", "_")
+    name = name.replace("/", "_").replace("\\", "_")
     name = _FILENAME_SAFE_RE.sub("_", name)
     return name or "file"
 
@@ -155,12 +156,20 @@ def upload_documents(
 
         document_id = str(uuid.uuid4())
         uri = _commit_tmp_to_final(tmp_path, sha, sanitized, settings)
+        meta_f = dict(meta)
+        meta_f["original_filename"] = f.filename or ""
+        try:
+            base = Path(f.filename or "").stem
+        except Exception:  # noqa: BLE001
+            base = ""
+        if base:
+            meta_f.setdefault("original_basename", base)
         doc = schemas.IngestDocument(
             document_id=document_id,
             tenant_id=tenant_id,
             uri=uri,
             content_hash=sha,
-            metadata=meta,
+            metadata=meta_f,
         )
         job_id = _enqueue_document(doc, settings, redis_client)
         info = schemas.DocumentUploadInfo(

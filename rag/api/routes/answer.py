@@ -1,17 +1,25 @@
 from __future__ import annotations
 
+import logging
+
+from typing import Annotated
+
 from fastapi import APIRouter, Depends
 
 from rag.api import deps, schemas
 from rag.api.services import search as search_service
+from rag.utils.timing import timed
 
 
 router = APIRouter(prefix="/answer", tags=["answer"])
+
+Timings = Annotated[dict[str, float], Depends(deps.get_pipeline_timings)]
 
 
 @router.post("", response_model=schemas.AnswerResponse, summary="Получение ответа на вопрос с поддержкой контекста")
 async def answer(
     request: schemas.AnswerRequest,
+    timings: Timings,
     settings: deps.AppSettings = Depends(deps.get_settings),
     normalizer=Depends(deps.get_normalizer),
     embedding_provider=Depends(deps.get_embedding_provider),
@@ -19,26 +27,38 @@ async def answer(
     reranker=Depends(deps.get_reranker),
     llm=Depends(deps.get_llm_provider),
 ) -> schemas.AnswerResponse:
-    results, normalized_query, _limit = search_service.execute_search(
-        request=request,
-        default_limit=settings.search_default_limit,
-        normalizer=normalizer,
-        embedding_provider=embedding_provider,
-        vector_db=vector_db,
-    )
+    with timed(timings, "search"):
+        results, normalized_query, _limit = search_service.execute_search(
+            request=request,
+            default_limit=settings.search_default_limit,
+            normalizer=normalizer,
+            embedding_provider=embedding_provider,
+            vector_db=vector_db,
+        )
 
     context_limit = request.context_limit or settings.answer_context_limit
-    reranked = reranker.rerank(normalized_query, results, context_limit)
+    with timed(timings, "rerank"):
+        reranked = reranker.rerank(normalized_query, results, context_limit)
     contexts = search_service.serialize_results(reranked)
 
     context_text = "\n\n".join(
-        f"Документ {item.document_id}: {item.text}" for item in contexts
+        f"Документ {item.metadata.get('original_basename', '')}, страница {item.metadata.get('page', '')}: {item.text}" for item in contexts
     )
+    
+    logger = logging.getLogger("uvicorn.error")
+    logger.info({"event": "answer_context", "context": context_text})
+    
     prompt = (
-        "Ты помощник, отвечающий на вопрос пользователя по предоставленным выдержкам. "
-        "Если ответ отсутствует в контексте, explicitly сообщи об этом.\n\n"
+        "Ты — умный помощник по поиску по документам. Используй рассуждения. Твоя задача — находить необходимую информацию в предоставленном контексте документов. "
+        "Контекст может содержать как обычный текст так и сложные структуры: параграфы, списки, таблицы в формате Markdown. "
+        "Если контекст содержит таблицы (в том числе в формате Markdown), анализируй их и используй для ответа. "
+        "В контексте содержится список чанков с основным текстом, заголовками, названиями листов и другой полезной metadata которая может содержать информацию и связь в таблицах и других объектах. "
+        "Ответы должны быть короткими и точными - без примеров и пояснений, но допускаются короткие ссылки к источнику (контексту) в формате [Источник: <ссылка>]. "
+        "ВАЖНО - если ответа в контексте нет, явно сообщи об этом, не выдумывай ответ.\n\n"
         f"Вопрос: {request.query}\n\nКонтекст:\n{context_text}"
     )
 
-    answer_text = await llm.complete(prompt, **(request.answer_options or {}))
+    with timed(timings, "llm"):
+        answer_text = await llm.complete(prompt, **(request.answer_options or {}))
+
     return schemas.AnswerResponse(answer=answer_text, contexts=contexts)

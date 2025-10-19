@@ -52,7 +52,17 @@ flowchart TB
 - `reranker`: реранк результатов (по умолчанию `passthrough`).
 - `llm_provider`: поставщик LLM (по умолчанию `stub`).
 
+Переменные окружения для кэша моделей (`rag/.env`):
+- `HF_HOME=/cache/huggingface`, `HUGGINGFACE_HUB_CACHE=/cache/huggingface`, `SENTENCE_TRANSFORMERS_HOME=/cache/huggingface/sentence-transformers` — единый каталог кэша, примонтирован как volume `hf_cache` во все RAG-сервисы.
+- `HF_HUB_ENABLE_HF_TRANSFER=0` — отключает rust-переносчик Hugging Face при проблемах с TLS/прокси.
+- `FASTEMBED_CACHE_PATH=/cache/huggingface/fastembed` — кэш моделей fastembed (BM25 и др.) в том же volume.
+
 Загрузка и кэш конфигурации выполняет `get_config()` в `rag/config/__init__.py`.
+
+### Прогрев моделей
+
+- Скрипт `rag/cli/warmup.py` предзагружает dense и sparse-модели (SentenceTransformers + FastEmbed) и токенизатор Docling. Он запускается в entrypoint `docker/rag-api/entrypoint.sh` перед стартом `uvicorn` и может быть вызван вручную командой `docker compose run --rm rag-api python -m rag.cli.warmup`.
+- Приложение `rag/api/__init__.py` дополнительно прогревает провайдер в хук `startup`, чтобы исключить задержку инициализации при первом запросе `/search` или `/answer`.
 
 ## API-слой (`rag/api/`)
 

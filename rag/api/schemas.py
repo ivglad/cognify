@@ -27,42 +27,11 @@ class IngestUploadResponse(BaseModel):
     documents: List[DocumentUploadInfo]
 
 
-class DensePlan(BaseModel):
-    weight: float = Field(default=1.0, ge=0)
-    k: Optional[int] = Field(default=None, ge=1)
-    metric: Optional[str] = None
-    dtype: Optional[str] = None
-    field: Optional[str] = None
-    vector: Optional[List[float]] = None
-
-
-class TextPlan(BaseModel):
-    weight: float = Field(default=1.0, ge=0)
-    k: Optional[int] = Field(default=None, ge=1)
-    field: Optional[str] = None
-    options: Optional[Dict[str, Any]] = None
-    query: Optional[str] = None
-
-
-class FusionPlan(BaseModel):
-    type: str = Field(default="rrf")
-    k: Optional[int] = Field(default=None, ge=1)
-
-
-class HybridPlan(BaseModel):
-    dense: Optional[DensePlan] = None
-    text: Optional[TextPlan] = None
-    fusion: Optional[FusionPlan] = None
-    filters: Optional[Dict[str, Any]] = None
-
-
 class SearchRequest(BaseModel):
     tenant_id: str = Field(min_length=1)
     query: str = Field(min_length=1)
-    limit: Optional[int] = Field(default=None, ge=1)
     language: Optional[str] = None
-    filters: Optional[Dict[str, Any]] = None
-    plan: Optional[HybridPlan] = None
+    context_limit: Optional[int] = Field(default=None, ge=1)
 
 
 class SearchResultChunk(BaseModel):
@@ -95,7 +64,6 @@ class JobsBatchResponse(BaseModel):
 
 
 class AnswerRequest(SearchRequest):
-    context_limit: Optional[int] = Field(default=None, ge=1)
     answer_options: Optional[Dict[str, Any]] = None
 
 

@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 from functools import lru_cache
+import logging
+from time import perf_counter
 
 import redis
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from fastapi import Request
 
 from rag.adapters import load_vector_db_adapter
 from rag.config import get_config
@@ -96,3 +99,25 @@ def get_stream_settings() -> dict[str, str | int | float]:
         "max_attempts": settings.redis_max_attempts,
         "retry_delay": settings.redis_retry_delay_seconds,
     }
+
+
+async def get_pipeline_timings(request: Request):
+    logger = logging.getLogger("uvicorn.error")
+    timings: dict[str, float] = {}
+    started_at = perf_counter()
+    ok = True
+    error_message: str | None = None
+    try:
+        yield timings
+    except Exception as exc:
+        ok = False
+        error_message = repr(exc)
+        raise
+    finally:
+        timings["total"] = perf_counter() - started_at
+        logger.info({
+            "event": "pipeline_summary",
+            "durations_sec": {k: round(v, 3) for k, v in timings.items()},
+            "ok": ok,
+            "path": request.url.path,
+        } | ({"error": error_message} if not ok else {}))

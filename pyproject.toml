@@ -23,6 +23,8 @@ dependencies = [
   "pyyaml>=6.0",
   "snowballstemmer>=2.2",
   "prometheus-fastapi-instrumentator>=7.0.0",
+  "yandex-cloud-ml-sdk>=0.16.0",
+  "openai>=1.44",
 ]
 
 [project.optional-dependencies]
