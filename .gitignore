@@ -1,4 +1,5 @@
 /.vscode
+/.kiro
 .env
 docker/db/data
 docs/conversations

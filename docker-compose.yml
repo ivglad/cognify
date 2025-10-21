@@ -289,7 +289,9 @@ services:
     image: redis:7-alpine
     container_name: redis-${DOCKER_PROJECT_NAME:-default}
     restart: unless-stopped
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    volumes:
+      - redis_data:/data
     networks:
       - default-network
     logging:
@@ -321,3 +323,4 @@ volumes:
   rag_uploads:
   infinity_data:
   hf_cache:
+  redis_data:
