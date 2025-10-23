@@ -49,7 +49,7 @@ async def answer(
     logger.info({"event": "answer_context", "context": context_text})
     
     prompt = (
-        "Ты — умный помощник по поиску по документам. Рассуждай для ответа на вопрос. "
+        "Ты — умный помощник по поиску по документам. Рассуждай шаг за шагом для ответа на вопрос. "
         "Контекст может содержать как обычный текст так и сложные структуры: параграфы, списки, таблицы в формате Markdown. "
         "Если контекст содержит таблицы (в том числе в формате Markdown), анализируй их и используй для ответа. "
         "В контексте содержится список чанков с основным текстом, заголовками, названиями листов и другой полезной metadata которая может содержать информацию и связь в таблицах и других объектах. "
@@ -58,7 +58,8 @@ async def answer(
         f"Вопрос: {request.query}\n\nКонтекст:\n{context_text}"
     )
 
+    llm_runtime_options = dict(request.llm_options or {})
     with timed(timings, "llm"):
-        answer_text = await llm.complete(prompt, **(request.answer_options or {}))
+        answer_text = await llm.complete(prompt, **llm_runtime_options)
 
     return schemas.AnswerResponse(answer=answer_text, contexts=contexts)

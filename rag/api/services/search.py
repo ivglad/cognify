@@ -13,10 +13,10 @@ def prepare_plan(request: schemas.SearchRequest, default_limit: int) -> tuple[in
     return limit, plan
 
 
-def normalize_query(normalizer, text: str, language: str | None) -> str:
+def normalize_query(normalizer, text: str) -> str:
     if not normalizer:
         return text
-    return normalizer.normalize_text(text, language)
+    return normalizer.normalize_text(text)
 
 
 def ensure_dense_vector(plan: dict, embedding_provider, normalized_query: str) -> Sequence[float]:
@@ -74,7 +74,7 @@ def execute_search(
     vector_db,
 ):
     limit, plan = prepare_plan(request, default_limit)
-    normalized_query = normalize_query(normalizer, request.query, request.language)
+    normalized_query = normalize_query(normalizer, request.query)
     ensure_dense_vector(plan, embedding_provider, normalized_query)
     sparse_vector = ensure_sparse_vector(plan, embedding_provider, normalized_query)
     if sparse_vector is None:

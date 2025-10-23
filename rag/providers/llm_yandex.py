@@ -13,9 +13,7 @@ OPENAI_ALLOWED_PARAMS = {
     "temperature",
     "max_tokens",
     "response_format",
-    "top_p",
-    "frequency_penalty",
-    "presence_penalty",
+    "reasoning_effort",
 }
 
 

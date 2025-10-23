@@ -97,7 +97,7 @@ def _commit_tmp_to_final(tmp_path: Path, sha: str, sanitized: str, settings: dep
 def upload_documents(
     tenant_id: str = Form(...),
     files: List[UploadFile] = File(...),
-    metadata: str | None = Form(None),
+    metadata: str | None = Form(""),
     settings: deps.AppSettings = Depends(deps.get_settings),
     redis_client=Depends(deps.get_redis),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),

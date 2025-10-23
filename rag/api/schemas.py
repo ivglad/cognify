@@ -30,8 +30,7 @@ class IngestUploadResponse(BaseModel):
 class SearchRequest(BaseModel):
     tenant_id: str = Field(min_length=1)
     query: str = Field(min_length=1)
-    language: Optional[str] = None
-    context_limit: Optional[int] = Field(default=None, ge=1)
+    context_limit: int = Field(default=5, ge=1)
 
 
 class SearchResultChunk(BaseModel):
@@ -64,7 +63,7 @@ class JobsBatchResponse(BaseModel):
 
 
 class AnswerRequest(SearchRequest):
-    answer_options: Optional[Dict[str, Any]] = None
+    llm_options: Optional[Dict[str, Any]] = None
 
 
 class AnswerResponse(BaseModel):

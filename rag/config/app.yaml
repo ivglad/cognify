@@ -1,10 +1,16 @@
 # Базовая конфигурация RAG-сервиса
 converter:
   name: docling
-  max_pages: 10000
-  max_file_size: 4294967296
+  max_pages: 1000
+  max_file_size: 104857600 # 104857600 - 100MB
   min_mean_grade: FAIR
   min_low_grade: POOR
+  ocr_langs:
+    - ru
+    - en
+  generate_page_images: true
+  generate_picture_images: false
+  generate_table_images: false
 chunker:
   name: docling
   tokenizer:
@@ -12,11 +18,19 @@ chunker:
     max_tokens: 2048
   chunk_tokens: 900
   token_headroom: 150
-  merge_peers: true
+  merge_peers: false
   serializer:
     enabled: true
     markdown_params:
       separator: "\n"
+      image_placeholder: ""
+  table:
+    max_rows: 15
+    drop_columns:
+      - "№"
+      - "no"
+      - "index"
+    trim_empty: true
 embedding_provider:
   name: sentence_transformers
   model_id: google/embeddinggemma-300M
@@ -30,7 +44,7 @@ embedding_provider:
   document_prompt_template: "title: {title} | text: "
   document_default_title: none
 vector_db:
-  name: qdrant
+  name: qdrant # qdrant | infinity
   collection: chunks
   dense_dim: 768
   use_sparse: true
@@ -45,9 +59,9 @@ reranker:
   name: passthrough
 llm_provider:
   name: yandex
-  # model: yandexgpt
-  model: gpt-oss-120b
-  # openai или удалить поле
-  compat: openai
+  model: gpt-oss-120b # gpt-oss-120b | yandexgpt
+  compat: openai # openai (или удалить все поле для нативного API)
   base_url: https://llm.api.cloud.yandex.net/v1
-  temperature: 0.2
+  temperature: 0.2 # 0.0-1.0
+  # reasoning_options: ENABLED_HIDDEN # DISABLED | ENABLED_HIDDEN | REASONING_MODE_UNSPECIFIED (поддержка у yandexgpt)
+  reasoning_effort: medium # low | medium | high
