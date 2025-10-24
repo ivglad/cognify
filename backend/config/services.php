@@ -45,4 +45,9 @@ return [
         'folder_id' => env('YANDEX_FOLDER_ID'),
         'url' => env('YANDEX_API_URL'),
     ],
+
+    'rag' => [
+        'url' => env('RAG_API_URL', 'http://rag-api:8000'),
+        'timeout' => env('RAG_API_TIMEOUT', 60),
+    ],
 ];

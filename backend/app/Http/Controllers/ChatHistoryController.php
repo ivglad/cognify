@@ -5,12 +5,13 @@ namespace App\Http\Controllers;
 use App\Http\Requests\SendMessageRequest;
 use App\Http\Requests\ClearChatHistoryRequest;
 use App\Http\Requests\GetChatContextRequest;
+use App\Http\Requests\RagAnswerRequest;
 use App\Http\Resources\Users\ChatHistoryResource;
 use App\Http\Responses\NotExistsResponse;
 use App\Http\Responses\NoContentResponse;
 use App\Repositories\UserRepository;
 use App\Repositories\ChatHistoryRepository;
-use App\Services\YandexService;
+use App\Services\RagService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 
@@ -19,7 +20,7 @@ class ChatHistoryController extends Controller
     public function __construct(
         private UserRepository $userRepository,
         private ChatHistoryRepository $chatHistoryRepository,
-        private YandexService $yandexService
+        private RagService $ragService
     ) {}
 
     public function sendMessage(SendMessageRequest $request): JsonResponse | NotExistsResponse
@@ -34,18 +35,30 @@ class ChatHistoryController extends Controller
             return new NotExistsResponse('Пользователь не найден');
         }
 
-        $botResponse = $this->yandexService->generateResponse('', $request->message);
+        $tenantId = (string) $user->telegram_id;
         
-        if (!$botResponse) {
-            $botResponse = $this->generateStaticBotResponse($request->message);
+        $result = $this->ragService->answer(
+            $request->message,
+            $tenantId,
+            5
+        );
+
+        if (!$result || !isset($result['answer'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Не удалось получить ответ от RAG API'
+            ], 500);
         }
 
         $chatRecord = $this->chatHistoryRepository->create(
             $user,
             $request->message,
-            $botResponse,
+            $result['answer'],
             $request->message_type ?? 'text',
-            $request->metadata
+            [
+                'contexts' => $result['contexts'] ?? [],
+                'metadata' => $request->metadata
+            ]
         );
 
         return (new ChatHistoryResource($chatRecord))->response();
@@ -119,23 +132,48 @@ class ChatHistoryController extends Controller
         return new NoContentResponse();
     }
 
-    private function generateStaticBotResponse(string $userMessage): string
+    public function answer(RagAnswerRequest $request): JsonResponse | NotExistsResponse
     {
-        $responses = [
-            'привет' => 'Привет! Как дела? Чем могу помочь?',
-            'как дела' => 'У меня всё отлично! А у вас как?',
-            'что умеешь' => 'Я могу отвечать на ваши вопросы и помогать с различными задачами. В будущем здесь будет подключен настоящий LLM!',
-            'пока' => 'До свидания! Обращайтесь, если что-то понадобится!',
-        ];
-
-        $lowerMessage = mb_strtolower($userMessage);
+        if ($request->telegram_id) {
+            $user = $this->userRepository->findByTelegramId($request->telegram_id);
+        } else {
+            $user = $this->userRepository->findById($request->user_id);
+        }
         
-        foreach ($responses as $key => $response) {
-            if (str_contains($lowerMessage, $key)) {
-                return $response;
-            }
+        if (!$user) {
+            return new NotExistsResponse('Пользователь не найден');
         }
 
-        return 'Спасибо за ваше сообщение! Я получил: "' . $userMessage . '". Скоро здесь будет умный ИИ-помощник!';
+        $tenantId = (string) $user->telegram_id;
+        
+        $result = $this->ragService->answer(
+            $request->query,
+            $tenantId,
+            $request->context_limit
+        );
+
+        if (!$result) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Не удалось получить ответ от RAG API'
+            ], 500);
+        }
+        
+        $chatRecord = $this->chatHistoryRepository->create(
+            $user,
+            $request->query,
+            $result['answer'],
+            'rag',
+            ['contexts' => $result['contexts'] ?? []]
+        );
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'chat' => new ChatHistoryResource($chatRecord),
+                'contexts' => $result['contexts'] ?? [],
+            ]
+        ]);
     }
+
 }
