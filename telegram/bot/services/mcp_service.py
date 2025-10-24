@@ -5,50 +5,16 @@ MCP (Model Context Protocol) сервис для обработки функци
 import requests
 import json
 import re
-from typing import Dict, Optional, Any
+from typing import Optional
 from services.api_client import APIClient
+from services.mcp_functions import MCP_FUNCTIONS, MCP_CONTEXT
 
 class MCPService:
     def __init__(self):
         self.api_client = APIClient()
         self.base_url = "http://localhost:8001"
-        
-        # Словарь доступных функций MCP
-        self.functions = {
-            "actions": [
-                {
-                    "funcName": "docs",
-                    "desc": "Показать список доступных документов пользователя"
-                },
-                {
-                    "funcName": "print",
-                    "desc": "Выводит текст в консоль (для отладки)"
-                },
-                {
-                    "funcName": "len",
-                    "desc": "Возвращает длину объекта (строки, списка и т.д.)"
-                },
-                {
-                    "funcName": "str.upper",
-                    "desc": "Преобразует строку в верхний регистр"
-                },
-                {
-                    "funcName": "list.append",
-                    "desc": "Добавляет элемент в конец списка"
-                },
-                {
-                    "funcName": "dict.get",
-                    "desc": "Возвращает значение по ключу из словаря"
-                },
-                {
-                    "funcName": "context",
-                    "desc": "Возвращает ответ из RAG системы, если больше ничего не подходит"
-                }
-            ]
-        }
-        
-        # Контекст для YandexGPT
-        self.context = f"{self.functions}\nИспользуй JSON чтобы вернуть только funcName. Определи funcName по запросу из 'desc'. Если запрос не подходит ни под одно описание функции, верни 'context' функцию. Ответ в формате JSON."
+        self.functions = MCP_FUNCTIONS
+        self.context = MCP_CONTEXT
 
     def clean_json_response(self, text: str) -> str:
         """Очищает ответ от markdown форматирования и извлекает JSON"""
@@ -58,41 +24,39 @@ class MCPService:
         cleaned = cleaned.strip()
         return cleaned
 
+    def _handle_docs(self, telegram_id: str) -> dict:
+        """Обработчик функции docs"""
+        print("� Выызвана MCP функция: docs")
+        return {"action": "docs", "telegram_id": telegram_id}
+    
+    def _handle_context(self, telegram_id: str) -> None:
+        """Обработчик функции context"""
+        print("🤖 Вызвана функция: context (RAG)")
+        return None
+
     async def execute_function(self, func_name: str, telegram_id: str) -> dict:
-        """Выполняет функцию по имени и возвращает объект с типом действия"""
-        print(f"� Взыполняю MCP функцию: {func_name}")
+        """Выполняет функцию по имени используя словарь обработчиков"""
+        print(f"🔧 Выполняю MCP функцию: {func_name}")
         
-        if func_name == "docs":
-            print("📄 Вызвана MCP функция: docs")
-            return {"action": "docs", "telegram_id": telegram_id}
-        elif func_name == "print":
-            print("🖨️ Вызвана функция: print")
-            return {"action": "simple_response", "message": "Функция print выполнена (сообщение выведено в консоль)"}
-        elif func_name == "len":
-            print("📏 Вызвана функция: len")
-            return {"action": "simple_response", "message": "Функция len выполнена"}
-        elif func_name == "str.upper":
-            print("🔠 Вызвана функция: str.upper")
-            return {"action": "simple_response", "message": "Функция str.upper выполнена"}
-        elif func_name == "list.append":
-            print("➕ Вызвана функция: list.append")
-            return {"action": "simple_response", "message": "Функция list.append выполнена"}
-        elif func_name == "dict.get":
-            print("📖 Вызвана функция: dict.get")
-            return {"action": "simple_response", "message": "Функция dict.get выполнена"}
-        elif func_name == "context":
-            print("🤖 Вызвана функция: context (RAG)")
-            return None  # Возвращаем None для fallback к обычной логике
+        # Словарь обработчиков функций
+        handlers = {
+            "docs": self._handle_docs,
+            "context": self._handle_context,
+        }
+        
+        handler = handlers.get(func_name)
+        
+        if handler:
+            return handler(telegram_id)
         else:
-            print(f"❌ MCP функция {func_name} не найдена")
-            return None  # Возвращаем None для fallback к обычной логике
+            print(f"❌ MCP функция {func_name} не найдена, используем context")
+            return None
 
     async def process_message(self, telegram_id: str, message: str) -> Optional[dict]:
         """
-        Обрабатывает сообщение через MCP:
-        1. Отправляет запрос в YandexGPT для определения функции
-        2. Если функция найдена - возвращает объект с действием
-        3. Если нет - возвращает None для fallback к обычной логике
+        Определяет намерение пользователя через YandexGPT:
+        - docs: показать список документов
+        - context: ответить на вопрос через RAG (возвращает None для fallback)
         """
         try:
             print(f"🔍 Анализирую сообщение через MCP: {message}")
