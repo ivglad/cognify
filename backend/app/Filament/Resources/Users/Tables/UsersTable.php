@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Users\Tables;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Actions\Action;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
@@ -36,6 +37,11 @@ class UsersTable
             ])
             ->recordActions([
                 EditAction::make(),
+                Action::make('chat_history')
+                    ->label('История чата')
+                    ->icon('heroicon-o-chat-bubble-left-right')
+                    ->url(fn ($record) => route('filament.admin.resources.chat-histories.user', ['user' => $record->id]))
+                    ->openUrlInNewTab(),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([

@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Filament\Resources\ChatHistories\Tables;
+
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\Filter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+
+class ChatHistoriesTable
+{
+    public static function configure(Table $table): Table
+    {
+        return $table
+            ->columns([
+                TextColumn::make('user.name')
+                    ->label('Пользователь')
+                    ->searchable()
+                    ->sortable(),
+                TextColumn::make('user_message')
+                    ->label('Сообщение пользователя')
+                    ->limit(50)
+                    ->searchable(),
+                TextColumn::make('bot_response')
+                    ->label('Ответ бота')
+                    ->limit(50)
+                    ->searchable(),
+                TextColumn::make('message_type')
+                    ->label('Тип')
+                    ->badge()
+                    ->color(fn (string $state): string => match ($state) {
+                        'text' => 'success',
+                        'voice' => 'info',
+                        'rag' => 'warning',
+                        default => 'gray',
+                    }),
+                TextColumn::make('created_at')
+                    ->label('Дата')
+                    ->dateTime('d.m.Y H:i')
+                    ->sortable(),
+            ])
+            ->filters([
+                Filter::make('user_id')
+                    ->form([
+                        \Filament\Forms\Components\Select::make('user_id')
+                            ->label('Пользователь')
+                            ->relationship('user', 'name')
+                            ->searchable()
+                            ->preload(),
+                    ])
+                    ->query(function (Builder $query, array $data): Builder {
+                        return $query->when(
+                            $data['user_id'],
+                            fn (Builder $query, $userId): Builder => $query->where('user_id', $userId),
+                        );
+                    }),
+                SelectFilter::make('message_type')
+                    ->label('Тип сообщения')
+                    ->options([
+                        'text' => 'Текст',
+                        'voice' => 'Голос',
+                        'rag' => 'RAG',
+                    ]),
+            ])
+            ->defaultSort('created_at', 'desc')
+            ->recordActions([
+                ViewAction::make(),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    DeleteBulkAction::make(),
+                ]),
+            ]);
+    }
+}
