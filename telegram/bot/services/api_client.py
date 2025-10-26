@@ -206,6 +206,31 @@ class APIClient:
                 'error': 'Ошибка соединения с сервером'
             }
 
+    def answer(self, telegram_id: str, query: str, context_limit: int = 5) -> Dict:
+        """
+        Получение ответа с использованием документов пользователя (RAG)
+        """
+        data = {
+            'telegram_id': telegram_id,
+            'query': query,
+            'context_limit': context_limit
+        }
+
+        try:
+            response = requests.post(
+                f"{self.chat_url}/answer",
+                json=data,
+                timeout=30
+            )
+            response.raise_for_status()
+            return response.json()
+        except requests.exceptions.RequestException as e:
+            print(f"Ошибка при получении RAG-ответа: {e}")
+            return {
+                'success': False,
+                'error': 'Ошибка соединения с сервером'
+            }
+
     def health_check(self) -> bool:
         """
         Проверка доступности API
