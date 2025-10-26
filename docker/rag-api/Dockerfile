@@ -10,6 +10,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     libgl1 \
     libglib2.0-0 \
+    libgomp1 \
     libsm6 \
     libxext6 \
     libxrender1 \
@@ -25,12 +26,18 @@ ENV PATH="$VENV_PATH/bin:$PATH"
 WORKDIR /build
 
 COPY pyproject.toml README.md ./
-COPY libs ./libs
-COPY rag ./rag
 
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install --upgrade pip && \
     pip install --no-cache-dir "setuptools>=75.2,<76" "numpy<2" hatchling
+
+RUN --mount=type=cache,target=/root/.cache/pip \
+    (pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cu130 torch torchvision torchaudio -U || \
+     pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cu124 torch torchvision torchaudio -U || \
+     pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch torchvision torchaudio -U)
+
+COPY libs ./libs
+COPY rag ./rag
 
 RUN python -m hatchling build
 

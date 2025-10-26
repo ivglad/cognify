@@ -4,14 +4,9 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Mapping
 
-import yaml
+from omegaconf import OmegaConf
 
 DEFAULT_CONFIG_PATH = Path(__file__).with_suffix(".yaml")
-
-
-def _load_yaml(path: Path) -> Mapping[str, Any]:
-    with path.open("r", encoding="utf-8") as stream:
-        return yaml.safe_load(stream) or {}
 
 
 @lru_cache(maxsize=1)
@@ -19,4 +14,8 @@ def get_config(path: str | None = None) -> Mapping[str, Any]:
     config_path = Path(path) if path else DEFAULT_CONFIG_PATH
     if not config_path.exists():
         raise FileNotFoundError(f"Не найден файл конфигурации: {config_path}")
-    return _load_yaml(config_path)
+    cfg = OmegaConf.load(str(config_path))
+    resolved = OmegaConf.to_container(cfg, resolve=True) or {}
+    if not isinstance(resolved, dict):
+        raise TypeError("Конфигурация верхнего уровня должна быть mapping")
+    return resolved

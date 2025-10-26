@@ -2,15 +2,28 @@
 converter:
   name: docling
   max_pages: 1000
-  max_file_size: 104857600 # 104857600 - 100MB
+  max_file_size: 104857600 # 100 МБ
   min_mean_grade: FAIR
   min_low_grade: POOR
-  ocr_langs:
-    - ru
-    - en
   generate_page_images: true
   generate_picture_images: false
   generate_table_images: false
+  accelerator:
+    device: auto
+  ocr:
+    engine: rapidocr
+    backend: onnxruntime
+    use_cls: false
+    text_score: 0.5
+    det_model_path: ${oc.env:RAPID_OCR_MODELS_DIR,/cache/rapidocr}/monkt/detection/v5/det.onnx
+    rec_model_path: ${oc.env:RAPID_OCR_MODELS_DIR,/cache/rapidocr}/monkt/languages/eslav/rec.onnx
+    rec_keys_path: ${oc.env:RAPID_OCR_MODELS_DIR,/cache/rapidocr}/monkt/languages/eslav/dict.txt
+    download:
+      repo_id: monkt/paddleocr-onnx
+      files:
+        det_model_path: detection/v5/det.onnx
+        rec_model_path: languages/eslav/rec.onnx
+        rec_keys_path: languages/eslav/dict.txt
 chunker:
   name: docling
   tokenizer:
@@ -18,7 +31,7 @@ chunker:
     max_tokens: 2048
   chunk_tokens: 900
   token_headroom: 150
-  merge_peers: false
+  merge_peers: true
   serializer:
     enabled: true
     markdown_params:
@@ -35,7 +48,7 @@ embedding_provider:
   name: sentence_transformers
   model_id: google/embeddinggemma-300M
   batch_size: 16
-  use_gpu: false
+  use_gpu: true
   use_sparse: true
   sparse_model: Qdrant/bm25
   sparse_batch_size: 64

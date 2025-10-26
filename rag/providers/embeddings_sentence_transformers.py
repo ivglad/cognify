@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable, Sequence
 
+import torch
 from fastembed import SparseTextEmbedding
 from sentence_transformers import SentenceTransformer
 
@@ -12,7 +13,10 @@ class SentenceTransformersEmbeddingProvider(EmbeddingProvider):
     def __init__(self, options: dict[str, Any] | None = None) -> None:
         opts = dict(options or {})
         model_id = opts.get("model_id", "google/embeddinggemma-300M")
-        device = "cuda" if bool(opts.get("use_gpu")) else "cpu"
+        desired_device = "cuda" if bool(opts.get("use_gpu")) else "cpu"
+        device = desired_device
+        if desired_device == "cuda" and not torch.cuda.is_available():
+            device = "cpu"
         truncate_dim = opts.get("truncate_dim")
         similarity_fn_name = opts.get("similarity_fn_name")
         model_kwargs: dict[str, Any] = {}
@@ -20,7 +24,13 @@ class SentenceTransformersEmbeddingProvider(EmbeddingProvider):
             model_kwargs["truncate_dim"] = int(truncate_dim)
         if similarity_fn_name:
             model_kwargs["similarity_fn_name"] = str(similarity_fn_name)
-        self._model = SentenceTransformer(model_id, device=device, **model_kwargs)
+        try:
+            self._model = SentenceTransformer(model_id, device=device, **model_kwargs)
+        except Exception:
+            if desired_device == "cuda":
+                self._model = SentenceTransformer(model_id, device="cpu", **model_kwargs)
+            else:
+                raise
         self._batch_size = int(opts.get("batch_size", 16))
         self._normalize = bool(opts.get("normalize", True))
         self._use_sparse = bool(opts.get("use_sparse", False))

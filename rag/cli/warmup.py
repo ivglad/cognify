@@ -5,12 +5,16 @@ from __future__ import annotations
 # 1) Эмбеддер (dense + sparse)
 # 2) Токенизатор для Docling chunker (если указан в конфиге)
 
+import os
+import shutil
+from pathlib import Path
 from typing import Any, Mapping
 
 from transformers import AutoTokenizer
-from huggingface_hub import snapshot_download
+from huggingface_hub import hf_hub_download, snapshot_download
 
 from rag.api.deps import get_embedding_provider, get_app_config
+from docling.utils.model_downloader import download_models
 
 
 def _warmup_embedder() -> None:
@@ -60,10 +64,130 @@ def _prefetch_sentence_transformer_repo() -> None:
         snapshot_download(repo_id=str(model_id), local_files_only=False)
 
 
+def _prefetch_rapidocr_models() -> None:
+    cfg: Mapping[str, Any] = dict(get_app_config())
+    converter = dict(cfg.get("converter") or {})
+    if str(converter.get("name") or "docling") != "docling":
+        return
+
+    ocr = dict(converter.get("ocr") or {})
+    if str(ocr.get("engine") or "rapidocr").lower() != "rapidocr":
+        return
+
+    download_cfg = dict(ocr.get("download") or {})
+    repo_id = download_cfg.get("repo_id")
+    repo_files = dict(download_cfg.get("files") or {})
+
+    if not repo_id or not repo_files:
+        return
+
+    target_fields = {
+        field: ocr.get(field)
+        for field in ("det_model_path", "rec_model_path", "rec_keys_path", "cls_model_path")
+    }
+
+    for field_name, target in target_fields.items():
+        if not target:
+            continue
+        repo_entry = repo_files.get(field_name)
+        if not repo_entry:
+            continue
+
+        # Поддержка двух форматов:
+        # 1) "filename.ext" — берём общий repo_id
+        # 2) {"repo_id": "org/repo", "filename": "path/in/repo.ext"} — переопределяем repo
+        if isinstance(repo_entry, str):
+            entry_repo = repo_id
+            entry_filename = repo_entry
+        elif isinstance(repo_entry, Mapping):
+            entry_repo = str(repo_entry.get("repo_id") or repo_id)
+            entry_filename = repo_entry.get("filename")
+        else:
+            continue
+        if not entry_repo or not entry_filename:
+            continue
+
+        local_path = Path(str(target)).expanduser()
+        if local_path.exists():
+            continue
+
+        local_path.parent.mkdir(parents=True, exist_ok=True)
+
+        try:
+            downloaded_path = hf_hub_download(
+                repo_id=str(entry_repo),
+                filename=str(entry_filename),
+                local_dir=str(local_path.parent),
+            )
+        except Exception:
+            continue
+
+        downloaded = Path(downloaded_path)
+        if downloaded.resolve() == local_path.resolve():
+            continue
+        shutil.move(str(downloaded), str(local_path))
+
+
+def _prefetch_docling_core_models() -> None:
+    """Идемпотентная загрузка базовых моделей Docling в artifacts_path.
+    Требуется, если переменная окружения DOCLING_ARTIFACTS_PATH задана.
+    """
+    artifacts_dir = os.environ.get("DOCLING_ARTIFACTS_PATH")
+    if not artifacts_dir:
+        return
+    out_dir = Path(artifacts_dir).expanduser()
+    try:
+        download_models(
+            output_dir=out_dir,
+            force=False,
+            progress=False,
+            with_layout=True,
+            with_tableformer=True,
+            with_code_formula=True,
+            with_picture_classifier=True,
+            with_rapidocr=False,
+            with_easyocr=False,
+        )
+    except Exception:
+        # Не блокируем запуск при сбое загрузки; конвертер повторит позже
+        pass
+
+
 def main() -> None:
-    _prefetch_sentence_transformer_repo()
-    _warmup_embedder()
-    _warmup_docling_tokenizer()
+    mode = (os.environ.get("WARMUP_MODE") or "prefetch").strip().lower()
+    tasks_env = (os.environ.get("WARMUP_TASKS") or "").strip()
+    tasks = {t.strip() for t in tasks_env.split(",") if t.strip()} if tasks_env else set()
+
+    # Карта доступных задач
+    prefetch_tasks = {
+        "hf_repo": _prefetch_sentence_transformer_repo,
+        "docling_core": _prefetch_docling_core_models,
+        "rapidocr": _prefetch_rapidocr_models,
+    }
+    init_tasks = {
+        "embedder": _warmup_embedder,
+        "tokenizer": _warmup_docling_tokenizer,
+    }
+
+    # Если задачи не заданы, используем сохранённое поведение: только префетч всего
+    if not tasks:
+        prefetch_tasks["hf_repo"]()
+        prefetch_tasks["docling_core"]()
+        prefetch_tasks["rapidocr"]()
+        if mode == "full":
+            init_tasks["embedder"]()
+            init_tasks["tokenizer"]()
+        return
+
+    # Выполняем только выбранные задачи
+    for name in ("hf_repo", "docling_core", "rapidocr"):
+        if name in tasks:
+            prefetch_tasks[name]()
+
+    if mode == "full":
+        for name in ("embedder", "tokenizer"):
+            if name in tasks:
+                init_tasks[name]()
 
 
 if __name__ == "__main__":

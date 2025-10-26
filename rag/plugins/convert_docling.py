@@ -1,19 +1,24 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any, Mapping
 
 from urllib.parse import unquote, urlparse
 
 from docling.document_converter import (
     DocumentConverter,
     HTMLFormatOption,
-    InputFormat,
     PdfFormatOption,
     WordFormatOption,
 )
+from docling.datamodel.base_models import InputFormat
 from docling.datamodel.document import ConversionResult
-from docling.pipeline_options import OcrAutoOptions, PdfPipelineOptions
+from docling.datamodel.accelerator_options import AcceleratorOptions
+from docling.datamodel.pipeline_options import (
+    OcrOptions,
+    PdfPipelineOptions,
+    RapidOcrOptions,
+)
 from docling_core.types.doc import PictureItem, TableItem
 
 from rag.workers.common import Converter, DocumentSource, NormalizedDocument
@@ -31,6 +36,7 @@ _GRADE_ORDER: list[str] = [
 
 class DoclingConverterPlugin(Converter):
     def __init__(self, options: Mapping[str, Any] | None = None) -> None:
+        """Сохраняет переданные опции, рассчитывает лимиты и создаёт Docling-конвертер."""
         self._options = dict(options or {})
         self._max_pages = int(self._options.get("max_pages", 10_000))
         self._max_file_size = int(self._options.get("max_file_size", 4 * 1024 * 1024 * 1024))
@@ -40,9 +46,11 @@ class DoclingConverterPlugin(Converter):
         self._converter = self._build_converter()
 
     def _build_converter(self) -> DocumentConverter:
+        """Создает Docling-конвертер и привязывает набор настроек форматов."""
         return DocumentConverter(format_options=self._build_format_options())
 
     def _build_format_options(self) -> dict[InputFormat, Any]:
+        """Возвращает карту входных форматов к их опциям преобразования."""
         return {
             InputFormat.PDF: PdfFormatOption(pipeline_options=self._build_pdf_options()),
             InputFormat.DOCX: WordFormatOption(),
@@ -50,8 +58,13 @@ class DoclingConverterPlugin(Converter):
         }
 
     def _build_pdf_options(self) -> PdfPipelineOptions:
+        """Конфигурирует PDF-пайплайн Docling: ускоритель, OCR, изображения и таблицы."""
         pdf_options = PdfPipelineOptions()
-        pdf_options.do_ocr = True
+        self._apply_accelerator_options(pdf_options.accelerator_options)
+        pdf_options.do_ocr = bool(self._options.get("do_ocr", True))
+        ocr_config = self._options.get("ocr")
+        if isinstance(ocr_config, Mapping) and "enabled" in ocr_config:
+            pdf_options.do_ocr = bool(ocr_config.get("enabled"))
         pdf_options.ocr_options = self._build_ocr_options()
         pdf_options.do_table_structure = True
         pdf_options.generate_page_images = bool(self._options.get("generate_page_images", False))
@@ -60,20 +73,112 @@ class DoclingConverterPlugin(Converter):
             pdf_options.generate_page_images = True
         return pdf_options
 
-    def _build_ocr_options(self) -> OcrAutoOptions:
-        langs_config = self._options.get("ocr_langs")
-        if isinstance(langs_config, str):
-            candidate = [lang.strip() for lang in langs_config.split(",") if lang.strip()]
-        elif isinstance(langs_config, Iterable):
-            candidate = [str(lang).strip() for lang in langs_config if str(lang).strip()]
-        else:
-            candidate = []
-        ocr_options = OcrAutoOptions()
-        if candidate:
-            ocr_options.lang = candidate
-        return ocr_options
+    def _build_ocr_options(self) -> OcrOptions:
+        """Проверяет конфигурацию OCR и подготавливает RapidOCR-опции."""
+        ocr_config = self._options.get("ocr")
+        if not isinstance(ocr_config, Mapping):
+            raise ValueError("Не задана конфигурация OCR RapidOCR")
+        engine = str(ocr_config.get("engine") or "rapidocr").lower()
+        if engine != "rapidocr":
+            raise ValueError(f"Поддерживается только RapidOCR, получено: {engine}")
+        return self._build_rapidocr_options(ocr_config)
+
+    def _apply_accelerator_options(self, accelerator: AcceleratorOptions) -> None:
+        """Применяет настройки ускорителя: устройство, потоки и флаги CUDA."""
+        config = self._options.get("accelerator")
+        if not isinstance(config, Mapping):
+            accelerator.device = "auto"
+            return
+
+        device = config.get("device")
+        if device is not None:
+            accelerator.device = str(device)
+
+        num_threads = config.get("num_threads")
+        if num_threads is not None:
+            try:
+                accelerator.num_threads = int(num_threads)
+            except (TypeError, ValueError):
+                pass
+
+        flash = config.get("cuda_use_flash_attention2")
+        if flash is not None:
+            accelerator.cuda_use_flash_attention2 = bool(flash)
+
+    def _build_rapidocr_options(self, config: Mapping[str, Any]) -> RapidOcrOptions:
+        """Собирает RapidOCR-параметры, резолвит пути моделей и синхронизирует флаги."""
+        backend = str(config.get("backend") or "onnxruntime").lower()
+
+        det_path = self._resolve_model_path(config.get("det_model_path"))
+        rec_path = self._resolve_model_path(config.get("rec_model_path"))
+        keys_path = self._resolve_model_path(config.get("rec_keys_path"))
+
+        options = RapidOcrOptions()
+        options.backend = backend  # type: ignore[assignment]
+        options.text_score = float(config.get("text_score", options.text_score))
+        if det_path is not None:
+            options.det_model_path = det_path
+        if rec_path is not None:
+            options.rec_model_path = rec_path
+        if keys_path is not None:
+            options.rec_keys_path = keys_path
+
+        cls_path = self._resolve_model_path(config.get("cls_model_path"))
+        if cls_path is None:
+            cls_path = self._get_packaged_cls_model_path()
+        if cls_path is not None:
+            options.cls_model_path = cls_path
+
+        flag_params: dict[str, bool] = {}
+        for flag_name in ("use_det", "use_cls", "use_rec"):
+            if flag_name in config:
+                value = config.get(flag_name)
+                if value is None:
+                    continue
+                bool_value = bool(value)
+                setattr(options, flag_name, bool_value)
+                flag_params[f"Global.{flag_name}"] = bool_value
+
+        # RapidOCR ожидает ключ Rec.rec_keys_path (а не Rec.keys_path).
+        # Docling сам прокидывает det/rec пути, но передаёт ключ словаря как Rec.keys_path,
+        # поэтому явно дублируем корректный ключ, чтобы избежать попытки загрузки dict_url.
+        forced_params: dict[str, Any] = {}
+        if keys_path is not None:
+            forced_params["Rec.rec_keys_path"] = keys_path
+        forced_params.update(flag_params)
+
+        # Явно просим RapidOCR использовать CUDA EP (если доступен onnxruntime-gpu)
+        forced_params.setdefault("EngineConfig.onnxruntime.use_cuda", True)
+        # Фиксируем устройство CUDA по умолчанию (0). Если GPU недоступен, RapidOCR упадёт на CPU EP сам.
+        forced_params.setdefault("EngineConfig.onnxruntime.cuda_ep_cfg.device_id", 0)
+
+        if forced_params:
+            options.rapidocr_params.update(forced_params)
+
+        return options
+
+    def _resolve_model_path(self, raw: Any) -> str | None:
+        """Возвращает абсолютный путь до модели либо None, если значение отсутствует."""
+        if raw is None:
+            return None
+        # На этом этапе пути уже резолвятся в get_config (OmegaConf.resolve)
+        return str(Path(str(raw)).expanduser())
+
+    @staticmethod
+    def _get_packaged_cls_model_path() -> str | None:
+        """Ищет штатный CLS-файл внутри пакета rapidocr и возвращает его путь."""
+        try:
+            import rapidocr  # type: ignore
+        except ImportError:
+            return None
+
+        candidate = Path(rapidocr.__file__).parent / "models" / "ch_ppocr_mobile_v2.0_cls_infer.onnx"
+        if candidate.exists():
+            return str(candidate)
+        return None
 
     def _convert(self, uri: str) -> ConversionResult:
+        """Определяет тип URI, проверяет наличие файла и запускает Docling-конвертацию."""
         parsed_uri = urlparse(uri)
         if parsed_uri.scheme in ("http", "https"):
             return self._converter.convert(
@@ -95,6 +200,7 @@ class DoclingConverterPlugin(Converter):
         )
 
     def _evaluate_quality(self, confidence: Mapping[str, Any]) -> dict[str, Any] | None:
+        """Сравнивает метрики качества с порогами и формирует краткий отчёт."""
         thresholds: dict[str, str] = {}
         if self._min_mean_grade:
             thresholds["min_mean_grade"] = self._min_mean_grade
@@ -117,6 +223,7 @@ class DoclingConverterPlugin(Converter):
         return {"passed": passed, "thresholds": thresholds, "details": details}
 
     def _grade_meets_threshold(self, actual: str, required: str | None) -> bool:
+        """Возвращает True, если оценка >= запрошенного порога качества."""
         if required is None or required not in _GRADE_ORDER:
             return True
         if actual not in _GRADE_ORDER:
@@ -124,6 +231,7 @@ class DoclingConverterPlugin(Converter):
         return _GRADE_ORDER.index(actual) >= _GRADE_ORDER.index(required)
 
     def _extract_origin(self, result: ConversionResult) -> dict[str, Any] | None:
+        """Достаёт из Docling-результата сведения об исходном файле (тип, имя, URI)."""
         origin = getattr(result.document, "origin", None)
         if origin is None:
             return None
@@ -135,6 +243,7 @@ class DoclingConverterPlugin(Converter):
         return origin_dict or None
 
     def _collect_assets(self, result: ConversionResult) -> tuple[int, list[dict[str, Any]]]:
+        """Проходит по элементам документа и возвращает счётчик + метаданные ассетов."""
         document = getattr(result, "document", None)
         if document is None or not hasattr(document, "iterate_items"):
             return 0, []
@@ -156,6 +265,7 @@ class DoclingConverterPlugin(Converter):
         document: Any,
         page_sizes: dict[int, tuple[float, float]],
     ) -> dict[str, Any] | None:
+        """Формирует описание ассета: тип, ссылки, позиционирование и спец. детали."""
         asset: dict[str, Any] = {"type": element.__class__.__name__}
         resource_uri = getattr(element, "resource_uri", None)
         if resource_uri:
@@ -184,6 +294,7 @@ class DoclingConverterPlugin(Converter):
         return asset
 
     def _first_provenance(self, element: Any) -> tuple[int | None, list[float] | None, str | None]:
+        """Извлекает первую провенанс-запись с номером страницы, рамкой и системой координат."""
         provenance = getattr(element, "prov", None)
         if not isinstance(provenance, list) or not provenance:
             return None, None, None
@@ -201,6 +312,7 @@ class DoclingConverterPlugin(Converter):
         return page_num, bbox, coord_origin
 
     def _safe_caption(self, element: Any, document: Any) -> str | None:
+        """Безопасно пытается получить подпись элемента и возвращает очищенный текст."""
         if not hasattr(element, "caption_text"):
             return None
         try:
@@ -214,6 +326,7 @@ class DoclingConverterPlugin(Converter):
         return None
 
     def _extract_table_headers(self, table: TableItem) -> list[str] | None:
+        """Возвращает список заголовков таблицы по первой строке, исключая пустые ячейки."""
         data = getattr(table, "data", None)
         if data is None:
             return None
@@ -225,6 +338,7 @@ class DoclingConverterPlugin(Converter):
         return filtered or None
 
     def _to_xyxy(self, box: Any) -> list[float] | None:
+        """Конвертирует разные варианты описания прямоугольника в [x0, y0, x1, y1]."""
         if isinstance(box, dict):
             keys = set(box.keys())
             if {"xmin", "ymin", "xmax", "ymax"}.issubset(keys):
@@ -251,6 +365,7 @@ class DoclingConverterPlugin(Converter):
         coord_origin: str | None,
         page_sizes: dict[int, tuple[float, float]],
     ) -> list[float] | None:
+        """Переводит рамку в относительные координаты страницы с учётом ориентации."""
         if page_num is None:
             return None
         dimensions = page_sizes.get(page_num)
@@ -281,13 +396,30 @@ class DoclingConverterPlugin(Converter):
         self,
         result: ConversionResult,
     ) -> dict[int, tuple[float, float]]:
-        pages = getattr(result, "pages", None)
+        """Строит словарь {номер страницы: (ширина, высота)} для дальнейшей нормализации."""
+        doc = getattr(result, "document", None)
+        pages = getattr(doc, "pages", None)
         if not pages:
             return {}
 
         sizes: dict[int, tuple[float, float]] = {}
-        for page in pages:
+        if isinstance(pages, dict):
+            iterator = pages.items()
+        elif isinstance(pages, (list, tuple)):
+            iterator = enumerate(pages, start=1)
+        else:
+            return {}
+
+        for key, page in iterator:
             page_no = getattr(page, "page_no", None)
+            if not isinstance(page_no, int):
+                candidate = key if isinstance(key, int) else None
+                if candidate is None:
+                    try:
+                        candidate = int(key)
+                    except (TypeError, ValueError):
+                        candidate = None
+                page_no = candidate
             if not isinstance(page_no, int):
                 continue
             size = getattr(page, "size", None)
@@ -297,6 +429,7 @@ class DoclingConverterPlugin(Converter):
         return sizes
 
     def _extract_size(self, size: Any) -> tuple[float, float] | None:
+        """Извлекает размеры страницы из объекта Docling (dict, dataclass и т.п.)."""
         if size is None:
             return None
         width = self._first_float(size, ("width", "w", "x"))
@@ -306,6 +439,7 @@ class DoclingConverterPlugin(Converter):
         return width, height
 
     def _first_float(self, obj: Any, candidates: tuple[str, ...]) -> float | None:
+        """Ищет первое числовое значение по перечню полей (width, height и т.п.)."""
         for attr in candidates:
             if hasattr(obj, attr):
                 value = getattr(obj, attr)
@@ -318,6 +452,7 @@ class DoclingConverterPlugin(Converter):
         return None
 
     def convert(self, source: DocumentSource) -> NormalizedDocument:
+        """Конвертирует источник Docling'ом, собирает метаданные и возвращает нормализованный документ."""
         result = self._convert(source.uri)
         metadata = self._build_metadata(result, source)
 
@@ -338,6 +473,7 @@ class DoclingConverterPlugin(Converter):
         result: ConversionResult,
         source: DocumentSource,
     ) -> dict[str, Any]:
+        """Объединяет статус Docling, ошибки, confidence и исходные метаданные в единый словарь."""
         metadata: dict[str, Any] = {
             "status": result.status.value,
             "errors": [error.error_message for error in result.errors],

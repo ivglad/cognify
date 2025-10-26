@@ -110,15 +110,18 @@ services:
       dockerfile: docker/rag-api/Dockerfile
     container_name: rag-api-${DOCKER_PROJECT_NAME:-default}
     restart: unless-stopped
+    gpus: all
     env_file:
       - ./.env
       - ./rag/.env
+    environment:
+      WARMUP_ENABLED: false
     volumes:
       - ./rag/config:/app/rag/config
+      - models_cache:/cache
       - rag_data:/app/data
       - rag_uploads:/app/uploads
       - ./rag:/app/rag:delegated
-      - hf_cache:/cache/huggingface
     depends_on:
       - redis
       - qdrant
@@ -134,9 +137,14 @@ services:
     image: docwise-rag:${DOCKER_PROJECT_NAME:-default}
     container_name: rag-convertor-${DOCKER_PROJECT_NAME:-default}
     restart: unless-stopped
+    gpus: all
     env_file:
       - ./.env
       - ./rag/.env
+    environment:
+      WARMUP_ENABLED: true
+      WARMUP_MODE: "prefetch"
+      WARMUP_TASKS: "docling_core,rapidocr"
     command:
       [
         "python",
@@ -145,10 +153,10 @@ services:
       ]
     volumes:
       - ./rag/config:/app/rag/config
+      - models_cache:/cache
       - rag_data:/app/data
       - rag_uploads:/app/uploads
       - ./rag:/app/rag:delegated
-      - hf_cache:/cache/huggingface
     depends_on:
       - redis
     networks:
@@ -158,9 +166,14 @@ services:
     image: docwise-rag:${DOCKER_PROJECT_NAME:-default}
     container_name: rag-chunker-${DOCKER_PROJECT_NAME:-default}
     restart: unless-stopped
+    gpus: all
     env_file:
       - ./.env
       - ./rag/.env
+    environment:
+      WARMUP_ENABLED: true
+      WARMUP_MODE: "full"
+      WARMUP_TASKS: "hf_repo,tokenizer"
     command:
       [
         "python",
@@ -169,10 +182,10 @@ services:
       ]
     volumes:
       - ./rag/config:/app/rag/config
+      - models_cache:/cache
       - rag_data:/app/data
       - rag_uploads:/app/uploads
       - ./rag:/app/rag:delegated
-      - hf_cache:/cache/huggingface
     depends_on:
       - redis
     networks:
@@ -182,9 +195,14 @@ services:
     image: docwise-rag:${DOCKER_PROJECT_NAME:-default}
     container_name: rag-embedder-${DOCKER_PROJECT_NAME:-default}
     restart: unless-stopped
+    gpus: all
     env_file:
       - ./.env
       - ./rag/.env
+    environment:
+      WARMUP_ENABLED: true
+      WARMUP_MODE: "full"
+      WARMUP_TASKS: "hf_repo,embedder"
     command:
       [
         "python",
@@ -193,10 +211,10 @@ services:
       ]
     volumes:
       - ./rag/config:/app/rag/config
+      - models_cache:/cache
       - rag_data:/app/data
       - rag_uploads:/app/uploads
       - ./rag:/app/rag:delegated
-      - hf_cache:/cache/huggingface
     depends_on:
       - redis
       - qdrant
@@ -207,9 +225,12 @@ services:
     image: docwise-rag:${DOCKER_PROJECT_NAME:-default}
     container_name: rag-indexer-${DOCKER_PROJECT_NAME:-default}
     restart: unless-stopped
+    gpus: all
     env_file:
       - ./.env
       - ./rag/.env
+    environment:
+      WARMUP_ENABLED: false
     command:
       [
         "python",
@@ -218,10 +239,10 @@ services:
       ]
     volumes:
       - ./rag/config:/app/rag/config
+      - models_cache:/cache
       - rag_data:/app/data
       - rag_uploads:/app/uploads
       - ./rag:/app/rag:delegated
-      - hf_cache:/cache/huggingface
     depends_on:
       - redis
       - qdrant
@@ -289,7 +310,8 @@ services:
     image: redis:7-alpine
     container_name: redis-${DOCKER_PROJECT_NAME:-default}
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    command:
+      ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
     volumes:
       - redis_data:/data
     networks:
@@ -321,6 +343,5 @@ volumes:
   qdrant_data:
   rag_data:
   rag_uploads:
-  infinity_data:
-  hf_cache:
+  models_cache:
   redis_data:
