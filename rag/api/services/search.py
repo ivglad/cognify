@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 from typing import Sequence
+import asyncio
 
 from rag.api import schemas
-from rag.workers.common import RetrievalResult
+from rag.core.types import RetrievalResult
 
 
 def prepare_plan(request: schemas.SearchRequest, default_limit: int) -> tuple[int, dict]:
+    """Готовит план поиска и определяет лимит результатов."""
     desired = request.context_limit or 0
     limit = max(default_limit, desired)
     plan: dict = {}
@@ -14,12 +16,14 @@ def prepare_plan(request: schemas.SearchRequest, default_limit: int) -> tuple[in
 
 
 def normalize_query(normalizer, text: str) -> str:
+    """Нормализует текст запроса с использованием нормализатора."""
     if not normalizer:
         return text
     return normalizer.normalize_text(text)
 
 
 def ensure_dense_vector(plan: dict, embedding_provider, normalized_query: str) -> Sequence[float]:
+    """Гарантирует наличие dense-вектора в плане поиска."""
     dense_plan = plan.setdefault("dense", {})
     if dense_plan.get("vector") is None:
         dense_vectors = embedding_provider.embed_query([normalized_query])
@@ -30,6 +34,7 @@ def ensure_dense_vector(plan: dict, embedding_provider, normalized_query: str) -
 
 
 def ensure_sparse_vector(plan: dict, embedding_provider, normalized_query: str) -> dict[int, float] | None:
+    """Гарантирует наличие sparse-вектора в плане поиска."""
     sparse_plan = plan.setdefault("sparse", {})
     if sparse_plan.get("vector") is not None:
         return sparse_plan["vector"]
@@ -43,7 +48,34 @@ def ensure_sparse_vector(plan: dict, embedding_provider, normalized_query: str) 
     return sparse_vector
 
 
+async def ensure_dense_vector_async(plan: dict, embedding_provider, normalized_query: str) -> Sequence[float]:
+    """Асинхронно гарантирует наличие dense-вектора в плане поиска."""
+    dense_plan = plan.setdefault("dense", {})
+    if dense_plan.get("vector") is None:
+        dense_vectors = await asyncio.to_thread(embedding_provider.embed_query, [normalized_query])
+        if not dense_vectors:
+            raise ValueError("Провайдер эмбеддингов вернул пустой результат")
+        dense_plan["vector"] = dense_vectors[0]
+    return dense_plan["vector"]
+
+
+async def ensure_sparse_vector_async(plan: dict, embedding_provider, normalized_query: str) -> dict[int, float] | None:
+    """Асинхронно гарантирует наличие sparse-вектора в плане поиска."""
+    sparse_plan = plan.setdefault("sparse", {})
+    if sparse_plan.get("vector") is not None:
+        return sparse_plan["vector"]
+    sparse_vectors = await asyncio.to_thread(embedding_provider.embed_sparse, [normalized_query])
+    if not sparse_vectors:
+        return None
+    sparse_vector = sparse_vectors[0]
+    if not sparse_vector:
+        return None
+    sparse_plan["vector"] = sparse_vector
+    return sparse_vector
+
+
 def serialize_results(results: Sequence[RetrievalResult]) -> list[schemas.SearchResultChunk]:
+    """Сериализует результаты поиска в формат ответа API."""
     payload: list[schemas.SearchResultChunk] = []
     for result in results:
         chunk = result.chunk
@@ -62,6 +94,7 @@ def serialize_results(results: Sequence[RetrievalResult]) -> list[schemas.Search
 
 
 def build_search_response(results: Sequence[RetrievalResult]) -> schemas.SearchResponse:
+    """Строит ответ поиска на основе результатов."""
     payload = serialize_results(results)
     return schemas.SearchResponse(results=payload, count=len(payload))
 
@@ -73,6 +106,7 @@ def execute_search(
     embedding_provider,
     vector_db,
 ):
+    """Выполняет синхронный поиск по векторной базе данных."""
     limit, plan = prepare_plan(request, default_limit)
     normalized_query = normalize_query(normalizer, request.query)
     ensure_dense_vector(plan, embedding_provider, normalized_query)
@@ -84,5 +118,29 @@ def execute_search(
         tenant_id=request.tenant_id,
         limit=limit,
         plan=plan,
+    )
+    return results, normalized_query, limit
+
+
+async def execute_search_async(
+    request: schemas.SearchRequest,
+    default_limit: int,
+    normalizer,
+    embedding_provider,
+    vector_db,
+):
+    """Выполняет асинхронный поиск по векторной базе данных."""
+    limit, plan = prepare_plan(request, default_limit)
+    normalized_query = normalize_query(normalizer, request.query)
+    await ensure_dense_vector_async(plan, embedding_provider, normalized_query)
+    sparse_vector = await ensure_sparse_vector_async(plan, embedding_provider, normalized_query)
+    if sparse_vector is None:
+        plan.pop("sparse", None)
+    results = await asyncio.to_thread(
+        vector_db.hybrid_search,
+        normalized_query,
+        request.tenant_id,
+        limit,
+        plan,
     )
     return results, normalized_query, limit

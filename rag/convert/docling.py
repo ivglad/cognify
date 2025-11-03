@@ -21,7 +21,9 @@ from docling.datamodel.pipeline_options import (
 )
 from docling_core.types.doc import PictureItem, TableItem
 
-from rag.workers.common import Converter, DocumentSource, NormalizedDocument
+from rag.core.interfaces import Converter
+from rag.utils.page_size import extract_page_size
+from rag.core.types import DocumentSource, NormalizedDocument
 
 
 _GRADE_ORDER: list[str] = [
@@ -35,6 +37,7 @@ _GRADE_ORDER: list[str] = [
 
 
 class DoclingConverterPlugin(Converter):
+    """Конвертер документов на основе Docling с поддержкой OCR и извлечения ассетов."""
     def __init__(self, options: Mapping[str, Any] | None = None) -> None:
         """Сохраняет переданные опции, рассчитывает лимиты и создаёт Docling-конвертер."""
         self._options = dict(options or {})
@@ -61,6 +64,12 @@ class DoclingConverterPlugin(Converter):
         """Конфигурирует PDF-пайплайн Docling: ускоритель, OCR, изображения и таблицы."""
         pdf_options = PdfPipelineOptions()
         self._apply_accelerator_options(pdf_options.accelerator_options)
+        images_scale = self._options.get("images_scale")
+        if images_scale is not None:
+            try:
+                pdf_options.images_scale = float(images_scale)
+            except (TypeError, ValueError):  # noqa: PERF203
+                pass
         pdf_options.do_ocr = bool(self._options.get("do_ocr", True))
         ocr_config = self._options.get("ocr")
         if isinstance(ocr_config, Mapping) and "enabled" in ocr_config:
@@ -116,6 +125,8 @@ class DoclingConverterPlugin(Converter):
         options = RapidOcrOptions()
         options.backend = backend  # type: ignore[assignment]
         options.text_score = float(config.get("text_score", options.text_score))
+        # По умолчанию снижаем шум RapidOCR (INFO о CUDA в CPU-профиле)
+        options.print_verbose = False
         if det_path is not None:
             options.det_model_path = det_path
         if rec_path is not None:
@@ -139,18 +150,16 @@ class DoclingConverterPlugin(Converter):
                 setattr(options, flag_name, bool_value)
                 flag_params[f"Global.{flag_name}"] = bool_value
 
-        # RapidOCR ожидает ключ Rec.rec_keys_path (а не Rec.keys_path).
-        # Docling сам прокидывает det/rec пути, но передаёт ключ словаря как Rec.keys_path,
-        # поэтому явно дублируем корректный ключ, чтобы избежать попытки загрузки dict_url.
         forced_params: dict[str, Any] = {}
         if keys_path is not None:
             forced_params["Rec.rec_keys_path"] = keys_path
         forced_params.update(flag_params)
 
-        # Явно просим RapidOCR использовать CUDA EP (если доступен onnxruntime-gpu)
         forced_params.setdefault("EngineConfig.onnxruntime.use_cuda", True)
-        # Фиксируем устройство CUDA по умолчанию (0). Если GPU недоступен, RapidOCR упадёт на CPU EP сам.
         forced_params.setdefault("EngineConfig.onnxruntime.cuda_ep_cfg.device_id", 0)
+
+        log_level = str(config.get("log_level") or "error").upper()
+        forced_params.setdefault("Global.log_level", log_level)
 
         if forced_params:
             options.rapidocr_params.update(forced_params)
@@ -161,7 +170,6 @@ class DoclingConverterPlugin(Converter):
         """Возвращает абсолютный путь до модели либо None, если значение отсутствует."""
         if raw is None:
             return None
-        # На этом этапе пути уже резолвятся в get_config (OmegaConf.resolve)
         return str(Path(str(raw)).expanduser())
 
     @staticmethod
@@ -281,7 +289,6 @@ class DoclingConverterPlugin(Converter):
                 asset["bbox_norm"] = normalized_bbox
             if coord_origin:
                 asset["bbox_origin"] = coord_origin
-
         caption = self._safe_caption(element, document)
         if caption:
             asset["caption"] = caption
@@ -429,27 +436,8 @@ class DoclingConverterPlugin(Converter):
         return sizes
 
     def _extract_size(self, size: Any) -> tuple[float, float] | None:
-        """Извлекает размеры страницы из объекта Docling (dict, dataclass и т.п.)."""
-        if size is None:
-            return None
-        width = self._first_float(size, ("width", "w", "x"))
-        height = self._first_float(size, ("height", "h", "y"))
-        if width is None or height is None:
-            return None
-        return width, height
-
-    def _first_float(self, obj: Any, candidates: tuple[str, ...]) -> float | None:
-        """Ищет первое числовое значение по перечню полей (width, height и т.п.)."""
-        for attr in candidates:
-            if hasattr(obj, attr):
-                value = getattr(obj, attr)
-                if value is None:
-                    continue
-                try:
-                    return float(value)
-                except (TypeError, ValueError):
-                    continue
-        return None
+        """Извлекает размер из объекта."""
+        return extract_page_size(size)
 
     def convert(self, source: DocumentSource) -> NormalizedDocument:
         """Конвертирует источник Docling'ом, собирает метаданные и возвращает нормализованный документ."""

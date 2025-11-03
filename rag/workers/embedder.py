@@ -3,11 +3,13 @@ from __future__ import annotations
 from typing import Any, Mapping, Sequence
 
 from rag.config import get_config
-from rag.providers import load_embedding_provider
-from rag.workers.common import Chunk, EmbeddedChunk, EmbeddingProvider
+from rag.embed import load_embedding_provider
+from rag.core.interfaces import EmbeddingProvider
+from rag.core.types import EmbeddedChunk, Chunk
 
 
 class EmbedderWorker:
+    """Воркер для создания эмбеддингов чанков."""
     def __init__(self, config_path: str | None = None) -> None:
         config = get_config(config_path)
         entry: Any = config.get(
@@ -17,6 +19,7 @@ class EmbedderWorker:
         self._provider: EmbeddingProvider = load_embedding_provider(entry)
 
     def process(self, chunks: Sequence[Chunk]) -> list[EmbeddedChunk]:
+        """Создаёт эмбеддинги для последовательности чанков."""
         if not chunks:
             return []
 
@@ -39,6 +42,7 @@ class EmbedderWorker:
         return embedded
 
     def _select_title(self, metadata: Mapping[str, Any]) -> str | None:
+        """Выбирает заголовок из метаданных чанка."""
         for key in ("title", "heading", "label", "name"):
             value = metadata.get(key)
             if isinstance(value, str) and value.strip():

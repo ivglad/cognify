@@ -11,6 +11,7 @@ router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 @router.get("/{job_id}", response_model=schemas.JobStatusResponse)
 def get_job_status(job_id: str) -> schemas.JobStatusResponse:
+    """Возвращает текущий статус задачи по её идентификатору."""
     record = job_service.get_job(job_id)
     if record is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Задача не найдена")
@@ -19,6 +20,7 @@ def get_job_status(job_id: str) -> schemas.JobStatusResponse:
 
 @router.post("/batch", response_model=schemas.JobsBatchResponse)
 def get_jobs_batch(request: schemas.JobsBatchRequest) -> schemas.JobsBatchResponse:
+    """Возвращает статусы для списка задач одним запросом."""
     statuses: list[schemas.JobStatusResponse] = []
     for jid in request.job_ids:
         record = job_service.get_job(jid)

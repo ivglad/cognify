@@ -47,7 +47,7 @@ return [
     ],
 
     'rag' => [
-        'url' => env('RAG_API_URL', 'http://rag-api:8000'),
-        'timeout' => env('RAG_API_TIMEOUT', 60),
+        'url' => env('RAG_URL', 'http://rag:8000'),
+        'timeout' => env('RAG_TIMEOUT', 60),
     ],
 ];

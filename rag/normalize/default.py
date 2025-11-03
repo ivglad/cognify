@@ -5,10 +5,11 @@ from typing import Any
 
 from snowballstemmer import RussianStemmer, EnglishStemmer
 
-from rag.workers.common import Normalizer
+from rag.core.interfaces import Normalizer
 
 
 class DefaultNormalizer(Normalizer):
+    """Нормализатор текста с поддержкой стемминга для русского и английского."""
     def __init__(self, options: dict[str, Any] | None = None) -> None:
         opts = dict(options or {})
         self._lowercase = opts.get("lowercase", True)
@@ -19,6 +20,7 @@ class DefaultNormalizer(Normalizer):
         self._en = EnglishStemmer()
 
     def _normalize_basic(self, text: str) -> str:
+        """Выполняет базовую нормализацию: обрезка, нижний регистр, удаление пунктуации."""
         normalized = text.strip()
         if self._lowercase:
             normalized = normalized.lower()
@@ -27,6 +29,7 @@ class DefaultNormalizer(Normalizer):
         return normalized
 
     def _stem_text(self, tokens: list[str], language: str | None) -> list[str]:
+        """Применяет стемминг к токенам в зависимости от языка."""
         if not self._stem:
             return tokens
         if language and language.lower().startswith("ru"):
@@ -36,6 +39,7 @@ class DefaultNormalizer(Normalizer):
         return tokens
 
     def normalize_text(self, text: str, language: str | None = None) -> str:
+        """Нормализует текст: базовая обработка + стемминг."""
         basic = self._normalize_basic(text)
         tokens = [token for token in basic.split() if token]
         tokens = self._stem_text(tokens, language)

@@ -17,9 +17,12 @@ services:
     networks:
       - default-network
     depends_on:
-      - frontend
-      - backend
-      - rag-api
+      frontend:
+        condition: service_started
+      backend:
+        condition: service_started
+      rag:
+        condition: service_started
     logging:
       driver: "json-file"
       options:
@@ -103,19 +106,24 @@ services:
         limits:
           cpus: "2"
           memory: 3G
-  rag-api:
+  rag:
     image: docwise-rag:${DOCKER_PROJECT_NAME:-default}
+    restart: unless-stopped
     build:
       context: .
-      dockerfile: docker/rag-api/Dockerfile
-    container_name: rag-api-${DOCKER_PROJECT_NAME:-default}
-    restart: unless-stopped
+      dockerfile: docker/rag/Dockerfile
+      target: runtime-${RAG_RUNTIME:-cpu}
     gpus: all
     env_file:
       - ./.env
       - ./rag/.env
     environment:
-      WARMUP_ENABLED: false
+      RAG_RUNTIME: ${RAG_RUNTIME:-cpu}
+      RUN_API: "true"
+      ENABLE_CONVERT: "true"
+      ENABLE_CHUNK: "true"
+      ENABLE_EMBED: "true"
+      ENABLE_INDEX: "true"
     volumes:
       - ./rag/config:/app/rag/config
       - models_cache:/cache
@@ -126,128 +134,14 @@ services:
       - redis
       - qdrant
     networks:
-      - default-network
+      default-network:
+        aliases:
+          - rag
     logging:
       driver: "json-file"
       options:
         max-size: "10m"
         max-file: "3"
-
-  rag-convertor:
-    image: docwise-rag:${DOCKER_PROJECT_NAME:-default}
-    container_name: rag-convertor-${DOCKER_PROJECT_NAME:-default}
-    restart: unless-stopped
-    gpus: all
-    env_file:
-      - ./.env
-      - ./rag/.env
-    environment:
-      WARMUP_ENABLED: true
-      WARMUP_MODE: "prefetch"
-      WARMUP_TASKS: "docling_core,rapidocr"
-    command:
-      [
-        "python",
-        "-c",
-        "from rag.workers.stream import ConvertorStreamWorker; ConvertorStreamWorker().run()",
-      ]
-    volumes:
-      - ./rag/config:/app/rag/config
-      - models_cache:/cache
-      - rag_data:/app/data
-      - rag_uploads:/app/uploads
-      - ./rag:/app/rag:delegated
-    depends_on:
-      - redis
-    networks:
-      - default-network
-
-  rag-chunker:
-    image: docwise-rag:${DOCKER_PROJECT_NAME:-default}
-    container_name: rag-chunker-${DOCKER_PROJECT_NAME:-default}
-    restart: unless-stopped
-    gpus: all
-    env_file:
-      - ./.env
-      - ./rag/.env
-    environment:
-      WARMUP_ENABLED: true
-      WARMUP_MODE: "full"
-      WARMUP_TASKS: "hf_repo,tokenizer"
-    command:
-      [
-        "python",
-        "-c",
-        "from rag.workers.stream import ChunkerStreamWorker; ChunkerStreamWorker().run()",
-      ]
-    volumes:
-      - ./rag/config:/app/rag/config
-      - models_cache:/cache
-      - rag_data:/app/data
-      - rag_uploads:/app/uploads
-      - ./rag:/app/rag:delegated
-    depends_on:
-      - redis
-    networks:
-      - default-network
-
-  rag-embedder:
-    image: docwise-rag:${DOCKER_PROJECT_NAME:-default}
-    container_name: rag-embedder-${DOCKER_PROJECT_NAME:-default}
-    restart: unless-stopped
-    gpus: all
-    env_file:
-      - ./.env
-      - ./rag/.env
-    environment:
-      WARMUP_ENABLED: true
-      WARMUP_MODE: "full"
-      WARMUP_TASKS: "hf_repo,embedder"
-    command:
-      [
-        "python",
-        "-c",
-        "from rag.workers.stream import EmbedderStreamWorker; EmbedderStreamWorker().run()",
-      ]
-    volumes:
-      - ./rag/config:/app/rag/config
-      - models_cache:/cache
-      - rag_data:/app/data
-      - rag_uploads:/app/uploads
-      - ./rag:/app/rag:delegated
-    depends_on:
-      - redis
-      - qdrant
-    networks:
-      - default-network
-
-  rag-indexer:
-    image: docwise-rag:${DOCKER_PROJECT_NAME:-default}
-    container_name: rag-indexer-${DOCKER_PROJECT_NAME:-default}
-    restart: unless-stopped
-    gpus: all
-    env_file:
-      - ./.env
-      - ./rag/.env
-    environment:
-      WARMUP_ENABLED: false
-    command:
-      [
-        "python",
-        "-c",
-        "from rag.workers.stream import IndexerStreamWorker; IndexerStreamWorker().run()",
-      ]
-    volumes:
-      - ./rag/config:/app/rag/config
-      - models_cache:/cache
-      - rag_data:/app/data
-      - rag_uploads:/app/uploads
-      - ./rag:/app/rag:delegated
-    depends_on:
-      - redis
-      - qdrant
-    networks:
-      - default-network
 
   db:
     build:

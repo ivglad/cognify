@@ -15,7 +15,7 @@ Timings = Annotated[dict[str, float], Depends(deps.get_pipeline_timings)]
 
 
 @router.post("", response_model=schemas.SearchResponse, summary="Гибридный поиск по индексам")
-def search(
+async def search(
     request: schemas.SearchRequest,
     timings: Timings,
     settings: deps.AppSettings = Depends(deps.get_settings),
@@ -24,8 +24,9 @@ def search(
     vector_db=Depends(deps.get_vector_db_adapter),
     reranker=Depends(deps.get_reranker),
 ) -> schemas.SearchResponse:
+    """Выполняет гибридный поиск документов с использованием векторов и переупорядочивания."""
     with timed(timings, "search"):
-        results, normalized_query, _limit = search_service.execute_search(
+        results, normalized_query, _limit = await search_service.execute_search_async(
             request=request,
             default_limit=settings.search_default_limit,
             normalizer=normalizer,
@@ -35,5 +36,7 @@ def search(
 
     context_limit = request.context_limit or settings.answer_context_limit
     with timed(timings, "rerank"):
-        reranked = reranker.rerank(normalized_query, results, context_limit)
+        # reranker может быть синхронным — вынесем в отдельный поток, чтобы не блокировать event loop
+        import asyncio
+        reranked = await asyncio.to_thread(reranker.rerank, normalized_query, results, context_limit)
     return search_service.build_search_response(reranked)

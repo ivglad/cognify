@@ -16,7 +16,7 @@ from rag.api import deps
 from redis.exceptions import ResponseError
 from rag.api.services import jobs
 from rag.workers.chunker import ChunkerWorker
-from rag.workers.common import Chunk, DocumentSource, EmbeddedChunk, NormalizedDocument
+from rag.core.types import Chunk, DocumentSource, EmbeddedChunk, NormalizedDocument
 from rag.workers.convertor import ConvertorWorker
 from rag.workers.embedder import EmbedderWorker
 from rag.workers.indexer import IndexerWorker
@@ -30,38 +30,44 @@ _DATA_ROOT = Path(os.environ.get("RAG_DATA_DIR", "/app/data"))
 
 
 def _ensure_job_dir(job_id: str) -> Path:
+    """Создаёт директорию для артефактов задачи."""
     path = _DATA_ROOT / job_id
     path.mkdir(parents=True, exist_ok=True)
     return path
 
 
 def _artifact_path(job_id: str, name: str) -> Path:
+    """Возвращает путь к файлу артефакта задачи."""
     job_dir = _ensure_job_dir(job_id)
     return job_dir / name
 
 
 def _save_pickle(path: Path, value: Any) -> None:
+    """Сохраняет объект в pickle-файл."""
     with path.open("wb") as f:
         pickle.dump(value, f)
 
 
 def _load_pickle(path: Path) -> Any:
+    """Загружает объект из pickle-файла."""
     with path.open("rb") as f:
         return pickle.load(f)
 
 
 def _cleanup_job_dir(job_id: str) -> None:
+    """Удаляет директорию с артефактами задачи."""
     job_dir = _DATA_ROOT / job_id
     if not job_dir.exists():
         return
     try:
         shutil.rmtree(job_dir)
-        logger.info("Удалены артефакты пайплайна: job=%s", job_id)
+        logger.info("Артефакты пайплайна удалены: job=%s", job_id)
     except Exception as exc:  # noqa: BLE001
         logger.warning("Не удалось удалить артефакты job=%s: %s", job_id, exc)
 
 
 class RedisStreamWorker(ABC):
+    """Базовый класс для воркеров обрабатывающих Redis Streams."""
     def __init__(self, name: str, source_stream: str, target_stream: str | None) -> None:
         self._name = name
         self._settings = deps.get_settings()
@@ -80,6 +86,7 @@ class RedisStreamWorker(ABC):
         self._logger = logging.getLogger(f"rag.worker.{name}")
 
     def _ensure_group(self) -> None:
+        """Создаёт consumer group если она отсутствует."""
         try:
             self._redis.xgroup_create(self._source_stream, self._group, id="$", mkstream=True)
         except ResponseError as e:
@@ -90,6 +97,7 @@ class RedisStreamWorker(ABC):
             raise
 
     def run(self) -> None:
+        """Запускает основной цикл обработки сообщений."""
         self._ensure_group()
         self._logger.info(
             "Запуск воркера для потока %s (group=%s consumer=%s)", self._source_stream, self._group, self._consumer
@@ -181,6 +189,7 @@ class RedisStreamWorker(ABC):
 
 
 class ConvertorStreamWorker(RedisStreamWorker):
+    """Воркер для конвертации документов."""
     def __init__(self) -> None:
         streams = deps.get_stream_settings()
         super().__init__("convertor", streams["ingest"], streams["converted"])
@@ -188,6 +197,7 @@ class ConvertorStreamWorker(RedisStreamWorker):
         self._worker = ConvertorWorker(config_path)
 
     def process_message(self, message_id: str, fields: Mapping[str, str]) -> Mapping[str, str]:
+        """Обрабатывает сообщение о конвертации документа."""
         job_id = fields["job_id"]
         lock_key = f"lock:{self._name}:{fields['tenant_id']}:{fields['document_id']}"
         lock_val = message_id
@@ -218,7 +228,13 @@ class ConvertorStreamWorker(RedisStreamWorker):
                 "normalized_path": str(norm_path),
                 "attempt": "0",
             }
-            self._logger.info("Конвертация завершена: job=%s msg=%s", job_id, message_id)
+            tenant_id = fields.get("tenant_id", "")
+            document_id = fields.get("document_id", "")
+            uri = fields.get("uri", "")
+            self._logger.info(
+                "Конвертация завершена: tenant_id=%s document_id=%s job_id=%s uri=%s",
+                tenant_id, document_id, job_id, uri
+            )
             return payload
         finally:
             try:
@@ -260,7 +276,13 @@ class ChunkerStreamWorker(RedisStreamWorker):
                 "chunk_count": str(len(chunks)),
                 "attempt": "0",
             }
-            self._logger.info("Чанкинг завершён: job=%s msg=%s chunks=%d", job_id, message_id, len(chunks))
+            tenant_id = fields.get("tenant_id", "")
+            document_id = fields.get("document_id", "")
+            uri = fields.get("uri", "")
+            self._logger.info(
+                "Чанкинг завершён: tenant_id=%s document_id=%s job_id=%s uri=%s chunks=%d",
+                tenant_id, document_id, job_id, uri, len(chunks)
+            )
             return payload
         finally:
             try:
@@ -302,7 +324,13 @@ class EmbedderStreamWorker(RedisStreamWorker):
                 "vector_count": str(len(embedded)),
                 "attempt": "0",
             }
-            self._logger.info("Эмбеддинг завершён: job=%s msg=%s vectors=%d", job_id, message_id, len(embedded))
+            tenant_id = fields.get("tenant_id", "")
+            document_id = fields.get("document_id", "")
+            uri = fields.get("uri", "")
+            self._logger.info(
+                "Эмбеддинг завершён: tenant_id=%s document_id=%s job_id=%s uri=%s vectors=%d",
+                tenant_id, document_id, job_id, uri, len(embedded)
+            )
             return payload
         finally:
             try:
@@ -329,9 +357,15 @@ class IndexerStreamWorker(RedisStreamWorker):
         try:
             embedded_path = Path(fields["embedded_path"])  # путь к файлу артефакта
             embedded: list[EmbeddedChunk] = _load_pickle(embedded_path)
+            tenant_id = fields.get("tenant_id", "")
+            document_id = fields.get("document_id", "")
+            uri = fields.get("uri", "")
             self._worker.process(embedded)
             jobs.update_job(job_id, "indexed", detail=f"indexed={len(embedded)}")
-            self._logger.info("Индексация завершена: job=%s msg=%s vectors=%d", job_id, message_id, len(embedded))
+            self._logger.info(
+                "Индексация завершена: tenant_id=%s document_id=%s job_id=%s uri=%s vectors=%d",
+                tenant_id, document_id, job_id, uri, len(embedded)
+            )
             _cleanup_job_dir(job_id)
             return None
         finally:

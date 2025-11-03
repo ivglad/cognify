@@ -28,6 +28,7 @@ dependencies = [
   "prometheus-fastapi-instrumentator>=7.0.0",
   "yandex-cloud-ml-sdk>=0.16.0",
   "openai>=1.44",
+  "trio>=0.32",
 ]
 
 [project.optional-dependencies]

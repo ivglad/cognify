@@ -27,8 +27,9 @@ async def answer(
     reranker=Depends(deps.get_reranker),
     llm=Depends(deps.get_llm_provider),
 ) -> schemas.AnswerResponse:
+    """Генерирует ответ на вопрос на основе найденных документов."""
     with timed(timings, "search"):
-        results, normalized_query, _limit = search_service.execute_search(
+        results, normalized_query, _limit = await search_service.execute_search_async(
             request=request,
             default_limit=settings.search_default_limit,
             normalizer=normalizer,
@@ -37,17 +38,21 @@ async def answer(
         )
 
     context_limit = request.context_limit or settings.answer_context_limit
+    # Переупорядочиваем результаты для улучшения релевантности
     with timed(timings, "rerank"):
-        reranked = reranker.rerank(normalized_query, results, context_limit)
+        import asyncio
+        reranked = await asyncio.to_thread(reranker.rerank, normalized_query, results, context_limit)
     contexts = search_service.serialize_results(reranked)
 
+    # Формируем контекстный текст для LLM с метаданными документов
     context_text = "\n\n".join(
         f"Документ {item.metadata.get('original_basename', '')}, страница {item.metadata.get('page', '')}: {item.text}" for item in contexts
     )
     
     logger = logging.getLogger("uvicorn.error")
-    logger.info({"event": "answer_context", "context": context_text})
+    logger.info({"event": "ответ_контекст", "context": context_text})
     
+    # Создаём промпт для LLM с инструкциями и контекстом
     prompt = (
         "Ты — умный помощник по поиску по документам. Рассуждай шаг за шагом для ответа на вопрос. "
         "Контекст может содержать как обычный текст так и сложные структуры: параграфы, списки, таблицы в формате Markdown. "

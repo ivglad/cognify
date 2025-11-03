@@ -8,10 +8,12 @@ import infinity
 import polars as pl
 from infinity.common import ConflictType, NetworkAddress
 
-from rag.workers.common import Chunk, EmbeddedChunk, RetrievalResult, VectorDBAdapter
+from rag.core.interfaces import VectorDBAdapter
+from rag.core.types import Chunk, EmbeddedChunk, RetrievalResult
 
 
 class InfinityVectorDBAdapter(VectorDBAdapter):
+    """Адаптер для работы с векторной базой данных Infinity."""
     def __init__(self, options: Mapping[str, Any] | None = None) -> None:
         self._options = dict(options or {})
         self._host = self._options.get("host", "infinity")
@@ -32,6 +34,7 @@ class InfinityVectorDBAdapter(VectorDBAdapter):
         self._table = self._ensure_table()
 
     def __del__(self) -> None:
+        """Корректно закрывает соединение с базой данных."""
         try:
             if hasattr(self, "_client") and self._client is not None:
                 self._client.disconnect()
@@ -39,11 +42,13 @@ class InfinityVectorDBAdapter(VectorDBAdapter):
             pass
 
     def _connect(self):
+        """Устанавливает соединение с Infinity по пути или сетевому адресу."""
         if self._path:
             return infinity.connect(self._path)
         return infinity.connect(NetworkAddress(self._host, self._port))
 
     def _ensure_database(self):
+        """Создаёт базу данных если она отсутствует и возвращает её хэндл."""
         try:
             return self._client.get_database(self._database)
         except Exception:
@@ -51,6 +56,7 @@ class InfinityVectorDBAdapter(VectorDBAdapter):
             return self._client.get_database(self._database)
 
     def _ensure_table(self):
+        """Создаёт таблицу для хранения векторов если она отсутствует."""
         schema = {
             "tenant_id": {"type": "varchar"},
             "document_id": {"type": "varchar"},
@@ -61,7 +67,6 @@ class InfinityVectorDBAdapter(VectorDBAdapter):
             self._vector_field: {"type": f"vector, {self._dense_dim}, float"},
         }
         try:
-            # Attempt creation to ensure schema exists
             self._database_handle.create_table(
                 self._table_name,
                 schema,
@@ -72,9 +77,11 @@ class InfinityVectorDBAdapter(VectorDBAdapter):
         return self._database_handle.get_table(self._table_name)
 
     def _escape(self, value: str) -> str:
+        """Экранирует одинарные кавычки для SQL-запросов."""
         return value.replace("'", "''")
 
     def upsert(self, embeddings: Iterable[EmbeddedChunk]) -> None:
+        """Добавляет или обновляет эмбеддинги в таблице."""
         rows: list[dict[str, Any]] = []
         chunk_ids: list[str] = []
         for embedded in embeddings:
@@ -95,10 +102,12 @@ class InfinityVectorDBAdapter(VectorDBAdapter):
         if not rows:
             return
 
+        # Удаляем существующие записи перед вставкой новых
         for chunk_id in chunk_ids:
             condition = f"chunk_id = '{self._escape(chunk_id)}'"
             self._table.delete(condition)
 
+        # Вставляем данные пакетами
         for start in range(0, len(rows), self._batch_size):
             batch = rows[start : start + self._batch_size]
             self._table.insert(batch)
@@ -110,6 +119,7 @@ class InfinityVectorDBAdapter(VectorDBAdapter):
         limit: int,
         plan: MutableMapping[str, Any],
     ) -> Sequence[RetrievalResult]:
+        """Выполняет гибридный поиск с использованием векторов и текста."""
         dense_cfg = plan.get("dense") or {}
         text_cfg = plan.get("text") or {}
         fusion_cfg = plan.get("fusion") or {"type": "rrf", "k": self._rrf_k}
@@ -146,6 +156,7 @@ class InfinityVectorDBAdapter(VectorDBAdapter):
         tenant_id: str,
         limit: int,
     ) -> list[tuple[Chunk, float]]:
+        """Выполняет поиск по векторному представлению."""
         top_k = int(cfg.get("k", limit))
         metric = cfg.get("metric", self._metric)
         dtype = cfg.get("dtype", "float")
@@ -169,6 +180,7 @@ class InfinityVectorDBAdapter(VectorDBAdapter):
         tenant_id: str,
         limit: int,
     ) -> list[tuple[Chunk, float]]:
+        """Выполняет полнотекстовый поиск."""
         top_k = int(cfg.get("k", limit))
         text_field = cfg.get("field", self._text_field)
         options = cfg.get("options", {})
@@ -185,6 +197,7 @@ class InfinityVectorDBAdapter(VectorDBAdapter):
         return self._extract_results(df, limit)
 
     def _execute(self, query) -> pl.DataFrame:
+        """Выполняет запрос и возвращает результат в виде DataFrame."""
         result = query.to_pl()
         if isinstance(result, tuple):
             df, _ = result
@@ -195,6 +208,7 @@ class InfinityVectorDBAdapter(VectorDBAdapter):
         return df
 
     def _output_columns(self, include_similarity: bool) -> list[str]:
+        """Формирует список колонок для вывода в результатах."""
         columns = [
             "chunk_id",
             "tenant_id",
@@ -210,6 +224,7 @@ class InfinityVectorDBAdapter(VectorDBAdapter):
         return columns
 
     def _extract_results(self, df: pl.DataFrame, limit: int) -> list[tuple[Chunk, float]]:
+        """Извлекает результаты из DataFrame и преобразует их в объекты Chunk."""
         if df.is_empty():
             return []
         results: list[tuple[Chunk, float]] = []
@@ -241,6 +256,7 @@ class InfinityVectorDBAdapter(VectorDBAdapter):
         fusion_cfg: Mapping[str, Any],
         limit: int,
     ) -> list[tuple[Chunk, float]]:
+        """Объединяет результаты из нескольких источников с помощью RRF."""
         fusion_type = fusion_cfg.get("type", "rrf").lower()
         if fusion_type != "rrf":
             fusion_type = "rrf"

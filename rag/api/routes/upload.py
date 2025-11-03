@@ -23,6 +23,7 @@ def _enqueue_document(
     settings: deps.AppSettings,
     redis_client,
 ) -> str:
+    """Добавляет документ в очередь обработки через Redis Stream."""
     job_id = str(uuid.uuid4())
     jobs.create_job(job_id, status="uploaded")
     message = {
@@ -47,6 +48,7 @@ _FILENAME_SAFE_RE = re.compile(r"[^\w.\-]+", re.UNICODE)
 
 
 def _sanitize_filename(name: str) -> str:
+    """Очищает имя файла от небезопасных символов для хранения в файловой системе."""
     name = name.strip().replace(" ", "_")
     name = name.replace("/", "_").replace("\\", "_")
     name = _FILENAME_SAFE_RE.sub("_", name)
@@ -54,6 +56,7 @@ def _sanitize_filename(name: str) -> str:
 
 
 def _write_tmp_and_hash(file: UploadFile, settings: deps.AppSettings) -> tuple[Path, str, str]:
+    """Записывает загруженный файл во временную директорию и вычисляет его SHA-256 хэш."""
     base_dir = Path(settings.uploads_dir)
     tmp_dir = base_dir / ".tmp"
     tmp_dir.mkdir(parents=True, exist_ok=True)
@@ -82,10 +85,13 @@ def _write_tmp_and_hash(file: UploadFile, settings: deps.AppSettings) -> tuple[P
 
 
 def _commit_tmp_to_final(tmp_path: Path, sha: str, sanitized: str, settings: deps.AppSettings) -> str:
+    """Перемещает временный файл в постоянное хранилище с именем на основе хэша и расширения."""
     base_dir = Path(settings.uploads_dir)
     objects_dir = base_dir / "objects" / sha[:2] / sha[2:4]
     objects_dir.mkdir(parents=True, exist_ok=True)
-    final_path = objects_dir / f"{sha}-{sanitized}"
+    # Извлечь расширение из sanitized имени, если оно есть
+    ext = Path(sanitized).suffix
+    final_path = objects_dir / f"{sha}{ext}"
     if final_path.exists():
         tmp_path.unlink(missing_ok=True)
     else:
@@ -102,6 +108,7 @@ def upload_documents(
     redis_client=Depends(deps.get_redis),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ) -> schemas.IngestUploadResponse:
+    """Загружает файлы документов, сохраняет их и ставит в очередь на обработку."""
     if not files:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Нет файлов для загрузки")
 
@@ -123,6 +130,7 @@ def upload_documents(
         except json.JSONDecodeError:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Некорректный JSON в metadata")
 
+    # Проверка идемпотентности запроса
     if idempotency_key:
         cache_key = f"idemp:upload:{tenant_id}:{idempotency_key}"
         cached = redis_client.get(cache_key)
@@ -180,6 +188,7 @@ def upload_documents(
             uri=uri,
         )
         results.append(info)
+        # Кэшируем информацию о загруженном документе для дедупликации
         mapping = {"document_id": document_id, "job_id": job_id, "uri": uri}
         ttl = int(settings.redis_job_ttl_seconds)
         redis_client.set(dedup_key, json.dumps(mapping, ensure_ascii=False), ex=ttl)

@@ -8,13 +8,23 @@ import redis
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from fastapi import Request
 
-from rag.adapters import load_vector_db_adapter
 from rag.config import get_config
-from rag.providers import load_embedding_provider, load_llm_provider, load_normalizer, load_reranker
-from rag.workers.common import EmbeddingProvider, LLMProvider, Normalizer, Reranker, VectorDBAdapter
+from rag.embed import load_embedding_provider
+from rag.index import load_vector_db_adapter
+from rag.normalize import load_normalizer
+from rag.rerank import load_reranker
+from rag.llm import load_llm_provider
+from rag.core.interfaces import (
+    EmbeddingProvider,
+    VectorDBAdapter,
+    Normalizer,
+    Reranker,
+    LLMProvider,
+)
 
 
 class AppSettings(BaseSettings):
+    """Настройки приложения RAG, извлекаемые из переменных окружения."""
     model_config = SettingsConfigDict(env_prefix="RAG_", env_file=".env", extra="allow")
 
     config_path: str | None = None
@@ -37,17 +47,20 @@ class AppSettings(BaseSettings):
 
 @lru_cache(maxsize=1)
 def get_settings() -> AppSettings:
+    """Возвращает кэшированный экземпляр настроек приложения."""
     return AppSettings()
 
 
 @lru_cache(maxsize=1)
 def get_app_config() -> dict:
+    """Загружает конфигурацию из файла или возвращает значения по умолчанию."""
     settings = get_settings()
     return dict(get_config(settings.config_path))
 
 
 @lru_cache(maxsize=1)
 def get_embedding_provider() -> EmbeddingProvider:
+    """Создаёт и кэширует провайдера эмбеддингов согласно конфигурации."""
     config = get_app_config()
     entry = config.get("embedding_provider", {"name": "sentence_transformers"})
     return load_embedding_provider(entry)
@@ -55,6 +68,7 @@ def get_embedding_provider() -> EmbeddingProvider:
 
 @lru_cache(maxsize=1)
 def get_normalizer() -> Normalizer:
+    """Возвращает нормализатор текста на основе конфигурации."""
     config = get_app_config()
     entry = config.get("normalizer", {"name": "default"})
     return load_normalizer(entry)
@@ -62,6 +76,7 @@ def get_normalizer() -> Normalizer:
 
 @lru_cache(maxsize=1)
 def get_vector_db_adapter() -> VectorDBAdapter:
+    """Инициализирует адаптер векторной БД и кэширует его."""
     config = get_app_config()
     entry = config.get("vector_db", {"name": "qdrant"})
     return load_vector_db_adapter(entry)
@@ -69,6 +84,7 @@ def get_vector_db_adapter() -> VectorDBAdapter:
 
 @lru_cache(maxsize=1)
 def get_reranker() -> Reranker:
+    """Возвращает компонент переупорядочивания результатов поиска."""
     config = get_app_config()
     entry = config.get("reranker", {"name": "passthrough"})
     return load_reranker(entry)
@@ -76,6 +92,7 @@ def get_reranker() -> Reranker:
 
 @lru_cache(maxsize=1)
 def get_llm_provider() -> LLMProvider:
+    """Создаёт провайдера LLM согласно конфигурации приложения."""
     config = get_app_config()
     entry = config.get("llm_provider", {"name": "stub"})
     return load_llm_provider(entry)
@@ -83,11 +100,13 @@ def get_llm_provider() -> LLMProvider:
 
 @lru_cache(maxsize=1)
 def get_redis() -> redis.Redis:
+    """Открывает соединение с Redis и кэширует его."""
     settings = get_settings()
     return redis.from_url(settings.redis_url, decode_responses=True)
 
 
 def get_stream_settings() -> dict[str, str | int | float]:
+    """Формирует словарь названий и параметров стримов для конвейера."""
     settings = get_settings()
     return {
         "ingest": settings.redis_ingest_stream,
@@ -102,6 +121,7 @@ def get_stream_settings() -> dict[str, str | int | float]:
 
 
 async def get_pipeline_timings(request: Request):
+    """Измеряет длительность обработки запроса и пишет агрегированную статистику."""
     logger = logging.getLogger("uvicorn.error")
     timings: dict[str, float] = {}
     started_at = perf_counter()
@@ -115,6 +135,7 @@ async def get_pipeline_timings(request: Request):
         raise
     finally:
         timings["total"] = perf_counter() - started_at
+        # Логируем суммарную статистику по запросу в структурированном формате
         logger.info({
             "event": "pipeline_summary",
             "durations_sec": {k: round(v, 3) for k, v in timings.items()},

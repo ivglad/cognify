@@ -18,6 +18,7 @@ from docling.utils.model_downloader import download_models
 
 
 def _warmup_embedder() -> None:
+    """Прогревает эмбеддер для исключения холодного старта на первом запросе."""
     provider = get_embedding_provider()
     # Прогрев dense
     _ = provider.embed_query(["warmup"])  # type: ignore[arg-type]
@@ -32,6 +33,7 @@ def _warmup_embedder() -> None:
 
 
 def _warmup_docling_tokenizer() -> None:
+    """Загружает и прогревает токенизатор для Docling chunker."""
     cfg: Mapping[str, Any] = dict(get_app_config())
     chunker = dict(cfg.get("chunker") or {})
     tokenizer = dict(chunker.get("tokenizer") or {})
@@ -51,6 +53,7 @@ def _warmup_docling_tokenizer() -> None:
 
 
 def _prefetch_sentence_transformer_repo() -> None:
+    """Предварительно загружает репозиторий Sentence Transformer в кэш."""
     cfg: Mapping[str, Any] = dict(get_app_config())
     emb = dict(cfg.get("embedding_provider") or {})
     model_id = emb.get("model_id")
@@ -65,6 +68,7 @@ def _prefetch_sentence_transformer_repo() -> None:
 
 
 def _prefetch_rapidocr_models() -> None:
+    """Загружает модели RapidOCR согласно конфигурации конвертера."""
     cfg: Mapping[str, Any] = dict(get_app_config())
     converter = dict(cfg.get("converter") or {})
     if str(converter.get("name") or "docling") != "docling":
@@ -154,6 +158,7 @@ def _prefetch_docling_core_models() -> None:
 
 
 def main() -> None:
+    """Основная функция прогрева моделей согласно переменным окружения."""
     mode = (os.environ.get("WARMUP_MODE") or "prefetch").strip().lower()
     tasks_env = (os.environ.get("WARMUP_TASKS") or "").strip()
     tasks = {t.strip() for t in tasks_env.split(",") if t.strip()} if tasks_env else set()

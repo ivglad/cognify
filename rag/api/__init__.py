@@ -8,6 +8,7 @@ from rag.api.routes import create_router
 
 
 def create_app() -> FastAPI:
+    """Создаёт и настраивает FastAPI приложение."""
     app = FastAPI(
         title="Docwise RAG API",
         version="0.1.0",
@@ -34,19 +35,20 @@ def create_app() -> FastAPI:
 
         logger = logging.getLogger("uvicorn.error")
         try:
+            import asyncio
             provider = get_embedding_provider()
-            _ = provider.embed_query(["warmup"])  # type: ignore[arg-type]
+            _ = await asyncio.to_thread(provider.embed_query, ["warmup"])  # type: ignore[arg-type]
             if hasattr(provider, "embed_sparse"):
                 try:
-                    provider.embed_sparse(["warmup"])  # type: ignore[attr-defined]
+                    await asyncio.to_thread(provider.embed_sparse, ["warmup"])  # type: ignore[attr-defined]
                 except Exception:  # pragma: no cover
                     logger.warning({
-                        "event": "warmup_sparse_skip",
+                        "event": "разогрев_разреженный_пропущен",
                         "component": "embedding_provider",
                     })
-            logger.info({"event": "warmup_done", "component": "embedding_provider"})
+            logger.info({"event": "разогрев_завершён", "component": "embedding_provider"})
         except Exception as exc:  # pragma: no cover
-            logger.warning({"event": "warmup_skip", "component": "embedding_provider", "error": repr(exc)})
+            logger.warning({"event": "разогрев_пропущен", "component": "embedding_provider", "error": repr(exc)})
     return app
 
 

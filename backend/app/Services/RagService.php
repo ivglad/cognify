@@ -13,7 +13,7 @@ class RagService
 
     public function __construct()
     {
-        $this->ragUrl = config('services.rag.url', 'http://rag-api:8000');
+        $this->ragUrl = config('services.rag.url', 'http://rag:8000');
         $this->timeout = config('services.rag.timeout', 60);
     }
 

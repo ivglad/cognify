@@ -17,12 +17,16 @@ from docling_core.transforms.serializer.markdown import MarkdownParams
 from docling_core.transforms.serializer.markdown import MarkdownPictureSerializer
 from docling_core.transforms.serializer.markdown import MarkdownTableSerializer
 from transformers import AutoTokenizer
+from rag.utils.page_size import extract_page_size
 
-from rag.workers.common import Chunk, Chunker, NormalizedDocument
+from rag.core.interfaces import Chunker
+from rag.core.types import Chunk, NormalizedDocument
 
 
 class DoclingHybridChunkerPlugin(Chunker):
+    """Плагин для разбиения документов на чанки с использованием Docling."""
     def __init__(self, options: Mapping[str, Any] | None = None) -> None:
+        """Инициализирует чанкер с настройками токенизатора, сериализатора и таблиц."""
         opts = dict(options or {})
 
         tokenizer_opts = dict(opts.get("tokenizer") or {})
@@ -115,6 +119,7 @@ class DoclingHybridChunkerPlugin(Chunker):
         table_refs: list[str]
 
     def _collect_doc_items_info(self, doc_items: Sequence[Any], docling_doc: Any) -> _DocItemInfo:
+        """Собирает информацию о документных элементах: ссылки, метки, страницы и координаты."""
         info = self._DocItemInfo([], [], [], [], [], [], [], [])
         for item in doc_items:
             if not isinstance(item, dict):
@@ -147,6 +152,7 @@ class DoclingHybridChunkerPlugin(Chunker):
         return info
 
     def _normalize_sheet_name(self, name: Any) -> str | None:
+        """Нормализует имя листа, удаляя префиксы и пробелы."""
         if not isinstance(name, str):
             return None
         stripped = name.strip()
@@ -157,6 +163,7 @@ class DoclingHybridChunkerPlugin(Chunker):
         return stripped or None
 
     def _resolve_sheet_name(self, item_ref: str, docling_doc: Any) -> str | None:
+        """Определяет имя листа для элемента по его ссылке."""
         if not item_ref or not hasattr(docling_doc, "resolve_ref"):
             return None
         try:
@@ -171,6 +178,7 @@ class DoclingHybridChunkerPlugin(Chunker):
         return None
 
     def _build_page_to_sheet_map(self, docling_doc: Any) -> dict[int, str]:
+        """Создаёт отображение номеров страниц в имена листов."""
         mapping: dict[int, str] = {}
         if docling_doc is None:
             return mapping
@@ -218,6 +226,7 @@ class DoclingHybridChunkerPlugin(Chunker):
         return mapping
 
     def _extract_prov_location(self, prov: Any) -> tuple[int | None, list[float] | None, str | None]:
+        """Извлекает информацию о местоположении из провениенса."""
         if not isinstance(prov, dict):
             return None, None, None
         page = prov.get("page") or prov.get("page_no")
@@ -231,6 +240,7 @@ class DoclingHybridChunkerPlugin(Chunker):
         return page_number, bbox, coord_origin
 
     def _to_xyxy(self, box: Any) -> list[float] | None:
+        """Преобразует различные форматы bbox в формат [x0, y0, x1, y1]."""
         if isinstance(box, dict):
             keys_set = set(box.keys())
             if {"xmin", "ymin", "xmax", "ymax"}.issubset(keys_set):
@@ -249,6 +259,7 @@ class DoclingHybridChunkerPlugin(Chunker):
         return None
 
     def _merge_bboxes(self, bboxes: Sequence[list[float] | None]) -> list[float] | None:
+        """Объединяет несколько bbox в один, покрывающий все."""
         valid = [bbox for bbox in bboxes if bbox]
         if not valid:
             return None
@@ -261,6 +272,7 @@ class DoclingHybridChunkerPlugin(Chunker):
         return [x0, y0, x1, y1]
 
     def _extract_table_headers(self, chunk_text: str, table_refs: Sequence[str], docling_doc: Any) -> list[str] | None:
+        """Извлекает заголовки таблицы из markdown или документа."""
         markdown_headers = self._extract_headers_from_markdown(chunk_text)
         if markdown_headers:
             return markdown_headers
@@ -277,6 +289,7 @@ class DoclingHybridChunkerPlugin(Chunker):
         return None
 
     def _extract_headers_from_markdown(self, text: str) -> list[str] | None:
+        """Парсит заголовки таблицы из markdown текста."""
         if not text:
             return None
         lines = [line.strip() for line in text.splitlines() if line.strip()]
@@ -291,6 +304,7 @@ class DoclingHybridChunkerPlugin(Chunker):
         return None
 
     def _headers_from_table_item(self, table_item: Any) -> list[str] | None:
+        """Извлекает заголовки из объекта таблицы Docling."""
         if table_item is None or not hasattr(table_item, "data"):
             return None
         data = getattr(table_item, "data", None)
@@ -310,6 +324,7 @@ class DoclingHybridChunkerPlugin(Chunker):
             return None
 
     def _unique_preserve_order(self, values: Sequence[Any]) -> list[Any]:
+        """Удаляет дубликаты, сохраняя порядок элементов."""
         seen: set[Any] = set()
         ordered: list[Any] = []
         for value in values:
@@ -319,6 +334,7 @@ class DoclingHybridChunkerPlugin(Chunker):
         return ordered
 
     def _iter_chunks(self, normalized: NormalizedDocument) -> Iterable[BaseChunk]:
+        """Итерируется по чанкам, созданным Docling."""
         dl_doc = normalized.content
         if dl_doc is None:
             return []
@@ -328,6 +344,7 @@ class DoclingHybridChunkerPlugin(Chunker):
         self,
         serializer_opts: Mapping[str, Any],
     ) -> ChunkingSerializerProvider | None:
+        """Создаёт провайдер сериализатора для настройки вывода."""
         enabled = bool(serializer_opts.get("enabled", False)) if serializer_opts else False
         if not enabled:
             return None
@@ -361,6 +378,7 @@ class DoclingHybridChunkerPlugin(Chunker):
         return _Provider()
 
     def _truncate_text(self, text: str) -> tuple[str, int]:
+        """Обрезает текст до лимита токенов и возвращает текст с количеством токенов."""
         if not text:
             return "", 0
         if self._hf_tokenizer is None:
@@ -377,9 +395,8 @@ class DoclingHybridChunkerPlugin(Chunker):
         truncated_text = self._hf_tokenizer.decode(truncated_tokens, skip_special_tokens=True)
         return truncated_text, len(truncated_tokens)
 
-    
-
     def _make_chunk_id(self, document_id: str, index: int, meta: Mapping[str, Any]) -> str:
+        """Генерирует уникальный ID чанка на основе его метаданных."""
         payload = {
             "document_id": document_id,
             "index": index,
@@ -392,6 +409,7 @@ class DoclingHybridChunkerPlugin(Chunker):
         return digest.hexdigest()[:32]
 
     def build_chunks(self, normalized: NormalizedDocument) -> list[Chunk]:
+        """Основной метод создания чанков из нормализованного документа."""
         docling_doc = normalized.content
         doc_title = getattr(docling_doc, "name", None)
         chunks: list[Chunk] = []
@@ -559,6 +577,7 @@ class DoclingHybridChunkerPlugin(Chunker):
         return chunks
 
     def _filter_metadata(self, metadata: Mapping[str, Any]) -> dict[str, Any]:
+        """Фильтрует метаданные, оставляя только разрешённые поля."""
         filtered: dict[str, Any] = {}
         for key in self._META_ALLOWLIST:
             if key not in metadata:
@@ -572,6 +591,7 @@ class DoclingHybridChunkerPlugin(Chunker):
         return filtered
 
     def _compact_markdown_tables(self, text: str) -> tuple[str, dict[str, Any]]:
+        """Уплотняет markdown таблицы, ограничивая количество строк и удаляя пустые колонки."""
         if not text.strip():
             return text, {}
 
@@ -615,6 +635,7 @@ class DoclingHybridChunkerPlugin(Chunker):
         return processed_text, meta_updates
 
     def _is_table_header(self, lines: Sequence[str], index: int) -> bool:
+        """Проверяет, является ли строка по индексу заголовком таблицы markdown."""
         if index + 1 >= len(lines):
             return False
         header = lines[index].strip()
@@ -631,6 +652,7 @@ class DoclingHybridChunkerPlugin(Chunker):
         separator_line: str,
         data_lines: Sequence[str],
     ) -> tuple[list[str], dict[str, Any]]:
+        """Обрабатывает одну таблицу, применяет ограничения и возвращает статистику."""
         header_cells = self._split_markdown_row(header_line)
         data_cells = [self._split_markdown_row(row) for row in data_lines]
         total_rows = len(data_cells)
@@ -689,14 +711,17 @@ class DoclingHybridChunkerPlugin(Chunker):
         return formatted_lines, stats
 
     def _split_markdown_row(self, line: str) -> list[str]:
+        """Разделяет строку markdown таблицы на ячейки."""
         row = line.strip().strip("|")
         return [cell.strip() for cell in row.split("|")]
 
     def _format_markdown_row(self, cells: Sequence[str]) -> str:
+        """Форматирует ячейки в строку markdown таблицы."""
         normalized_cells = [cell if cell else "" for cell in cells]
         return "| " + " | ".join(normalized_cells) + " |"
 
     def _format_markdown_separator(self, columns: int) -> str:
+        """Создаёт строку-разделитель для markdown таблицы."""
         return "| " + " | ".join("---" for _ in range(columns)) + " |"
 
     def _resolve_columns_to_keep(
@@ -704,6 +729,7 @@ class DoclingHybridChunkerPlugin(Chunker):
         header_cells: Sequence[str],
         data_cells: Sequence[Sequence[str]],
     ) -> list[int]:
+        """Определяет какие колонки таблицы следует сохранить."""
         columns_to_keep: list[int] = []
         for idx, header in enumerate(header_cells):
             normalized = header.strip().lower()
@@ -726,6 +752,7 @@ class DoclingHybridChunkerPlugin(Chunker):
         entries: Sequence["DoclingHybridChunkerPlugin._BBoxEntry"],
         page_sizes: Mapping[int, tuple[float, float]],
     ) -> list[float] | None:
+        """Нормализует bbox в относительные координаты страницы."""
         page_candidate: int | None = None
         origin_candidate: str | None = None
         for entry in entries:
@@ -760,6 +787,7 @@ class DoclingHybridChunkerPlugin(Chunker):
         return normalized
 
     def _build_page_size_index(self, docling_doc: Any) -> dict[int, tuple[float, float]]:
+        """Строит индекс размеров страниц для нормализации bbox."""
         sizes: dict[int, tuple[float, float]] = {}
         if docling_doc is None:
             return sizes
@@ -775,12 +803,13 @@ class DoclingHybridChunkerPlugin(Chunker):
             if page_no is None:
                 continue
             size = getattr(page, "size", None)
-            dimensions = self._extract_size(size)
+            dimensions = extract_page_size(size)
             if dimensions:
                 sizes[page_no] = dimensions
         return sizes
 
     def _resolve_page_number(self, page: Any, fallback: Any) -> int | None:
+        """Определяет номер страницы из объекта или запасного значения."""
         page_no = getattr(page, "page_no", None)
         if isinstance(page_no, int):
             return page_no
@@ -790,26 +819,3 @@ class DoclingHybridChunkerPlugin(Chunker):
             return int(fallback)
         except (TypeError, ValueError):
             return None
-
-    def _extract_size(self, size: Any) -> tuple[float, float] | None:
-        if size is None:
-            return None
-        width = self._first_float(size, ("width", "w", "x"))
-        height = self._first_float(size, ("height", "h", "y"))
-        if width is None or height is None:
-            return None
-        if width <= 0 or height <= 0:
-            return None
-        return width, height
-
-    def _first_float(self, obj: Any, candidates: Sequence[str]) -> float | None:
-        for attr in candidates:
-            if hasattr(obj, attr):
-                value = getattr(obj, attr)
-                if value is None:
-                    continue
-                try:
-                    return float(value)
-                except (TypeError, ValueError):
-                    continue
-        return None

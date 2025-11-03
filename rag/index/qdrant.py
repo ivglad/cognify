@@ -15,10 +15,12 @@ from qdrant_client.http.models import (
     VectorParams,
 )
 
-from rag.workers.common import Chunk, EmbeddedChunk, RetrievalResult, VectorDBAdapter
+from rag.core.interfaces import VectorDBAdapter
+from rag.core.types import Chunk, EmbeddedChunk, RetrievalResult
 
 
 class QdrantVectorDBAdapter(VectorDBAdapter):
+    """Адаптер для работы с векторной базой данных Qdrant."""
     def __init__(self, options: Mapping[str, Any] | None = None) -> None:
         opts = dict(options or {})
         self._collection = str(opts.get("collection", "dw_chunks"))
@@ -37,6 +39,7 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
         self._ensure_collection()
 
     def _ensure_collection(self) -> None:
+        """Создаёт коллекцию если она отсутствует."""
         collections = self._client.get_collections().collections
         if any(item.name == self._collection for item in collections):
             return
@@ -57,6 +60,7 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
             )
 
     def upsert(self, embeddings: Iterable[EmbeddedChunk]) -> None:
+        """Добавляет или обновляет эмбеддинги в коллекции."""
         points: list[PointStruct] = []
         for embedded in embeddings:
             payload: Payload = {
@@ -89,6 +93,7 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
             self._client.upsert(collection_name=self._collection, points=points)
 
     def _build_filter(self, tenant_id: str, plan: MutableMapping[str, Any]) -> Filter | None:
+        """Строит фильтр для запросов с tenant_id и дополнительными фильтрами."""
         must: list[Mapping[str, Any]] = [{"key": "tenant_id", "match": {"value": tenant_id}}]
         filters: Mapping[str, Any] | None = plan.get("filters") if isinstance(plan, MutableMapping) else None
         if filters:
@@ -103,6 +108,7 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
         limit: int,
         plan: MutableMapping[str, Any],
     ) -> Sequence[RetrievalResult]:
+        """Выполняет гибридный поиск по dense и sparse векторам."""
         filter_ = self._build_filter(tenant_id, plan)
 
         dense_plan = plan.get("dense", {}) if isinstance(plan, MutableMapping) else {}
@@ -156,6 +162,7 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
         limit: int,
         filter_: Filter | None,
     ) -> list[tuple[Chunk, float]]:
+        """Выполняет поиск по dense-векторам."""
         top_k = int(cfg.get("k", limit))
         response = self._client.search(
             collection_name=self._collection,
@@ -174,6 +181,7 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
         limit: int,
         filter_: Filter | None,
     ) -> list[tuple[Chunk, float]]:
+        """Выполняет поиск по sparse-векторам."""
         top_k = int(cfg.get("k", limit))
         indices = sorted(vector_map.keys())
         if not indices:
@@ -191,6 +199,7 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
         return self._extract_results(response, tenant_id, limit)
 
     def _extract_results(self, response, tenant_id: str, limit: int) -> list[tuple[Chunk, float]]:
+        """Извлекает результаты из ответа Qdrant и преобразует в объекты Chunk."""
         items: list[tuple[Chunk, float]] = []
         for point in response:
             payload = point.payload or {}
@@ -215,6 +224,7 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
         fusion_cfg: Mapping[str, Any],
         limit: int,
     ) -> list[tuple[Chunk, float]]:
+        """Объединяет результаты поиска с использованием RRF (Reciprocal Rank Fusion)."""
         fusion_type = str(fusion_cfg.get("type", "rrf")).lower()
         if fusion_type != "rrf":
             fusion_type = "rrf"
