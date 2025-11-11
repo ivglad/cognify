@@ -131,8 +131,12 @@ services:
       - rag_uploads:/app/uploads
       - ./rag:/app/rag:delegated
     depends_on:
-      - redis
-      - qdrant
+      # tei:
+      #   condition: service_healthy
+      redis:
+        condition: service_started
+      qdrant:
+        condition: service_started
     networks:
       default-network:
         aliases:
@@ -142,6 +146,30 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+  tei:
+    image: ghcr.io/huggingface/text-embeddings-inference:cuda-1.8.1
+    restart: unless-stopped
+    command:
+      - "--model-id"
+      - "${TEI_MODEL_ID:-google/embeddinggemma-300m}"
+      - "--dtype"
+      - "float32"
+    gpus: all
+    env_file:
+      - ./rag/.env
+    volumes:
+      - models_cache:/cache/huggingface
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - "wget -qO- http://localhost:80/health > /dev/null"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - default-network
 
   db:
     build:

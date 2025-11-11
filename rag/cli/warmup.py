@@ -56,6 +56,8 @@ def _prefetch_sentence_transformer_repo() -> None:
     """Предварительно загружает репозиторий Sentence Transformer в кэш."""
     cfg: Mapping[str, Any] = dict(get_app_config())
     emb = dict(cfg.get("embedding_provider") or {})
+    if str(emb.get("name") or "") == "tei":
+        return
     model_id = emb.get("model_id")
     if not model_id:
         return

@@ -28,10 +28,11 @@ converter:
 chunker:
   name: docling
   tokenizer:
-    model_id: google/embeddinggemma-300M
+    model_id: google/embeddinggemma-300m
     max_tokens: 2048
-  chunk_tokens: 900  # 600–1200; больше контекст, меньше чанков
-  token_headroom: 150  # 100–200; запас для промптов
+  context_limit: 2048  # общий лимит контекста, синхронизирован с tokenizer.max_tokens
+  chunk_tokens: 512  # 128–768; больше контекст, меньше чанков
+  token_headroom: 200  # 100–200; запас для промптов
   merge_peers: true
   serializer:
     enabled: true
@@ -40,27 +41,30 @@ chunker:
       image_placeholder: ""
   table:
     max_rows: 15  # 10–30; ограничение для больших таблиц
-    drop_columns:
-      - "№"
-      - "no"
-      - "index"
     trim_empty: true
 embedding_provider:
-  name: sentence_transformers
-  model_id: google/embeddinggemma-300M
-  batch_size: 8  # 4–64; зависит от VRAM/CPU
-  use_gpu: true
+  name: tei
+  base_url: ${oc.env:TEI_BASE_URL,"http://tei:80"}
+  model_id: ${oc.env:TEI_MODEL_ID,"google/embeddinggemma-300m"}
+  batch_size: 4  # 4–64; зависит от нагрузки
+  timeout: 30  # таймаут HTTP-запроса к TEI, сек
+  verify_ssl: ${oc.env:TEI_VERIFY_SSL,true}
+  normalize: ${oc.env:TEI_NORMALIZE,true}
+  endpoint: ${oc.env:TEI_ENDPOINT,"/embed"}
+  dimensions: ${oc.env:VECTOR_DENSE_DIMENSIONS,768} # 512 | 768 ; размерность модели
+  max_request_tokens: 2048  # лимит модели TEI на суммарные токены в запросе
+  token_margin: 32  # запас на расхождения токенизации
+  query_prompt_name: query
+  document_prompt_name: document
+  document_prompt_template: "title: {title} | text: "
+  document_default_title: none
   use_sparse: true
   sparse_model: Qdrant/bm25
   sparse_batch_size: 64  # 32–256; зависит от RAM/CPU
-  query_prompt_name: Retrieval-query
-  document_prompt_name: Retrieval-document
-  document_prompt_template: "title: {title} | text: "
-  document_default_title: none
 vector_db:
   name: qdrant  # qdrant | infinity
   collection: chunks
-  dense_dim: 768  # 384 | 768 | 1024; размерность модели
+  dense_dim: ${oc.env:VECTOR_DENSE_DIMENSIONS,768}  # 512 | 768; размерность модели
   use_sparse: true
   dense_weight: 1.0  # 0.1–2.0; вес dense-векторов
   sparse_weight: 1.0  # 0.1–2.0; вес sparse-векторов

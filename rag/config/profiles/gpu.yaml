@@ -10,7 +10,7 @@ converter:
     use_cls: false
 
 embedding_provider:
-  batch_size: 24  # 16–64; зависит от VRAM
+  batch_size: 4  # 4–64; зависит от VRAM
   use_gpu: true
   use_sparse: true
   sparse_batch_size: 128  # 64–256; зависит от RAM

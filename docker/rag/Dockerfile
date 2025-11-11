@@ -22,6 +22,7 @@ FROM base AS builder
 
 RUN python -m venv "$VENV_PATH"
 ENV PATH="$VENV_PATH/bin:$PATH"
+ENV PIP_NO_CACHE_DIR=0
 
 WORKDIR /build
 
@@ -29,7 +30,7 @@ COPY pyproject.toml README.md ./
 
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install --upgrade pip && \
-    pip install --no-cache-dir --no-compile "setuptools>=75.2,<76" "numpy<2" hatchling
+    pip install --no-compile "setuptools>=75.2,<76" "numpy<2" hatchling
 
 COPY libs ./libs
 COPY rag ./rag
@@ -37,18 +38,20 @@ COPY rag ./rag
 RUN python -m hatchling build
 
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install --no-cache-dir --no-compile dist/*.whl && \
+    pip install --no-compile dist/*.whl && \
     rm -rf dist
 
 RUN --mount=type=cache,target=/root/.cache/pip \
     if [ -d "./libs/docling" ]; then \
-      pip install --no-cache-dir --no-compile ./libs/docling; \
+      pip install --no-compile ./libs/docling; \
     fi
 
 FROM base AS runtime-base
 
 COPY --from=builder $VENV_PATH $VENV_PATH
 ENV PATH="$VENV_PATH/bin:$PATH"
+ENV HF_HOME=/cache/hf_cache \
+    HF_HUB_ENABLE_HF_TRANSFER=1
 
 RUN --mount=type=cache,target=/var/cache/apt --mount=type=cache,target=/var/lib/apt/lists \
     apt-get update \
@@ -75,8 +78,8 @@ ARG TORCH_VERSION=2.9.0
 ARG ONNXRUNTIME_VERSION=1.23.2
 
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install --no-cache-dir --no-compile --index-url "${TORCH_CPU_INDEX_URL}" "torch==${TORCH_VERSION}" && \
-    pip install --no-cache-dir --no-compile "onnxruntime==${ONNXRUNTIME_VERSION}"
+    pip install --no-compile --index-url "${TORCH_CPU_INDEX_URL}" "torch==${TORCH_VERSION}" && \
+    pip install --no-compile "onnxruntime==${ONNXRUNTIME_VERSION}"
 
 COPY rag/config ./rag/config
 
@@ -87,7 +90,7 @@ ARG TORCH_VERSION=2.9.0
 ARG ONNXRUNTIME_GPU_VERSION=1.23.2
 
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install --no-cache-dir --no-compile --index-url "${TORCH_CUDA_INDEX_URL}" "torch==${TORCH_VERSION}" && \
-    pip install --no-cache-dir --no-compile "onnxruntime-gpu==${ONNXRUNTIME_GPU_VERSION}"
+    pip install --no-compile --index-url "${TORCH_CUDA_INDEX_URL}" "torch==${TORCH_VERSION}" && \
+    pip install --no-compile "onnxruntime-gpu==${ONNXRUNTIME_GPU_VERSION}"
 
 COPY rag/config ./rag/config

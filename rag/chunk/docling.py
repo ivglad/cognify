@@ -32,7 +32,7 @@ class DoclingHybridChunkerPlugin(Chunker):
         tokenizer_opts = dict(opts.get("tokenizer") or {})
         serializer_opts = dict(opts.get("serializer") or {})
         merge_peers = bool(opts.get("merge_peers", True))
-        context_limit = int(opts.get("context_limit", 2_048))
+        context_limit = int(opts.get("context_limit") or tokenizer_opts.get("max_tokens") or 2_048)
         chunk_tokens = int(opts.get("chunk_tokens", 768))
         token_headroom = int(opts.get("token_headroom", 128))
         self._max_chunk_tokens = max(1, min(chunk_tokens, context_limit - token_headroom))
@@ -41,15 +41,16 @@ class DoclingHybridChunkerPlugin(Chunker):
         docling_tokenizer: BaseTokenizer | None = None
         model_id = tokenizer_opts.get("model_id")
         if model_id:
-            hf_tokenizer = AutoTokenizer.from_pretrained(model_id)
+            tokenizer_kwargs = {"trust_remote_code": True}
+            docling_hf_tokenizer = AutoTokenizer.from_pretrained(model_id, **tokenizer_kwargs)
             tokenizer_max_tokens = int(
                 tokenizer_opts.get("max_tokens")
-                or getattr(hf_tokenizer, "model_max_length", context_limit)
+                or getattr(docling_hf_tokenizer, "model_max_length", context_limit)
                 or context_limit
             )
-            self._hf_tokenizer = hf_tokenizer
+            self._hf_tokenizer = AutoTokenizer.from_pretrained(model_id, **tokenizer_kwargs)
             docling_tokenizer = HuggingFaceTokenizer(
-                tokenizer=hf_tokenizer,
+                tokenizer=docling_hf_tokenizer,
                 max_tokens=tokenizer_max_tokens,
             )
 
@@ -386,8 +387,6 @@ class DoclingHybridChunkerPlugin(Chunker):
         tokens = self._hf_tokenizer.encode(
             text,
             add_special_tokens=False,
-            truncation=True,
-            max_length=self._max_chunk_tokens,
         )
         if len(tokens) <= self._max_chunk_tokens:
             return text, len(tokens)
