@@ -7,6 +7,7 @@ from rag.core.interfaces import Reranker
 
 _RERANKER_REGISTRY: Mapping[str, str] = {
     "passthrough": "rag.rerank.passthrough:PassthroughReranker",
+    "bge_onnx": "rag.rerank.bge_onnx:BGEOnnxReranker",
 }
 
 

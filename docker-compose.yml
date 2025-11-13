@@ -112,24 +112,24 @@ services:
     build:
       context: .
       dockerfile: docker/rag/Dockerfile
-      target: runtime-${RAG_RUNTIME:-cpu}
-    gpus: all
+      target: runtime-${RAG_RUNTIME:-gpu}
+    gpus: ${RAG_RUNTIME_GPUS:-all}
     env_file:
       - ./.env
       - ./rag/.env
     environment:
-      RAG_RUNTIME: ${RAG_RUNTIME:-cpu}
+      RAG_RUNTIME: ${RAG_RUNTIME:-gpu}
       RUN_API: "true"
       ENABLE_CONVERT: "true"
       ENABLE_CHUNK: "true"
       ENABLE_EMBED: "true"
       ENABLE_INDEX: "true"
     volumes:
+      - ./rag:/app/rag:delegated
       - ./rag/config:/app/rag/config
-      - models_cache:/cache
       - rag_data:/app/data
       - rag_uploads:/app/uploads
-      - ./rag:/app/rag:delegated
+      - models_cache:/cache
     depends_on:
       # tei:
       #   condition: service_healthy
@@ -155,7 +155,7 @@ services:
       - "${TEI_MODEL_ID:-google/embeddinggemma-300m}"
       - "--dtype"
       - "float32"
-    gpus: all
+    gpus: ${RAG_RUNTIME_GPUS:-all}
     env_file:
       - ./rag/.env
     volumes:
@@ -263,7 +263,8 @@ volumes:
   backend_vendor:
   backend_bootstrap_cache:
   qdrant_data:
+  redis_data:
   rag_data:
   rag_uploads:
   models_cache:
-  redis_data:
+  reranker_models: # Отдельный volume для кеша моделей реранкера

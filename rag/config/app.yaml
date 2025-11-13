@@ -25,12 +25,13 @@ converter:
         det_model_path: detection/v5/det.onnx
         rec_model_path: languages/eslav/rec.onnx
         rec_keys_path: languages/eslav/dict.txt
+
 chunker:
   name: docling
   tokenizer:
     model_id: google/embeddinggemma-300m
-    max_tokens: 2048
-  context_limit: 2048  # общий лимит контекста, синхронизирован с tokenizer.max_tokens
+    max_tokens: 512
+  context_limit: 768  # общий лимит контекста (chunk_tokens + token_headroom + зазор)
   chunk_tokens: 512  # 128–768; больше контекст, меньше чанков
   token_headroom: 200  # 100–200; запас для промптов
   merge_peers: true
@@ -42,6 +43,7 @@ chunker:
   table:
     max_rows: 15  # 10–30; ограничение для больших таблиц
     trim_empty: true
+
 embedding_provider:
   name: tei
   base_url: ${oc.env:TEI_BASE_URL,"http://tei:80"}
@@ -71,16 +73,35 @@ vector_db:
   fusion:
     type: rrf  # rrf | rrf_scaled | relative_score_fusion
     k: 60  # 30–100; параметр RRF
+
 normalizer:
   name: default
+
 reranker:
-  name: passthrough
+  name: bge_onnx
+  # Каталог с моделью в смонтированном volume
+  model_dir: ${oc.env:RAG_RERANKER_MODEL_DIR,/cache/reranker/bge_onnx}
+  model_filename: ${oc.env:RAG_RERANKER_MODEL_FILE,model_fp16.onnx}
+  repo_id: ${oc.env:RAG_RERANKER_REPO_ID,onnx-community/bge-reranker-v2-m3-ONNX}
+  subfolder: ${oc.env:RAG_RERANKER_SUBFOLDER,onnx}
+  hub_cache_dir: ${oc.env:RAG_RERANKER_HUB_CACHE_DIR,/cache/huggingface}
+  tokenizer_dir: ${oc.env:RAG_RERANKER_TOKENIZER_DIR,/cache/reranker/bge_tokenizer}
+  tokenizer_filename: ${oc.env:RAG_RERANKER_TOKENIZER_FILE,tokenizer.json}
+  runtime: ${oc.env:RAG_RUNTIME,cuda}  # cpu | cuda; определяет провайдер onnxruntime
+  batch_size: ${oc.env:int:RAG_RERANKER_BATCH_SIZE,32}
+  max_length: ${oc.env:int:RAG_RERANKER_MAX_LENGTH,512}
+  candidate_pool: ${oc.env:int:RAG_RERANKER_CANDIDATE_POOL,64}
+  normalize: true
+  timeout_ms: ${oc.env:int:RAG_RERANKER_TIMEOUT_MS,3000}
+  intra_op_threads: ${oc.env:int:RAG_RERANKER_INTRA_THREADS,1}
+  inter_op_threads: ${oc.env:int:RAG_RERANKER_INTER_THREADS,1}
+  
 llm_provider:
   name: yandex
   model: gpt-oss-120b  # gpt-oss-120b | yandexgpt
   compat: openai  # openai (или удалить для нативного API)
   base_url: https://llm.api.cloud.yandex.net/v1
-  temperature: 0.1  # 0.0–1.0; ниже для детерминизма
+  temperature: 0.0  # 0.0–1.0; ниже для детерминизма
   reasoning_effort: medium  # low | medium | high
 
 workers:

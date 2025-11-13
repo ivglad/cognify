@@ -22,6 +22,11 @@ embedding_provider:
   document_prompt_name: Retrieval-document
   sparse_model: Qdrant/bm25
 
+reranker:
+  runtime: cuda
+  batch_size: 24  # GPU: можно увеличить батч для лучшей производительности
+  candidate_pool: 64
+
 workers:
   convert:
     enabled: true

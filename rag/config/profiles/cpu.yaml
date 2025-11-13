@@ -22,6 +22,12 @@ embedding_provider:
   document_prompt_name: Retrieval-document
   sparse_model: Qdrant/bm25
 
+reranker:
+  batch_size: 16  # CPU: уменьшаем батч, чтобы снизить нагрузку на память
+  candidate_pool: 48  # CPU: чуть меньше кандидатов для экономии времени
+  intra_op_threads: 1
+  inter_op_threads: 1
+
 workers:
   convert:
     enabled: true
