@@ -40,9 +40,6 @@ chunker:
     markdown_params:
       separator: "\n"
       image_placeholder: ""
-  table:
-    max_rows: 15  # 10–30; ограничение для больших таблиц
-    trim_empty: true
 
 embedding_provider:
   name: tei
@@ -78,7 +75,7 @@ normalizer:
   name: default
 
 reranker:
-  name: bge_onnx
+  name: passthrough # passthrough | bge_onnx
   # Каталог с моделью в смонтированном volume
   model_dir: ${oc.env:RAG_RERANKER_MODEL_DIR,/cache/reranker/bge_onnx}
   model_filename: ${oc.env:RAG_RERANKER_MODEL_FILE,model_fp16.onnx}

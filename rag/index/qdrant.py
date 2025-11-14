@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from collections import defaultdict
 from typing import Any, Iterable, Mapping, MutableMapping, Sequence
 
@@ -82,8 +83,9 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
                 }
             else:
                 vectors = list(embedded.vector)
+            point_id = uuid.uuid5(uuid.NAMESPACE_URL, f"docwise:chunk:{embedded.chunk.chunk_id}")
             point = PointStruct(
-                id=embedded.chunk.chunk_id,
+                id=str(point_id),
                 vector=vectors,
                 payload=payload,
             )
