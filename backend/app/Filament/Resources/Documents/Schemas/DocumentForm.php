@@ -26,8 +26,17 @@ class DocumentForm
                     ->acceptedFileTypes([
                         'application/pdf',
                         'application/msword',
+                        'application/vnd.openxmlformats-officedocument.wordprocessingml.document', // .docx
+                        'application/vnd.ms-excel',
+                        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', // .xlsx
+                        'application/vnd.ms-powerpoint',
+                        'application/vnd.openxmlformats-officedocument.presentationml.presentation', // .pptx
+                        'text/plain',
+                        'text/markdown',
+                        'text/csv',
                     ])
-                    ->maxSize(10240),
+                    ->maxSize(51200) // 50MB
+                    ->helperText('Поддерживаемые форматы: PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, TXT, MD, CSV (макс. 50MB)'),
 
                 Select::make('roles')
                     ->relationship('roles', 'name')
