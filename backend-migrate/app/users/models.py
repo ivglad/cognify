@@ -11,6 +11,7 @@ class User(Base, HasRoles):
     id = Column(Integer, primary_key=True, index=True)
     email = Column(String, unique=True, index=True, nullable=False)
     username = Column(String, unique=True, index=True, nullable=False)
+    password = Column(String, nullable=False)  # Хешированный пароль
     full_name = Column(String)
     phone = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())

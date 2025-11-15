@@ -12,6 +12,11 @@ class AppSettings(BaseSettings):
     # CORS
     CORS_ORIGINS: str = "http://localhost:3000,http://localhost:8000"
 
+    # JWT настройки
+    SECRET_KEY: str = "your-secret-key-change-in-production-use-env-variable"
+    ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

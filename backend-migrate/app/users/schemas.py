@@ -11,7 +11,7 @@ class UserBase(BaseModel):
 
 
 class UserCreate(UserBase):
-    pass
+    password: str  # Добавляем пароль при создании
 
 
 class UserUpdate(BaseModel):
@@ -19,6 +19,7 @@ class UserUpdate(BaseModel):
     username: Optional[str] = None
     phone: Optional[str] = None
     full_name: Optional[str] = None
+    password: Optional[str] = None  # Опционально для обновления
 
 
 class User(UserBase):
