@@ -24,6 +24,7 @@ from app.database import Base
 from app.users.models import User
 from app.chats.models import Chat
 from app.documents.models import Document
+from app.permissions.models import Permission, Role, ModelHasPermission, ModelHasRole
 target_metadata = Base.metadata
 
 # other values from the config, defined by the needs of env.py,

@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.users.router import router as users_router
 from app.chats.router import router as chats_router
 from app.documents.router import router as documents_router
+from app.permissions.router import router as permissions_router
 from config.app import app_settings
 
 app = FastAPI(
@@ -24,3 +25,4 @@ app.add_middleware(
 app.include_router(users_router)
 app.include_router(chats_router)
 app.include_router(documents_router)
+app.include_router(permissions_router)
