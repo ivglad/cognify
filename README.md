@@ -21,11 +21,17 @@
 
 </div>
 
-- [Dedoc the system for document structure extraction](https://dedoc.readthedocs.io/en/latest/)
+- [Accelerated Container Application Development.](https://www.docker.com/)
+- [Python is a programming language.](https://www.python.org/)
+- [The leading open source vector database and similarity search.](https://qdrant.tech/)
+- [Dedoc the system for document structure extraction.](https://dedoc.readthedocs.io/en/latest/)
 - [Fast, flexible and pragmatic, PHP powers everything. 8.2+](https://www.php.net/)
 - [Laravel is a web application framework.](https://laravel.com/docs/12.x)
 - [Filament is a Server-Driven UI (SDUI) framework for Laravel.](https://filamentphp.com/docs/4.x/)
 - [Spatie is user permissions and roles in a database.](https://spatie.be/docs/laravel-permission/v6/)
+- [Docling simplifies document processing, parsing diverse formats.](https://docling-project.github.io/docling/)
+- [FastAPI framework, high performance, easy to learn, fast to code, ready for production.](https://fastapi.tiangolo.com/)
+- [An extremely fast Python package and project manager, written in Rust..](https://docs.astral.sh/uv/guides/install-python/)
 
 ## Демо
 👉 [Попробовать демо-версию. (v0.x)](https://docwise.analyticumplus.ru/)
@@ -89,6 +95,9 @@ docker compose up --build
 
 </details>
 
+<details >
+<summary><b>Работа с форком docling</b></summary>
+
 ## Работа с форком `libs/docling/`
 
 - **[добавить_remote]** Подключите удалённый репозиторий форка (делается один раз на локальной машине):
@@ -106,6 +115,7 @@ git subtree pull --prefix=libs/docling docling main --squash -m "chore(docling):
 ```bash
 git subtree push --prefix=libs/docling docling main
 ```
+</details>
 
 <details >
 <summary><b>Docker</b></summary>
@@ -124,3 +134,8 @@ cd services/rag/dedoc
 docker compose up --build
 ```
 </details>
+
+## Ресурсы
+
+- [EmbeddingGemma is a 300M parameter, state-of-the-art for its size, open embedding model from Google](https://huggingface.co/google/embeddinggemma-300m/)
+- [OpenAI’s open-weight models designed for powerful reasoning (20b)](https://ollama.com/library/gpt-oss)

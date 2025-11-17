@@ -22,11 +22,17 @@ class Document extends Model implements HasMedia
         'parsed_content',
         'processing_error',
         'processed_at',
+        'rag_document_id',
+        'rag_job_id',
+        'rag_status',
+        'rag_error',
+        'rag_indexed_at',
     ];
 
     protected $casts = [
         'parsed_content' => 'array',
         'processed_at' => 'datetime',
+        'rag_indexed_at' => 'datetime',
     ];
 
     public function user(): BelongsTo
