@@ -34,7 +34,7 @@ chunker:
   context_limit: 768  # общий лимит контекста (chunk_tokens + token_headroom + зазор)
   chunk_tokens: 512  # 128–768; больше контекст, меньше чанков
   token_headroom: 200  # 100–200; запас для промптов
-  merge_peers: true
+  merge_peers: true # true | false; объединение соседних чанков
   serializer:
     enabled: true
     markdown_params:
