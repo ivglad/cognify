@@ -43,6 +43,14 @@ class EmbedderWorker:
 
     def _select_title(self, metadata: Mapping[str, Any]) -> str | None:
         """Выбирает заголовок из метаданных чанка."""
+        tables_block = metadata.get("tables") if metadata else None
+        if isinstance(tables_block, list):
+            for table in tables_block:
+                if not isinstance(table, Mapping):
+                    continue
+                logical_title = table.get("logical_title")
+                if isinstance(logical_title, str) and logical_title.strip():
+                    return logical_title.strip()
         for key in ("title", "heading", "label", "name"):
             value = metadata.get(key)
             if isinstance(value, str) and value.strip():

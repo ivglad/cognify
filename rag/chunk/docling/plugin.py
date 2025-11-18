@@ -3,6 +3,7 @@ from __future__ import annotations
 import itertools
 import json
 import logging
+import re
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
@@ -15,6 +16,11 @@ from docling_core.transforms.chunker.hierarchical_chunker import (
 from docling_core.transforms.chunker.tokenizer.base import BaseTokenizer
 from docling_core.transforms.chunker.tokenizer.huggingface import HuggingFaceTokenizer
 from docling_core.transforms.serializer.base import BaseDocSerializer
+from docling_core.transforms.serializer.markdown import (
+    MarkdownParams,
+    MarkdownPictureSerializer,
+    MarkdownTableSerializer,
+)
 from transformers import AutoTokenizer
 
 from rag.core.interfaces import Chunker
@@ -26,6 +32,7 @@ logger = logging.getLogger(__name__)
 _DOC_SNAPSHOT_PATH = (
     Path(__file__).resolve().parents[3] / "tmp" / "docling_document.json"
 )
+_NONE_CELL_PATTERN = re.compile(r"(\|[ \t]*)None([ \t]*\|)")
 
 
 class DoclingHybridChunkerPlugin(Chunker):
@@ -93,7 +100,7 @@ class DoclingHybridChunkerPlugin(Chunker):
                 doc_repr = dl_doc.export_json_dict()
             else:
                 doc_repr = repr(dl_doc)
-            logger.warning("DoclingDocument перед чанкингом: %s", doc_repr)
+            # logger.warning("DoclingDocument перед чанкингом: %s", doc_repr)
             self._store_doc_snapshot(doc_repr)
         except Exception as exc:  # noqa: BLE001
             logger.warning(
@@ -169,16 +176,15 @@ class DoclingHybridChunkerPlugin(Chunker):
         ):
             contextual_text = self._chunker.contextualize(dl_chunk)
             metadata = self._metadata_builder.build(normalized, dl_chunk)
-            table_header = (
-                (metadata.get("table", {}) or {}).get("header_markdown")
-                if metadata
-                else None
+            # Зоны и логические заголовки учитываем только в метаданных,
+            # не изменяя текст чанка.
+            metadata, _ = self._metadata_builder.apply_table_zone(
+                normalized.document_id,
+                metadata,
+                contextual_text,
             )
-            if (
-                table_header
-                and self._should_prefix_table_header(contextual_text)
-            ):
-                contextual_text = f"{table_header}\n\n{contextual_text}"
+
+            contextual_text = self._cleanup_markdown_none_cells(contextual_text)
 
             tokenizer = getattr(self._chunker, "tokenizer", None)
             if tokenizer is not None:
@@ -202,23 +208,7 @@ class DoclingHybridChunkerPlugin(Chunker):
 
         return chunks
 
-    def _should_prefix_table_header(self, text: str) -> bool:
-        """Проверяет, нужен ли заголовок таблицы."""
-        stripped = text.lstrip()
-        if not stripped:
-            return True
+    def _cleanup_markdown_none_cells(self, text: str) -> str:
+        """Заменяет значения 'None' внутри ячеек markdown-таблиц на пустые строки."""
 
-        lines = stripped.splitlines()
-        if len(lines) < 2:
-            return True
-
-        first_line = lines[0].strip()
-        second_line = lines[1].strip()
-
-        if not first_line.startswith("|"):
-            return True
-
-        if not second_line.startswith("|") or "---" not in second_line:
-            return True
-
-        return False
+        return _NONE_CELL_PATTERN.sub(r"\1 \2", text)
