@@ -16,7 +16,7 @@ COPY ./backend ./
 RUN npm run build
 
 
-FROM composer:2 AS composer-builder
+FROM composer:2-php8.4 AS composer-builder
 
 # Установка PHP-зависимостей (prod)
 WORKDIR /app
