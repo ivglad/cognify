@@ -351,13 +351,18 @@ class DoclingHybridChunkerPlugin(Chunker):
                 
                 # 1. Caption: добавляем, если текст не начинается с него
                 if caption:
-                    # Нормализация
-                    norm_caption = caption.replace(" ", "").lower()
-                    norm_text_start = text[:len(caption) + 50].replace(" ", "").lower()
+                    # Проверяем, есть ли уже ОТФОРМАТИРОВАННЫЙ caption в начале текста (**Caption**)
+                    # Если текст просто начинается с "Caption" (без звездочек) - это часть таблицы,
+                    # и нам все равно нужно добавить заголовок сверху.
+                    formatted_caption = f"**{caption}**"
                     
-                    if norm_caption not in norm_text_start:
-                        # Формат: **Caption**
-                        prefixes.append(f"**{caption}**")
+                    # Нормализация для сравнения (убираем пробелы, lowercase)
+                    norm_formatted_caption = formatted_caption.replace(" ", "").lower()
+                    # Берем начало текста с запасом
+                    norm_text_start = text[:len(formatted_caption) + 50].replace(" ", "").lower()
+                    
+                    if norm_formatted_caption not in norm_text_start:
+                        prefixes.append(formatted_caption)
                         # Добавляем пустую строку после Caption для отделения
                         prefixes.append("")
                 

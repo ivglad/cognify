@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Sequence
@@ -65,21 +66,74 @@ def enhance_excel_tables(document: DoclingDocument, source_uri: str) -> dict[str
         if not (0 <= region.sheet_index < len(sheet_names)):
             continue
         sheet = workbook[sheet_names[region.sheet_index]]
+        
+        # Индексируем merged cells для текущего листа (оптимизация O(1) доступа)
+        # Строим индекс только один раз для листа (можно кэшировать, но sheets меняются в цикле)
+        # Так как мы идем по таблицам, а не листам, индекс придется строить для каждой таблицы или кэшировать.
+        # Для простоты и надежности (листы могут повторяться) построим локальный индекс для используемых строк,
+        # но эффективнее построить полный индекс листа один раз.
+        # Оптимизация: кэшируем индекс merged cells для листа
+        if not hasattr(sheet, "_merged_ranges_index"):
+            merged_ranges_by_row = defaultdict(list)
+            if hasattr(sheet, "merged_cells"):
+                for rng in sheet.merged_cells.ranges:
+                    for r in range(rng.min_row, rng.max_row + 1):
+                        merged_ranges_by_row[r].append(rng)
+            setattr(sheet, "_merged_ranges_index", merged_ranges_by_row)
+        
+        merged_ranges_by_row = getattr(sheet, "_merged_ranges_index")
+
         _store_table_metadata(region)
         
         # Извлекаем шапку таблицы
-        header_meta = _extract_table_header_smart(sheet, region)
-        if header_meta:
-            _store_header_metadata(context_index, region.table, header_meta)
+        header_meta = _extract_table_header_smart(sheet, region, merged_ranges_by_row)
         
-        # Извлекаем caption над таблицей
-        # Передаем только регионы с текущего листа для ускорения проверки пересечений
-        sheet_regions = regions_by_sheet.get(region.sheet_index, [])
-        caption_meta = _extract_caption_meta(sheet, region, sheet_regions, workbook, row_cache)
-        if caption_meta:
-            _store_caption_metadata(context_index, region.table, caption_meta)
+        is_fake_header = False
+        if header_meta:
+            # Проверяем, не является ли header "фейковым" (объединенная ячейка-заголовок)
+            if _is_fake_header(header_meta):
+                is_fake_header = True
+                # Fake Header -> превращаем в Caption
+                # Используем ПЕРВОЕ значение из values как caption (чтобы не было дублей "Title | Title")
+                # _is_fake_header гарантирует, что values существует и все значения одинаковы
+                caption_text = str(header_meta["values"][0]).strip()
+                caption_meta = {
+                    "text": caption_text,
+                    "bbox_cells": header_meta.get("bbox_cells"),
+                }
+                _store_caption_metadata(context_index, region.table, caption_meta)
+            else:
+                # Real Header -> сохраняем как header
+                _store_header_metadata(context_index, region.table, header_meta)
+        
+        # Ищем caption выше ТОЛЬКО если не нашли Fake Header (который стал caption)
+        # Если Fake Header найден, мы считаем его истинным заголовком и не ищем мусор выше.
+        if not is_fake_header:
+            sheet_regions = regions_by_sheet.get(region.sheet_index, [])
+            caption_meta = _extract_caption_meta(
+                sheet, region, sheet_regions, workbook, row_cache, merged_ranges_by_row
+            )
+            if caption_meta:
+                _store_caption_metadata(context_index, region.table, caption_meta)
 
     return context_index
+
+
+def _is_fake_header(header_meta: dict[str, Any]) -> bool:
+    """
+    Проверяет, является ли header "фейковым" (результатом парсинга merged cell).
+    
+    Признаки:
+    1. Есть список values.
+    2. В списке больше 1 элемента.
+    3. Все элементы списка идентичны.
+    """
+    values = header_meta.get("values")
+    if isinstance(values, list) and len(values) > 1:
+        # Приводим к строкам и сравниваем
+        first = str(values[0]).strip()
+        return all(str(v).strip() == first for v in values)
+    return False
 
 
 def _resolve_local_path(uri: str) -> Path | None:
@@ -148,15 +202,20 @@ def _extract_caption_meta(
     all_regions: Sequence[TableRegion],
     workbook: Any,
     row_cache: dict[tuple[str, int, int, int], dict],
+    merged_ranges_by_row: dict[int, list] | None = None,
 ) -> dict | None:
     """Извлекает caption (заголовок) над таблицей."""
-    candidate_rows = _candidate_caption_rows(region, all_regions, sheet, workbook, row_cache)
+    candidate_rows = _candidate_caption_rows(
+        region, all_regions, sheet, workbook, row_cache, merged_ranges_by_row
+    )
     if not candidate_rows:
         return None
 
     lines: list[dict] = []
     for row_idx in candidate_rows:
-        row_data = _collect_row_values_cached(sheet, row_idx, region.left, region.right, row_cache)
+        row_data = _collect_row_values_cached(
+            sheet, row_idx, region.left, region.right, row_cache, merged_ranges_by_row
+        )
         if not row_data["text"]:
             continue
         lines.append(row_data)
@@ -184,6 +243,7 @@ def _candidate_caption_rows(
     sheet: Worksheet,
     workbook: Any,
     row_cache: dict[tuple[str, int, int, int], dict],
+    merged_ranges_by_row: dict[int, list] | None = None,
 ) -> list[int]:
     """Находит строки-кандидаты для caption над таблицей."""
     rows: list[int] = []
@@ -191,7 +251,9 @@ def _candidate_caption_rows(
         row_idx = region.top - offset
         if row_idx < 0:
             continue
-        if _row_overlaps_other_table(row_idx, region, all_regions, sheet, workbook, row_cache):
+        if _row_overlaps_other_table(
+            row_idx, region, all_regions, sheet, workbook, row_cache, merged_ranges_by_row
+        ):
             continue
         rows.append(row_idx)
     return rows
@@ -204,6 +266,7 @@ def _row_overlaps_other_table(
     sheet: Worksheet,
     workbook: Any,
     row_cache: dict[tuple[str, int, int, int], dict],
+    merged_ranges_by_row: dict[int, list] | None = None,
 ) -> bool:
     """Проверяет, пересекается ли строка с другими таблицами."""
     for other in all_regions:
@@ -233,7 +296,9 @@ def _row_overlaps_other_table(
     # Дополнительная проверка: ищем таблицу, которая закончилась прямо перед row_idx
     # (или чуть выше), и проверяем, не дублирует ли row_idx её последнюю строку.
 
-    row_values = _collect_row_values_cached(sheet, row_idx, region.left, region.right, row_cache)
+    row_values = _collect_row_values_cached(
+        sheet, row_idx, region.left, region.right, row_cache, merged_ranges_by_row
+    )
     row_text = row_values.get("text", "").strip()
     if not row_text:
         return False
@@ -250,7 +315,9 @@ def _row_overlaps_other_table(
                 # Берем последнюю строку той таблицы
                 last_row_idx = other.bottom - 1
                 # Читаем значения в координатах ТОЙ таблицы (используем кэш)
-                last_row_values = _collect_row_values_cached(sheet, last_row_idx, other.left, other.right, row_cache)
+                last_row_values = _collect_row_values_cached(
+                    sheet, last_row_idx, other.left, other.right, row_cache, merged_ranges_by_row
+                )
                 last_row_text = last_row_values.get("text", "").strip()
 
                 # Сравнение: если текст кандидата (в ширине region) совпадает
@@ -268,11 +335,14 @@ def _collect_row_values_cached(
     left: int,
     right: int,
     cache: dict[tuple[str, int, int, int], dict],
+    merged_ranges_by_row: dict[int, list] | None = None,
 ) -> dict:
     """Кэширующая обертка для _collect_row_values."""
     cache_key = (sheet.title, row_idx, left, right)
     if cache_key not in cache:
-        cache[cache_key] = _collect_row_values(sheet, row_idx, left, right)
+        cache[cache_key] = _collect_row_values(
+            sheet, row_idx, left, right, merged_ranges_by_row
+        )
     return cache[cache_key]
 
 
@@ -281,6 +351,7 @@ def _collect_row_values(
     row_idx: int,
     left: int,
     right: int,
+    merged_ranges_by_row: dict[int, list] | None = None,
 ) -> dict:
     """Собирает значения ячеек строки с указанным диапазоном колонок."""
     excel_row = row_idx + 1
@@ -288,10 +359,28 @@ def _collect_row_values(
     bold_count = 0
     non_empty = 0
 
+    # Получаем диапазоны merged cells для текущей строки (оптимизация)
+    relevant_ranges = merged_ranges_by_row.get(excel_row, []) if merged_ranges_by_row else []
+
     # Прямой доступ к ячейкам быстрее, чем iter_rows для одной строки
     for col_idx in range(left, right):
         cell = sheet.cell(excel_row, col_idx + 1)
-        text = _normalize_cell_value(cell.value)
+        
+        # Проверяем, не является ли ячейка частью merged range
+        # Если да, и это не главная ячейка, значение будет None, нужно брать из главной
+        cell_value = cell.value
+        if cell_value is None and relevant_ranges:
+            for rng in relevant_ranges:
+                # Проверяем попадание колонки в диапазон
+                if rng.min_col <= (col_idx + 1) <= rng.max_col:
+                    # Это merged cell! Берем значение из главной ячейки (min_row, min_col)
+                    # Важно: merged_ranges_by_row содержит диапазоны, затрагивающие эту строку.
+                    # Главная ячейка всегда (min_row, min_col).
+                    main_cell = sheet.cell(rng.min_row, rng.min_col)
+                    cell_value = main_cell.value
+                    break
+
+        text = _normalize_cell_value(cell_value)
         if text:
             non_empty += 1
             values.append(text)
@@ -317,6 +406,7 @@ def _normalize_cell_value(value: object) -> str:
 def _extract_table_header_smart(
     sheet: Worksheet,
     region: TableRegion,
+    merged_ranges_by_row: dict[int, list] | None = None,
 ) -> dict[str, Any] | None:
     """
     Интеллектуальное определение шапки таблицы.
@@ -330,14 +420,14 @@ def _extract_table_header_smart(
     Возвращает наиболее надежный результат или None.
     """
     # Приоритет 1: форматирование (самый надежный для styled таблиц)
-    by_formatting = _extract_table_header_by_formatting(sheet, region)
+    by_formatting = _extract_table_header_by_formatting(sheet, region, merged_ranges_by_row)
     if by_formatting:
         by_formatting["detection_method"] = "formatting"
         # Если нашли форматирование - это достаточно надежно, возвращаем сразу
         return by_formatting
     
     # Приоритет 2: типы данных (работает для unstyled таблиц)
-    by_types = _extract_table_header_by_data_types(sheet, region)
+    by_types = _extract_table_header_by_data_types(sheet, region, merged_ranges_by_row)
     if by_types:
         by_types["detection_method"] = "data_types"
         return by_types
@@ -345,13 +435,13 @@ def _extract_table_header_smart(
     # Приоритет 3: merged cells (только если sheet не readonly)
     # Проверяем hasattr чтобы не вызывать функцию зря для readonly
     if hasattr(sheet, "merged_cells"):
-        by_merged = _detect_header_by_merged_cells(sheet, region)
+        by_merged = _detect_header_by_merged_cells(sheet, region, merged_ranges_by_row)
         if by_merged:
             by_merged["detection_method"] = "merged_cells"
             return by_merged
     
     # Fallback - просто первая строка
-    result = _extract_table_header_simple(sheet, region)
+    result = _extract_table_header_simple(sheet, region, merged_ranges_by_row)
     if result:
         result["detection_method"] = "simple_fallback"
     return result
@@ -360,6 +450,7 @@ def _extract_table_header_smart(
 def _extract_table_header_simple(
     sheet: Worksheet,
     region: TableRegion,
+    merged_ranges_by_row: dict[int, list] | None = None,
 ) -> dict[str, Any] | None:
     """
     Простое определение шапки - первая строка таблицы.
@@ -371,7 +462,9 @@ def _extract_table_header_simple(
     
     # Берем первую строку таблицы
     header_row_idx = region.top
-    header_data = _collect_row_values(sheet, header_row_idx, region.left, region.right)
+    header_data = _collect_row_values(
+        sheet, header_row_idx, region.left, region.right, merged_ranges_by_row
+    )
     
     if not header_data["text"]:
         return None
@@ -381,7 +474,18 @@ def _extract_table_header_simple(
     excel_row = header_row_idx + 1
     for col_idx in range(region.left, region.right):
         cell = sheet.cell(excel_row, col_idx + 1)
-        value = _normalize_cell_value(cell.value)
+        
+        # Разрешение merged cells
+        cell_value = cell.value
+        relevant_ranges = merged_ranges_by_row.get(excel_row, []) if merged_ranges_by_row else []
+        if cell_value is None and relevant_ranges:
+            for rng in relevant_ranges:
+                if rng.min_col <= (col_idx + 1) <= rng.max_col:
+                    main_cell = sheet.cell(rng.min_row, rng.min_col)
+                    cell_value = main_cell.value
+                    break
+        
+        value = _normalize_cell_value(cell_value)
         headers.append(value)
     
     return {
@@ -400,6 +504,7 @@ def _extract_table_header_simple(
 def _extract_table_header_by_formatting(
     sheet: Worksheet,
     region: TableRegion,
+    merged_ranges_by_row: dict[int, list] | None = None,
 ) -> dict[str, Any] | None:
     """
     Определяет шапку по форматированию (bold, заливка, границы).
@@ -434,7 +539,9 @@ def _extract_table_header_by_formatting(
         is_header_row = (bold_count > total_cells * 0.5) or (filled_count > total_cells * 0.5)
         
         if is_header_row:
-            row_data = _collect_row_values(sheet, row_idx, region.left, region.right)
+            row_data = _collect_row_values(
+                sheet, row_idx, region.left, region.right, merged_ranges_by_row
+            )
             if row_data["text"]:
                 header_rows.append({
                     "row_index": row_idx,
@@ -457,7 +564,18 @@ def _extract_table_header_by_formatting(
     for row_idx in range(min_row, max_row):
         for col_idx in range(region.left, region.right):
             cell = sheet.cell(row_idx + 1, col_idx + 1)
-            value = _normalize_cell_value(cell.value)
+            
+            # Разрешение merged cells
+            cell_value = cell.value
+            relevant_ranges = merged_ranges_by_row.get(row_idx + 1, []) if merged_ranges_by_row else []
+            if cell_value is None and relevant_ranges:
+                for rng in relevant_ranges:
+                    if rng.min_col <= (col_idx + 1) <= rng.max_col:
+                        main_cell = sheet.cell(rng.min_row, rng.min_col)
+                        cell_value = main_cell.value
+                        break
+            
+            value = _normalize_cell_value(cell_value)
             if value:  # Добавляем только непустые значения
                 all_headers.append(value)
     
@@ -478,6 +596,7 @@ def _extract_table_header_by_formatting(
 def _extract_table_header_by_data_types(
     sheet: Worksheet,
     region: TableRegion,
+    merged_ranges_by_row: dict[int, list] | None = None,
 ) -> dict[str, Any] | None:
     """
     Определяет шапку по изменению типов данных.
@@ -541,14 +660,27 @@ def _extract_table_header_by_data_types(
     
     for i in range(header_end):
         row_idx = region.top + i
-        row_data = _collect_row_values(sheet, row_idx, region.left, region.right)
+        row_data = _collect_row_values(
+            sheet, row_idx, region.left, region.right, merged_ranges_by_row
+        )
         if row_data["text"]:
             header_rows.append(row_data)
             
             # Собираем отдельные значения
             for col_idx in range(region.left, region.right):
                 cell = sheet.cell(row_idx + 1, col_idx + 1)
-                value = _normalize_cell_value(cell.value)
+                
+                # Разрешение merged cells
+                cell_value = cell.value
+                relevant_ranges = merged_ranges_by_row.get(row_idx + 1, []) if merged_ranges_by_row else []
+                if cell_value is None and relevant_ranges:
+                    for rng in relevant_ranges:
+                        if rng.min_col <= (col_idx + 1) <= rng.max_col:
+                            main_cell = sheet.cell(rng.min_row, rng.min_col)
+                            cell_value = main_cell.value
+                            break
+                
+                value = _normalize_cell_value(cell_value)
                 if value:
                     all_headers.append(value)
     
@@ -572,6 +704,7 @@ def _extract_table_header_by_data_types(
 def _detect_header_by_merged_cells(
     sheet: Worksheet,
     region: TableRegion,
+    merged_ranges_by_row: dict[int, list] | None = None,
 ) -> dict[str, Any] | None:
     """
     Определяет header по наличию merged cells в верхних строках.
@@ -613,7 +746,9 @@ def _detect_header_by_merged_cells(
     header_texts: list[str] = []
     
     for row_idx in range(region.top, max_merged_row + 1):
-        row_data = _collect_row_values(sheet, row_idx, region.left, region.right)
+        row_data = _collect_row_values(
+            sheet, row_idx, region.left, region.right, merged_ranges_by_row
+        )
         if row_data["text"]:
             header_texts.append(row_data["text"])
             
