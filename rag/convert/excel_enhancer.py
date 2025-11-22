@@ -46,8 +46,17 @@ def enhance_excel_tables(document: DoclingDocument, source_uri: str) -> dict[str
         return {}
 
     # Открываем Excel-файл для чтения данных
-    workbook = load_workbook(filename=str(source_path), data_only=True, read_only=True)
+    # Отключаем read_only для доступа к merged_cells (важно для детекции header)
+    workbook = load_workbook(filename=str(source_path), data_only=True, read_only=False)
     sheet_names = workbook.sheetnames
+
+    # Индексируем регионы по листам для оптимизации поиска (O(N^2) -> O(Sum(Ni^2)))
+    regions_by_sheet: dict[int, list[TableRegion]] = {}
+    for r in table_regions:
+        regions_by_sheet.setdefault(r.sheet_index, []).append(r)
+
+    # Кэш для _collect_row_values: устраняет дублирующие вызовы при проверке пересечений
+    row_cache: dict[tuple[str, int, int, int], dict] = {}
 
     context_index: dict[str, dict[str, Any]] = {}
 
@@ -64,7 +73,9 @@ def enhance_excel_tables(document: DoclingDocument, source_uri: str) -> dict[str
             _store_header_metadata(context_index, region.table, header_meta)
         
         # Извлекаем caption над таблицей
-        caption_meta = _extract_caption_meta(sheet, region, table_regions, workbook)
+        # Передаем только регионы с текущего листа для ускорения проверки пересечений
+        sheet_regions = regions_by_sheet.get(region.sheet_index, [])
+        caption_meta = _extract_caption_meta(sheet, region, sheet_regions, workbook, row_cache)
         if caption_meta:
             _store_caption_metadata(context_index, region.table, caption_meta)
 
@@ -136,15 +147,16 @@ def _extract_caption_meta(
     region: TableRegion,
     all_regions: Sequence[TableRegion],
     workbook: Any,
+    row_cache: dict[tuple[str, int, int, int], dict],
 ) -> dict | None:
     """Извлекает caption (заголовок) над таблицей."""
-    candidate_rows = _candidate_caption_rows(region, all_regions, sheet, workbook)
+    candidate_rows = _candidate_caption_rows(region, all_regions, sheet, workbook, row_cache)
     if not candidate_rows:
         return None
 
     lines: list[dict] = []
     for row_idx in candidate_rows:
-        row_data = _collect_row_values(sheet, row_idx, region.left, region.right)
+        row_data = _collect_row_values_cached(sheet, row_idx, region.left, region.right, row_cache)
         if not row_data["text"]:
             continue
         lines.append(row_data)
@@ -171,6 +183,7 @@ def _candidate_caption_rows(
     all_regions: Sequence[TableRegion],
     sheet: Worksheet,
     workbook: Any,
+    row_cache: dict[tuple[str, int, int, int], dict],
 ) -> list[int]:
     """Находит строки-кандидаты для caption над таблицей."""
     rows: list[int] = []
@@ -178,7 +191,7 @@ def _candidate_caption_rows(
         row_idx = region.top - offset
         if row_idx < 0:
             continue
-        if _row_overlaps_other_table(row_idx, region, all_regions, sheet, workbook):
+        if _row_overlaps_other_table(row_idx, region, all_regions, sheet, workbook, row_cache):
             continue
         rows.append(row_idx)
     return rows
@@ -190,6 +203,7 @@ def _row_overlaps_other_table(
     all_regions: Sequence[TableRegion],
     sheet: Worksheet,
     workbook: Any,
+    row_cache: dict[tuple[str, int, int, int], dict],
 ) -> bool:
     """Проверяет, пересекается ли строка с другими таблицами."""
     for other in all_regions:
@@ -219,7 +233,7 @@ def _row_overlaps_other_table(
     # Дополнительная проверка: ищем таблицу, которая закончилась прямо перед row_idx
     # (или чуть выше), и проверяем, не дублирует ли row_idx её последнюю строку.
 
-    row_values = _collect_row_values(sheet, row_idx, region.left, region.right)
+    row_values = _collect_row_values_cached(sheet, row_idx, region.left, region.right, row_cache)
     row_text = row_values.get("text", "").strip()
     if not row_text:
         return False
@@ -235,8 +249,8 @@ def _row_overlaps_other_table(
             if col_intersect:
                 # Берем последнюю строку той таблицы
                 last_row_idx = other.bottom - 1
-                # Читаем значения в координатах ТОЙ таблицы
-                last_row_values = _collect_row_values(sheet, last_row_idx, other.left, other.right)
+                # Читаем значения в координатах ТОЙ таблицы (используем кэш)
+                last_row_values = _collect_row_values_cached(sheet, last_row_idx, other.left, other.right, row_cache)
                 last_row_text = last_row_values.get("text", "").strip()
 
                 # Сравнение: если текст кандидата (в ширине region) совпадает
@@ -248,6 +262,20 @@ def _row_overlaps_other_table(
     return False
 
 
+def _collect_row_values_cached(
+    sheet: Worksheet,
+    row_idx: int,
+    left: int,
+    right: int,
+    cache: dict[tuple[str, int, int, int], dict],
+) -> dict:
+    """Кэширующая обертка для _collect_row_values."""
+    cache_key = (sheet.title, row_idx, left, right)
+    if cache_key not in cache:
+        cache[cache_key] = _collect_row_values(sheet, row_idx, left, right)
+    return cache[cache_key]
+
+
 def _collect_row_values(
     sheet: Worksheet,
     row_idx: int,
@@ -256,25 +284,20 @@ def _collect_row_values(
 ) -> dict:
     """Собирает значения ячеек строки с указанным диапазоном колонок."""
     excel_row = row_idx + 1
-    min_col = left + 1
-    max_col = right
     values: list[str] = []
     bold_count = 0
     non_empty = 0
 
-    for row in sheet.iter_rows(
-        min_row=excel_row,
-        max_row=excel_row,
-        min_col=min_col,
-        max_col=max_col,
-    ):
-        for cell in row:
-            text = _normalize_cell_value(cell.value)
-            if text:
-                non_empty += 1
-                values.append(text)
-                if getattr(cell.font, "bold", False):
-                    bold_count += 1
+    # Прямой доступ к ячейкам быстрее, чем iter_rows для одной строки
+    for col_idx in range(left, right):
+        cell = sheet.cell(excel_row, col_idx + 1)
+        text = _normalize_cell_value(cell.value)
+        if text:
+            non_empty += 1
+            values.append(text)
+            # Проверяем bold форматирование
+            if cell.font and cell.font.bold:
+                bold_count += 1
 
     return {
         "row_index": row_idx,

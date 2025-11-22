@@ -34,7 +34,7 @@ chunker:
   context_limit: 768  # общий лимит контекста (chunk_tokens + token_headroom + зазор)
   chunk_tokens: 512  # 128–768; больше контекст, меньше чанков
   token_headroom: 200  # 100–200; запас для промптов
-  merge_peers: false # true | false; объединение соседних чанков
+  merge_peers: false # true | false; объединение соседних чанков (при false чанки разрезаются кастомным разделителем - приоритет)
   serializer:
     enabled: true
     triplet_tables: false  # true для triplet-представления таблиц

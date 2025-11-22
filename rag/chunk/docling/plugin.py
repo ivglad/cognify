@@ -244,21 +244,65 @@ class DoclingHybridChunkerPlugin(Chunker):
         logger.warning("Токенизатор недоступен или произошла ошибка. Используется fallback оценка токенов (len // 4).")
         return len(text) // 4
 
+    def _process_table_context(self, context: dict[str, Any]) -> tuple[str, str]:
+        """
+        Извлекает и очищает caption и header из контекста таблицы.
+        
+        Если header состоит из одинаковых колонок (ошибка парсинга merged cells),
+        текст считается истинным заголовком (caption), а старый caption игнорируется.
+        """
+        header_obj = context.get("header", {})
+        header_text = header_obj.get("text", "").strip()
+        
+        is_fake_header = False
+        fake_title = ""
+
+        # 1. Проверка через values (если доступно)
+        # Docling может вернуть список строк или список списков
+        values = header_obj.get("values")
+        if isinstance(values, list) and len(values) > 1:
+            # Приводим к плоскому списку строк для проверки
+            flat_values = []
+            for v in values:
+                if isinstance(v, list):
+                    flat_values.extend([str(sub_v).strip() for sub_v in v])
+                else:
+                    flat_values.append(str(v).strip())
+            
+            # Если все значения идентичны и не пусты
+            if flat_values and all(v == flat_values[0] for v in flat_values):
+                is_fake_header = True
+                fake_title = flat_values[0]
+
+        # 2. Проверка через разбор текста (Fallback)
+        if not is_fake_header and header_text:
+            parts = [p.strip() for p in header_text.split("|") if p.strip()]
+            if len(parts) > 1 and len(set(parts)) == 1:
+                is_fake_header = True
+                fake_title = parts[0]
+
+        # Применение результата
+        if is_fake_header:
+            # Если найден Fake Header, он считается истинным заголовком.
+            # Предыдущий caption игнорируется (оптимизация: мы его даже не читаем).
+            caption = fake_title
+            header_text = ""
+        else:
+            # Если Fake Header не найден, читаем оригинальный caption
+            caption = context.get("caption", {}).get("text", "").strip()
+                
+        return caption, header_text
+
     def _create_merged_chunk(
         self,
         buffer: list[dict[str, Any]],
         normalized: NormalizedDocument,
     ) -> Chunk:
         """Собирает итоговый чанк из буфера."""
-        # 1. Объединение текста
-        full_text = "\n\n".join(item["text"] for item in buffer)
-
-        # 2. Объединение метаданных
-        # Берем основу от первого чанка
-        base_meta = buffer[0]["meta"].copy()
-
+        
         # Списки для накопления
         items: list[dict[str, Any]] = []
+        enriched_texts: list[str] = []
         
         # Собираем информацию о страницах
         page_indexes: set[int] = set()
@@ -271,8 +315,80 @@ class DoclingHybridChunkerPlugin(Chunker):
 
         for item_data in buffer:
             meta = item_data["meta"]
+            text = item_data["text"]
             
-            # Формируем item для списка
+            # --- Обогащение текста контекстом таблицы ---
+            # Извлекаем контекст (берем первый, если список)
+            ctx = None
+            raw_ctx = meta.get("table_context")
+            if isinstance(raw_ctx, list) and raw_ctx:
+                ctx = raw_ctx[0]
+            elif isinstance(raw_ctx, dict):
+                ctx = raw_ctx
+            
+            prefixes = []
+            corrected_ctx = None  # Исправленный контекст для metadata
+            
+            if ctx:
+                # Обрабатываем контекст (исправляем Fake Header)
+                caption, header = self._process_table_context(ctx)
+                
+                # Исправляем контекст для metadata:
+                # Если _process_table_context обнаружил Fake Header (несколько одинаковых заголовков в строке),
+                # он переносит его в caption, а header очищает. Оригинальный ctx все еще содержит
+                # некорректный caption и ошибочный header.
+                # Создаем копию контекста и заменяем в ней caption/header на исправленные значения.
+                corrected_ctx = ctx.copy()
+                if caption:
+                    corrected_ctx["caption"] = {"text": caption}
+                else:
+                    corrected_ctx.pop("caption", None)
+                
+                if header:
+                    corrected_ctx["header"] = {"text": header}
+                else:
+                    corrected_ctx.pop("header", None)
+                
+                # 1. Caption: добавляем, если текст не начинается с него
+                if caption:
+                    # Нормализация
+                    norm_caption = caption.replace(" ", "").lower()
+                    norm_text_start = text[:len(caption) + 50].replace(" ", "").lower()
+                    
+                    if norm_caption not in norm_text_start:
+                        # Формат: **Caption**
+                        prefixes.append(f"**{caption}**")
+                        # Добавляем пустую строку после Caption для отделения
+                        prefixes.append("")
+                
+                # 2. Header: добавляем, если текст не начинается с него
+                if header:
+                    # Нормализация
+                    norm_header = header.replace("|", "").replace(" ", "").replace("-", "").lower()
+                    norm_text_start = text[:len(header) * 2].replace("|", "").replace(" ", "").replace("-", "").lower()
+                    
+                    # Проверяем, не начинается ли текст с separator (чтобы избежать дублирования)
+                    text_starts_with_separator = text.strip().startswith("|")
+                    
+                    if not norm_text_start.startswith(norm_header) and not text_starts_with_separator:
+                        prefixes.append(header)
+                        
+                        # Генерация разделителя |---|---|
+                        cols = [c for c in header.split('|') if c.strip()]
+                        if cols:
+                            sep = "|" + "|".join(["---"] * len(cols)) + "|"
+                            prefixes.append(sep)
+            
+            if prefixes:
+                # Если в конце списка пустая строка (от Caption), join добавит \n, 
+                # и следующее добавление \n перед text даст \n\n.
+                enriched_text = "\n".join(prefixes) + "\n" + text
+            else:
+                enriched_text = text
+            
+            enriched_texts.append(enriched_text)
+            
+            # --- Формирование item для метаданных ---
             item_info: dict[str, Any] = {
                 "type": meta.get("type", "text"),
             }
@@ -288,20 +404,13 @@ class DoclingHybridChunkerPlugin(Chunker):
                 max_b = max(max_b, bbox["b"])
                 has_bbox = True
                 
-            # Tokens
+            # Tokens - сохраняем оригинальное значение
             if "tokens" in item_data:
                  item_info["tokens"] = item_data["tokens"]
 
-            # Table Context - извлекаем контекст таблицы
-            ctxs = meta.get("table_context")
-            if ctxs:
-                # Если контекст один (dict), кладем его прямо в item
-                # Если список, то берем первый (так как item - это мелкий чанк, там обычно одна таблица)
-                # Или оставляем как есть, если структура позволяет
-                if isinstance(ctxs, list) and ctxs:
-                    item_info["table_context"] = ctxs[0]
-                elif isinstance(ctxs, dict):
-                    item_info["table_context"] = ctxs
+            # Table Context - сохраняем ИСПРАВЛЕННЫЙ контекст (не оригинальный)
+            if corrected_ctx:
+                item_info["table_context"] = corrected_ctx
             
             items.append(item_info)
             
@@ -310,6 +419,13 @@ class DoclingHybridChunkerPlugin(Chunker):
                 page_indexes.add(meta["page_index"])
             if "page_name" in meta:
                 page_names.add(str(meta["page_name"]))
+
+        # 1. Объединение обогащенного текста
+        full_text = "\n\n".join(enriched_texts)
+
+        # 2. Объединение метаданных
+        # Берем основу от первого чанка
+        base_meta = buffer[0]["meta"].copy()
 
         # Обновляем base_meta
         base_meta["items"] = items
@@ -336,7 +452,7 @@ class DoclingHybridChunkerPlugin(Chunker):
         if len(page_names) > 1:
              base_meta["page_names"] = sorted(list(page_names))
 
-        # Пересчитываем токены итогового текста
+        # Пересчитываем токены итогового текста (с учетом обогащения)
         base_meta["chunk_tokens"] = self._count_tokens(full_text)
 
         return Chunk(
@@ -378,11 +494,47 @@ class DoclingHybridChunkerPlugin(Chunker):
 
             page_index = meta.get("page_index", -1)
 
+            # --- Предварительный подсчет токенов для заголовков ---
+            overhead_tokens = 0
+            ctx = None
+            raw_ctx = meta.get("table_context")
+            if isinstance(raw_ctx, list) and raw_ctx:
+                ctx = raw_ctx[0]
+            elif isinstance(raw_ctx, dict):
+                ctx = raw_ctx
+            
+            if ctx:
+                # Обрабатываем контекст (исправляем Fake Header)
+                caption, header = self._process_table_context(ctx)
+                
+                # Проверка Caption
+                if caption:
+                    norm_caption = caption.replace(" ", "").lower()
+                    norm_text_start = text[:len(caption) + 50].replace(" ", "").lower()
+                    if norm_caption not in norm_text_start:
+                         # Формат: **Caption**\n\n
+                         overhead_tokens += self._count_tokens(f"**{caption}**\n\n")
+
+                # Проверка Header
+                if header:
+                    norm_header = header.replace("|", "").replace(" ", "").replace("-", "").lower()
+                    norm_text_start = text[:len(header) * 2].replace("|", "").replace(" ", "").replace("-", "").lower()
+                    if not norm_text_start.startswith(norm_header):
+                         # Формат: Header\n|---|\n
+                         header_overhead = header + "\n"
+                         cols = [c for c in header.split('|') if c.strip()]
+                         if cols:
+                              header_overhead += "|" + "|".join(["---"] * len(cols)) + "|"
+                         
+                         overhead_tokens += self._count_tokens(header_overhead)
+            
+            item_weight = chunk_tokens + overhead_tokens
+
             # 2. Проверка условий для сброса буфера
             # - Смена страницы
             # - Переполнение лимита токенов
             is_new_page = (current_page_index != -1) and (page_index != current_page_index)
-            will_overflow = (current_tokens + sep_tokens + chunk_tokens) > max_tokens
+            will_overflow = (current_tokens + sep_tokens + item_weight) > max_tokens
 
             if buffer and (is_new_page or will_overflow):
                 yield self._create_merged_chunk(buffer, normalized)
@@ -393,9 +545,9 @@ class DoclingHybridChunkerPlugin(Chunker):
             # 3. Добавление в буфер
             if not buffer:
                 current_page_index = page_index
-                current_tokens = chunk_tokens
+                current_tokens = item_weight
             else:
-                current_tokens += sep_tokens + chunk_tokens
+                current_tokens += sep_tokens + item_weight
 
             buffer.append({
                 "text": text,
