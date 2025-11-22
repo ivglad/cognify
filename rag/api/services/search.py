@@ -7,11 +7,22 @@ from rag.api import schemas
 from rag.core.types import RetrievalResult
 
 
-def prepare_plan(request: schemas.SearchRequest, default_limit: int) -> tuple[int, dict]:
+def prepare_plan(
+    request: schemas.SearchRequest,
+    default_limit: int,
+    vector_db_config: dict | None = None,
+) -> tuple[int, dict]:
     """Готовит план поиска и определяет лимит результатов."""
     desired = request.context_limit or 0
     limit = max(default_limit, desired)
     plan: dict = {}
+    if isinstance(vector_db_config, dict):
+        fusion_cfg = vector_db_config.get("fusion")
+        if isinstance(fusion_cfg, dict):
+            plan["fusion"] = dict(fusion_cfg)
+        boosts_cfg = vector_db_config.get("boosts")
+        if isinstance(boosts_cfg, list):
+            plan["formula"] = {"boosts": [dict(item) for item in boosts_cfg]}
     return limit, plan
 
 
@@ -105,9 +116,10 @@ def execute_search(
     normalizer,
     embedding_provider,
     vector_db,
+    vector_db_config: dict | None = None,
 ):
     """Выполняет синхронный поиск по векторной базе данных."""
-    limit, plan = prepare_plan(request, default_limit)
+    limit, plan = prepare_plan(request, default_limit, vector_db_config)
     normalized_query = normalize_query(normalizer, request.query)
     ensure_dense_vector(plan, embedding_provider, normalized_query)
     sparse_vector = ensure_sparse_vector(plan, embedding_provider, normalized_query)
@@ -128,9 +140,10 @@ async def execute_search_async(
     normalizer,
     embedding_provider,
     vector_db,
+    vector_db_config: dict | None = None,
 ):
     """Выполняет асинхронный поиск по векторной базе данных."""
-    limit, plan = prepare_plan(request, default_limit)
+    limit, plan = prepare_plan(request, default_limit, vector_db_config)
     normalized_query = normalize_query(normalizer, request.query)
     await ensure_dense_vector_async(plan, embedding_provider, normalized_query)
     sparse_vector = await ensure_sparse_vector_async(plan, embedding_provider, normalized_query)

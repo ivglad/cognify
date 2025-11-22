@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import math
 import os
+import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,6 +44,7 @@ class BGEOnnxReranker(Reranker):
         self._inter_threads = int(self._inter_threads) if self._inter_threads is not None else None
         self._graph_opt_level = self._options.get("graph_optimization", "ORT_ENABLE_ALL")
         self._provider_options = self._options.get("provider_options")
+        self._meta_boost_weight = float(self._options.get("metadata_boost_weight", 0.2))
         if self._provider_options is not None and not isinstance(self._provider_options, Mapping):
             raise TypeError("Параметр provider_options должен быть mapping")
 
@@ -86,6 +88,10 @@ class BGEOnnxReranker(Reranker):
             scores = self._infer(encoded)
             for candidate, score in zip(batch, scores, strict=False):
                 candidate.rerank_score = float(score)
+                if self._meta_boost_weight > 0.0:
+                    meta_boost = self._compute_metadata_boost(query, candidate)
+                    if meta_boost > 0.0:
+                        candidate.rerank_score += self._meta_boost_weight * meta_boost
 
         sorted_pool = sorted(
             pool,
@@ -132,7 +138,7 @@ class BGEOnnxReranker(Reranker):
         tokenizer = self._tokenizer_bundle.tokenizer
         max_length = self._tokenizer_bundle.max_length
         # Токенизатор сам выполнит обрезку и паддинг согласно max_length
-        pairs = [(query, candidate.chunk.text or "") for candidate in batch]
+        pairs = [(query, self._build_candidate_text(candidate)) for candidate in batch]
         encodings = tokenizer.encode_batch(pairs)
 
         input_ids = np.asarray([enc.ids for enc in encodings], dtype=np.int64)
@@ -159,6 +165,75 @@ class BGEOnnxReranker(Reranker):
         if self._normalize:
             scores = 1.0 / (1.0 + np.exp(-scores))
         return scores
+
+    def _build_candidate_text(self, candidate: RetrievalResult) -> str:
+        """Добавляет важные метаданные к тексту кандидата для cross-encoder."""
+        metadata = candidate.chunk.metadata or {}
+        header_parts: list[str] = []
+
+        document_name = self._extract_document_name(metadata)
+        if document_name:
+            header_parts.append(f"Документ: {document_name}")
+
+        page_name = self._extract_page_name(metadata)
+        if page_name:
+            header_parts.append(f"Страница: {page_name}")
+
+        header = "\n".join(header_parts)
+        body = candidate.chunk.text or ""
+        if header:
+            return f"{header}\n\n{body}".strip()
+        return body
+
+    def _compute_metadata_boost(self, query: str, candidate: RetrievalResult) -> float:
+        """Оценивает пересечение токенов запроса и метаданных кандидата."""
+        metadata = candidate.chunk.metadata or {}
+        meta_tokens = self._collect_metadata_tokens(metadata)
+        if not meta_tokens:
+            return 0.0
+        query_tokens = self._tokenize(query)
+        if not query_tokens:
+            return 0.0
+        overlap = query_tokens & meta_tokens
+        return len(overlap) / len(query_tokens)
+
+    def _collect_metadata_tokens(self, metadata: Mapping[str, Any]) -> set[str]:
+        """Формирует множество токенов из ключевых полей метаданных."""
+        tokens: set[str] = set()
+        for value in (
+            self._extract_document_name(metadata),
+            self._extract_page_name(metadata),
+        ):
+            if value:
+                tokens |= self._tokenize(value)
+        return tokens
+
+    def _tokenize(self, text: str) -> set[str]:
+        """Разбивает текст на токены, приводя к нижнему регистру."""
+        if not text:
+            return set()
+        return {token for token in re.split(r"[^\w]+", text.lower()) if token}
+
+    def _extract_document_name(self, metadata: Mapping[str, Any]) -> str | None:
+        """Возвращает имя документа из блока document.source."""
+        document = metadata.get("document") if isinstance(metadata, Mapping) else None
+        if not isinstance(document, Mapping):
+            return None
+        original_basename = document.get("original_basename")
+        original_filename = document.get("original_filename")
+        for value in (original_basename, original_filename, document.get("filename")):
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+        return None
+
+    def _extract_page_name(self, metadata: Mapping[str, Any]) -> str | None:
+        """Читает название страницы из метаданных чанка."""
+        if not isinstance(metadata, Mapping):
+            return None
+        page_name = metadata.get("page_name")
+        if isinstance(page_name, str) and page_name.strip():
+            return page_name.strip()
+        return None
 
     def _elapsed_ms(self, start_ts: float) -> float:
         """Возвращает прошедшее время в миллисекундах."""

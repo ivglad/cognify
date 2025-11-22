@@ -10,7 +10,7 @@ converter:
   generate_table_images: false
   images_scale: 1.4  # 1.0–2.0; выше для точности OCR, больше VRAM
   accelerator:
-    device: auto  # auto | cpu | cuda
+    device: cuda  # auto | cpu | cuda
   ocr:
     engine: rapidocr
     backend: onnxruntime  # onnxruntime | openvino | paddle | torch
@@ -34,9 +34,10 @@ chunker:
   context_limit: 768  # общий лимит контекста (chunk_tokens + token_headroom + зазор)
   chunk_tokens: 512  # 128–768; больше контекст, меньше чанков
   token_headroom: 200  # 100–200; запас для промптов
-  merge_peers: true # true | false; объединение соседних чанков
+  merge_peers: false # true | false; объединение соседних чанков
   serializer:
     enabled: true
+    triplet_tables: false  # true для triplet-представления таблиц
     markdown_params:
       separator: "\n"
       image_placeholder: ""
@@ -46,7 +47,7 @@ embedding_provider:
   base_url: ${oc.env:TEI_BASE_URL,"http://tei:80"}
   model_id: ${oc.env:TEI_MODEL_ID,"google/embeddinggemma-300m"}
   batch_size: 4  # 4–64; зависит от нагрузки
-  timeout: 30  # таймаут HTTP-запроса к TEI, сек
+  timeout: 20  # таймаут HTTP-запроса к TEI, сек
   verify_ssl: ${oc.env:TEI_VERIFY_SSL,true}
   normalize: ${oc.env:TEI_NORMALIZE,true}
   endpoint: ${oc.env:TEI_ENDPOINT,"/embed"}
@@ -60,6 +61,7 @@ embedding_provider:
   use_sparse: true
   sparse_model: Qdrant/bm25
   sparse_batch_size: 64  # 32–256; зависит от RAM/CPU
+
 vector_db:
   name: qdrant  # qdrant | infinity
   collection: chunks
@@ -70,12 +72,16 @@ vector_db:
   fusion:
     type: rrf  # rrf | rrf_scaled | relative_score_fusion
     k: 60  # 30–100; параметр RRF
+  boosts:
+    - key: metadata.page_name
+      weight: 0.5
+      match: text
 
 normalizer:
   name: default
 
 reranker:
-  name: passthrough # passthrough | bge_onnx
+  name: bge_onnx # passthrough | bge_onnx
   # Каталог с моделью в смонтированном volume
   model_dir: ${oc.env:RAG_RERANKER_MODEL_DIR,/cache/reranker/bge_onnx}
   model_filename: ${oc.env:RAG_RERANKER_MODEL_FILE,model_fp16.onnx}
@@ -98,7 +104,7 @@ llm_provider:
   model: gpt-oss-120b  # gpt-oss-120b | yandexgpt
   compat: openai  # openai (или удалить для нативного API)
   base_url: https://llm.api.cloud.yandex.net/v1
-  temperature: 0.0  # 0.0–1.0; ниже для детерминизма
+  temperature: 0.1  # 0.0–1.0; ниже для детерминизма
   reasoning_effort: medium  # low | medium | high
 
 workers:

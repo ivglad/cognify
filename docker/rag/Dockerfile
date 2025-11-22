@@ -74,7 +74,7 @@ CMD ["supervisord", "-c", "/etc/supervisor/conf.d/supervisord.conf"]
 FROM runtime-base AS runtime-cpu
 
 ARG TORCH_CPU_INDEX_URL=https://download.pytorch.org/whl/cpu
-ARG TORCH_VERSION=2.9.0
+ARG TORCH_VERSION=2.9.1
 ARG ONNXRUNTIME_VERSION=1.23.2
 
 RUN --mount=type=cache,target=/root/.cache/pip \
@@ -85,8 +85,8 @@ COPY rag/config ./rag/config
 
 FROM runtime-base AS runtime-gpu
 
-ARG TORCH_CUDA_INDEX_URL=https://download.pytorch.org/whl/cu124
-ARG TORCH_VERSION=2.9.0
+ARG TORCH_CUDA_INDEX_URL=https://download.pytorch.org/whl/cu130
+ARG TORCH_VERSION=2.9.1
 ARG ONNXRUNTIME_GPU_VERSION=1.23.2
 
 RUN --mount=type=cache,target=/root/.cache/pip \

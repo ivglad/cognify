@@ -4,17 +4,7 @@ import uuid
 from collections import defaultdict
 from typing import Any, Iterable, Mapping, MutableMapping, Sequence
 
-from qdrant_client import QdrantClient
-from qdrant_client.http.models import (
-    Distance,
-    Filter,
-    NamedSparseVector,
-    Payload,
-    PointStruct,
-    SparseVector,
-    SparseVectorParams,
-    VectorParams,
-)
+from qdrant_client import QdrantClient, models as qmodels
 
 from rag.core.interfaces import VectorDBAdapter
 from rag.core.types import Chunk, EmbeddedChunk, RetrievalResult
@@ -26,10 +16,8 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
         opts = dict(options or {})
         self._collection = str(opts.get("collection", "dw_chunks"))
         self._dim = int(opts.get("dense_dim", 768))
-        self._distance = Distance.COSINE
+        self._distance = qmodels.Distance.COSINE
         self._use_sparse = bool(opts.get("use_sparse", False))
-        self._dense_weight = float(opts.get("dense_weight", 1.0))
-        self._sparse_weight = float(opts.get("sparse_weight", 1.0))
         self._fusion_cfg_default: Mapping[str, Any] = opts.get("fusion", {"type": "rrf", "k": 60})
         self._client = QdrantClient(
             host=opts.get("host", "qdrant"),
@@ -38,6 +26,7 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
         )
 
         self._ensure_collection()
+        self._ensure_payload_indexes()
 
     def _ensure_collection(self) -> None:
         """Создаёт коллекцию если она отсутствует."""
@@ -48,35 +37,54 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
             self._client.recreate_collection(
                 collection_name=self._collection,
                 vectors_config={
-                    "dense": VectorParams(size=self._dim, distance=self._distance),
+                    "dense": qmodels.VectorParams(size=self._dim, distance=self._distance),
                 },
                 sparse_vectors_config={
-                    "sparse": SparseVectorParams(),
+                    "sparse": qmodels.SparseVectorParams(),
                 },
             )
         else:
             self._client.recreate_collection(
                 collection_name=self._collection,
-                vectors_config=VectorParams(size=self._dim, distance=self._distance),
+                vectors_config=qmodels.VectorParams(size=self._dim, distance=self._distance),
             )
+
+    def _ensure_payload_indexes(self) -> None:
+        """Гарантирует наличие индексов по основным полям payload."""
+        indexed_fields = (
+            "tenant_id",
+            "document_id",
+            "metadata.page_name",
+        )
+        for field in indexed_fields:
+            try:
+                self._client.create_payload_index(
+                    collection_name=self._collection,
+                    field_name=field,
+                    field_schema=qmodels.PayloadSchemaType.KEYWORD,
+                )
+            except Exception:
+                # Индекс уже существует или поле отсутствует — пропускаем
+                continue
 
     def upsert(self, embeddings: Iterable[EmbeddedChunk]) -> None:
         """Добавляет или обновляет эмбеддинги в коллекции."""
-        points: list[PointStruct] = []
+        points: list[qmodels.PointStruct] = []
         for embedded in embeddings:
-            payload: Payload = {
+            metadata = self._normalize_metadata(embedded.chunk.metadata)
+            payload: qmodels.Payload = {
                 "tenant_id": embedded.chunk.tenant_id,
                 "document_id": embedded.chunk.document_id,
                 "chunk_id": embedded.chunk.chunk_id,
                 "text": embedded.chunk.text,
                 "modality": embedded.chunk.modality,
-                "metadata": dict(embedded.chunk.metadata),
+                "metadata": metadata,
             }
             vectors: Mapping[str, Any]
             if self._use_sparse and embedded.sparse_vector:
                 indices = sorted(embedded.sparse_vector.keys())
                 values = [float(embedded.sparse_vector[i]) for i in indices]
-                sparse_vector = SparseVector(indices=indices, values=values)
+                sparse_vector = qmodels.SparseVector(indices=indices, values=values)
                 vectors = {
                     "dense": list(embedded.vector),
                     "sparse": sparse_vector,
@@ -84,7 +92,7 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
             else:
                 vectors = list(embedded.vector)
             point_id = uuid.uuid5(uuid.NAMESPACE_URL, f"docwise:chunk:{embedded.chunk.chunk_id}")
-            point = PointStruct(
+            point = qmodels.PointStruct(
                 id=str(point_id),
                 vector=vectors,
                 payload=payload,
@@ -94,14 +102,27 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
         if points:
             self._client.upsert(collection_name=self._collection, points=points)
 
-    def _build_filter(self, tenant_id: str, plan: MutableMapping[str, Any]) -> Filter | None:
+    def _normalize_metadata(self, metadata: Mapping[str, Any] | None) -> dict[str, Any]:
+        """Возвращает копию метаданных, гарантируя словарь для безопасной сериализации."""
+        if isinstance(metadata, Mapping):
+            return dict(metadata)
+        return {}
+
+    def _as_clean_str(self, value: Any) -> str | None:
+        """Приводит значение к очищенной строке или None."""
+        if not isinstance(value, str):
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+    def _build_filter(self, tenant_id: str, plan: MutableMapping[str, Any]) -> qmodels.Filter | None:
         """Строит фильтр для запросов с tenant_id и дополнительными фильтрами."""
         must: list[Mapping[str, Any]] = [{"key": "tenant_id", "match": {"value": tenant_id}}]
         filters: Mapping[str, Any] | None = plan.get("filters") if isinstance(plan, MutableMapping) else None
         if filters:
             for key, value in filters.items():
                 must.append({"key": key, "match": {"value": value}})
-        return Filter(must=must)
+        return qmodels.Filter(must=must)
 
     def hybrid_search(
         self,
@@ -110,100 +131,159 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
         limit: int,
         plan: MutableMapping[str, Any],
     ) -> Sequence[RetrievalResult]:
-        """Выполняет гибридный поиск по dense и sparse векторам."""
+        """Выполняет гибридный поиск через Query API с prefetch и RRF."""
         filter_ = self._build_filter(tenant_id, plan)
+        dense_prefetch = self._build_dense_prefetch(plan, filter_, limit)
+        sparse_prefetch = self._build_sparse_prefetch(plan, filter_, limit)
 
-        dense_plan = plan.get("dense", {}) if isinstance(plan, MutableMapping) else {}
-        sparse_plan = plan.get("sparse", {}) if isinstance(plan, MutableMapping) else {}
-        fusion_plan = plan.get("fusion", {}) if isinstance(plan, MutableMapping) else {}
-
-        results: list[list[tuple[Chunk, float]]] = []
-        weights: list[float] = []
-
-        dense_vector = dense_plan.get("vector")
-        if dense_vector is not None:
-            dense_results = self._search_dense(
-                dense_plan,
-                list(dense_vector),
-                tenant_id,
-                limit,
-                filter_,
-            )
-            if dense_results:
-                results.append(dense_results)
-                weights.append(float(dense_plan.get("weight", self._dense_weight)))
-
-        sparse_vector = sparse_plan.get("vector") if self._use_sparse else None
-        if sparse_vector:
-            sparse_results = self._search_sparse(
-                sparse_plan,
-                sparse_vector,
-                tenant_id,
-                limit,
-                filter_,
-            )
-            if sparse_results:
-                results.append(sparse_results)
-                weights.append(float(sparse_plan.get("weight", self._sparse_weight)))
-
-        if not results:
+        prefetches = [entry for entry in (dense_prefetch, sparse_prefetch) if entry is not None]
+        if not prefetches:
             return []
 
-        if len(results) == 1:
-            single = results[0][:limit]
-            return [RetrievalResult(chunk=chunk, score=score) for chunk, score in single]
+        fusion_cfg = plan.get("fusion") if isinstance(plan, MutableMapping) else None
+        query_body = self._build_query_body(fusion_cfg, plan, query)
 
-        fused = self._fuse_results(results, weights, fusion_plan or self._fusion_cfg_default, limit)
-        return [RetrievalResult(chunk=chunk, score=score) for chunk, score in fused]
-
-    def _search_dense(
-        self,
-        cfg: Mapping[str, Any],
-        vector: Sequence[float],
-        tenant_id: str,
-        limit: int,
-        filter_: Filter | None,
-    ) -> list[tuple[Chunk, float]]:
-        """Выполняет поиск по dense-векторам."""
-        top_k = int(cfg.get("k", limit))
-        response = self._client.search(
+        response = self._client.query_points(
             collection_name=self._collection,
-            query_vector=("dense", list(vector)),
-            query_filter=filter_,
-            limit=max(top_k, limit),
+            prefetch=list(prefetches),
+            query=query_body,
+            limit=limit,
             with_payload=True,
         )
-        return self._extract_results(response, tenant_id, limit)
+        return self._extract_query_results(response, tenant_id, limit)
 
-    def _search_sparse(
+    def _build_dense_prefetch(
         self,
-        cfg: Mapping[str, Any],
-        vector_map: Mapping[int, float],
-        tenant_id: str,
+        plan: MutableMapping[str, Any],
+        query_filter: qmodels.Filter | None,
         limit: int,
-        filter_: Filter | None,
-    ) -> list[tuple[Chunk, float]]:
-        """Выполняет поиск по sparse-векторам."""
-        top_k = int(cfg.get("k", limit))
+    ) -> qmodels.Prefetch | None:
+        """Готовит prefetch по dense-вектору."""
+        dense_plan = plan.get("dense") if isinstance(plan, MutableMapping) else None
+        if not isinstance(dense_plan, MutableMapping):
+            return None
+        vector = dense_plan.get("vector")
+        if vector is None:
+            return None
+        k = int(dense_plan.get("k", limit))
+        return qmodels.Prefetch(
+            query=vector,
+            using="dense",
+            limit=max(k, limit),
+            filter=query_filter,
+            score_threshold=dense_plan.get("score_threshold"),
+        )
+
+    def _build_sparse_prefetch(
+        self,
+        plan: MutableMapping[str, Any],
+        query_filter: qmodels.Filter | None,
+        limit: int,
+    ) -> qmodels.Prefetch | None:
+        """Готовит prefetch по sparse-вектору."""
+        if not self._use_sparse:
+            return None
+        sparse_plan = plan.get("sparse") if isinstance(plan, MutableMapping) else None
+        if not isinstance(sparse_plan, MutableMapping):
+            return None
+        vector_map = sparse_plan.get("vector")
+        if not isinstance(vector_map, Mapping):
+            return None
         indices = sorted(vector_map.keys())
         if not indices:
-            return []
+            return None
         values = [float(vector_map[i]) for i in indices]
-        sparse_vector = SparseVector(indices=indices, values=values)
-        named_sparse_vector = NamedSparseVector(name="sparse", vector=sparse_vector)
-        response = self._client.search(
-            collection_name=self._collection,
-            query_vector=named_sparse_vector,
-            query_filter=filter_,
-            limit=max(top_k, limit),
-            with_payload=True,
+        sparse_vector = qmodels.SparseVector(indices=indices, values=values)
+        k = int(sparse_plan.get("k", limit))
+        return qmodels.Prefetch(
+            query=sparse_vector,
+            using="sparse",
+            limit=max(k, limit),
+            filter=query_filter,
         )
-        return self._extract_results(response, tenant_id, limit)
 
-    def _extract_results(self, response, tenant_id: str, limit: int) -> list[tuple[Chunk, float]]:
-        """Извлекает результаты из ответа Qdrant и преобразует в объекты Chunk."""
-        items: list[tuple[Chunk, float]] = []
-        for point in response:
+    def _build_query_body(
+        self,
+        fusion_cfg: Mapping[str, Any] | None,
+        plan: MutableMapping[str, Any],
+        query_text: str,
+    ) -> qmodels.RrfQuery | qmodels.FormulaQuery:
+        """Строит тело запроса (RRF или Formula)."""
+        fusion = fusion_cfg or self._fusion_cfg_default
+        fusion_type = str(fusion.get("type", "rrf")).lower()
+        rrf_k = int(fusion.get("k", 60))
+        if fusion_type != "rrf":
+            fusion_type = "rrf"
+
+        query_formula_cfg = plan.get("formula") if isinstance(plan, MutableMapping) else None
+        if query_formula_cfg:
+            return qmodels.FormulaQuery(formula=self._build_formula(query_formula_cfg, query_text))
+        
+        return qmodels.RrfQuery(rrf=qmodels.Rrf(k=rrf_k))
+
+    def _build_formula(self, formula_cfg: Mapping[str, Any], query_text: str) -> dict[str, Any]:
+        """Формирует Expression для FormulaQuery, совместимое с актуальным API."""
+        # Используем структуру Expression: 
+        # https://python-client.qdrant.tech/qdrant_client.http.models.models.html#qdrant_client.http.models.models.FormulaQuery
+        sum_terms: list[Any] = ["$score"]
+        boosts = formula_cfg.get("boosts") if isinstance(formula_cfg, Mapping) else None
+        if isinstance(boosts, list):
+            for boost in boosts:
+                term = self._build_formula_term(boost, query_text)
+                if term:
+                    sum_terms.append(term)
+        return {"sum": sum_terms}
+
+    def _build_formula_term(
+        self,
+        boost_cfg: Mapping[str, Any] | Any,
+        query_text: str,
+    ) -> Mapping[str, Any] | None:
+        """Создаёт выражение множителя для FormulaQuery."""
+        if not isinstance(boost_cfg, Mapping):
+            return None
+        weight = float(boost_cfg.get("weight", 0.0))
+        if weight == 0.0:
+            return None
+        key = boost_cfg.get("key")
+        if not isinstance(key, str):
+            return None
+        matcher: Mapping[str, Any] | None = None
+        match_mode = boost_cfg.get("match")
+        if isinstance(match_mode, str):
+            mode = match_mode.strip().lower()
+            if mode == "text" and query_text:
+                matcher = {"match": qmodels.MatchText(text=query_text)}
+            elif mode == "any":
+                values = boost_cfg.get("values") or boost_cfg.get("match_any")
+                if isinstance(values, list) and values:
+                    matcher = {"match": qmodels.MatchAny(any=[str(value) for value in values])}
+        if matcher is None:
+            match_value = boost_cfg.get("match_any")
+            if isinstance(match_value, list) and match_value:
+                matcher = {"match": qmodels.MatchAny(any=[str(value) for value in match_value])}
+        if matcher is None:
+            match_text = boost_cfg.get("match_text")
+            if isinstance(match_text, str) and match_text.strip():
+                matcher = {"match": qmodels.MatchText(text=match_text.strip())}
+        if matcher is None:
+            return None
+        return {
+            "mult": [
+                weight,
+                {"key": key, **matcher},
+            ]
+        }
+
+    def _extract_query_results(
+        self,
+        query_response,
+        tenant_id: str,
+        limit: int,
+    ) -> list[RetrievalResult]:
+        """Преобразует ответ Query API в RetrievalResult."""
+        items: list[RetrievalResult] = []
+        for point in getattr(query_response, "points", []) or []:
             payload = point.payload or {}
             chunk_payload = payload.get("metadata", {})
             chunk = Chunk(
@@ -214,8 +294,8 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
                 modality=payload.get("modality", "text"),
                 metadata=chunk_payload,
             )
-            items.append((chunk, float(point.score)))
-            if len(items) >= max(limit * 3, limit):
+            items.append(RetrievalResult(chunk=chunk, score=float(point.score)))
+            if len(items) >= limit:
                 break
         return items
 

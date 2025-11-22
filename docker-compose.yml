@@ -199,7 +199,7 @@ services:
           memory: 8G
 
   qdrant:
-    image: qdrant/qdrant:v1.15
+    image: qdrant/qdrant:v1.16
     container_name: qdrant-${DOCKER_PROJECT_NAME:-default}
     restart: unless-stopped
     volumes:

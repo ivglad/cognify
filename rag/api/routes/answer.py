@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-from typing import Annotated
+from typing import Annotated, Mapping
 
 from fastapi import APIRouter, Depends
 
@@ -28,6 +28,9 @@ async def answer(
     llm=Depends(deps.get_llm_provider),
 ) -> schemas.AnswerResponse:
     """Генерирует ответ на вопрос на основе найденных документов."""
+    app_config = deps.get_app_config()
+    vector_db_config = app_config.get("vector_db", {}) if isinstance(app_config, dict) else {}
+
     with timed(timings, "search"):
         results, normalized_query, _limit = await search_service.execute_search_async(
             request=request,
@@ -35,6 +38,7 @@ async def answer(
             normalizer=normalizer,
             embedding_provider=embedding_provider,
             vector_db=vector_db,
+            vector_db_config=vector_db_config,
         )
 
     context_limit = request.context_limit or settings.answer_context_limit
@@ -44,10 +48,8 @@ async def answer(
         reranked = await asyncio.to_thread(reranker.rerank, normalized_query, results, context_limit)
     contexts = search_service.serialize_results(reranked)
 
-    # Формируем контекстный текст для LLM с метаданными документов
-    context_text = "\n\n".join(
-        f"Документ {item.metadata.get('original_basename', '')}, страница {item.metadata.get('page', '')}: {item.text}" for item in contexts
-    )
+    # Формируем контекстный текст для LLM с богатой метаинформацией
+    context_text = "\n\n".join(_format_context_entry(item) for item in contexts)
     
     logger = logging.getLogger("uvicorn.error")
     logger.info({"event": "ответ_контекст", "context": context_text})
@@ -57,7 +59,7 @@ async def answer(
         "Ты — умный помощник по поиску по документам. Рассуждай шаг за шагом для ответа на вопрос. "
         "Контекст может содержать как обычный текст так и сложные структуры: параграфы, списки, таблицы в формате Markdown. "
         "Если контекст содержит таблицы (в том числе в формате Markdown), анализируй их и используй для ответа. "
-        "В контексте содержится список чанков с основным текстом, заголовками, названиями листов и другой полезной metadata которая может содержать информацию и связь в таблицах и других объектах. "
+        "В контексте содержится список чанков с основным текстом и информацией о документе и странице. "
         "Ответы должны быть короткими и точными - без примеров и пояснений, но допускаются короткие ссылки к источнику (контексту) в формате [Источник: <ссылка>]. "
         "ВАЖНО - если ответа в контексте нет, явно сообщи об этом, не выдумывай ответ.\n\n"
         f"Вопрос: {request.query}\n\nКонтекст:\n{context_text}"
@@ -68,3 +70,42 @@ async def answer(
         answer_text = await llm.complete(prompt, **llm_runtime_options)
 
     return schemas.AnswerResponse(answer=answer_text, contexts=contexts)
+
+
+def _format_context_entry(chunk: schemas.SearchResultChunk) -> str:
+    """Собирает текст чанка с ключевыми метаданными для LLM."""
+    metadata: Mapping[str, any] = chunk.metadata or {}
+    header_parts: list[str] = []
+
+    document_name = _extract_document_name(metadata)
+    if document_name:
+        header_parts.append(f"Документ: {document_name}")
+
+    page_label = _extract_page_label(metadata)
+    if page_label:
+        header_parts.append(page_label)
+
+    header = " | ".join(header_parts)
+    if header:
+        return f"{header}\n{chunk.text}".strip()
+    return chunk.text
+
+
+def _extract_document_name(metadata: Mapping[str, any]) -> str | None:
+    """Возвращает имя исходного документа из вложенных метаданных."""
+    document = metadata.get("document") if isinstance(metadata, Mapping) else None
+    if not isinstance(document, Mapping):
+        return None
+    for key in ("original_basename", "original_filename", "filename"):
+        value = document.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
+def _extract_page_label(metadata: Mapping[str, any]) -> str | None:
+    """Подготавливает подпись страницы с учётом названия."""
+    page_name = metadata.get("page_name") if isinstance(metadata, Mapping) else None
+    if isinstance(page_name, str) and page_name.strip():
+        return f"Страница: {page_name.strip()}"
+    return None

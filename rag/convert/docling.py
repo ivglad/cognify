@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -21,9 +22,13 @@ from docling.datamodel.pipeline_options import (
 )
 from docling_core.types.doc import PictureItem, TableItem
 
+from rag.convert.excel_enhancer import enhance_excel_tables
 from rag.core.interfaces import Converter
 from rag.utils.page_size import extract_page_size
 from rag.core.types import DocumentSource, NormalizedDocument
+
+
+logger = logging.getLogger(__name__)
 
 
 _GRADE_ORDER: list[str] = [
@@ -297,8 +302,71 @@ class DoclingConverterPlugin(Converter):
             headers = self._extract_table_headers(element)
             if headers:
                 asset["headers"] = headers
+            table_context = self._extract_table_context_meta(element)
+            if table_context:
+                asset["table_context"] = table_context
 
         return asset
+
+    def _extract_table_context_meta(self, table: TableItem) -> dict[str, Any] | None:
+        """Возвращает дополнительные метаданные таблицы из FloatingMeta.* с префиксом table_ctx__.*"""
+
+        meta = getattr(table, "meta", None)
+        if meta is None:
+            return None
+
+        # FloatingMeta — pydantic-модель, поэтому предпочтительно использовать model_dump,
+        # но на всякий случай поддерживаем и __dict__.
+        if hasattr(meta, "model_dump"):
+            try:
+                raw: Any = meta.model_dump()
+            except Exception:  # noqa: BLE001
+                raw = getattr(meta, "__dict__", {})
+        else:
+            raw = getattr(meta, "__dict__", {})
+
+        if not isinstance(raw, dict):
+            return None
+
+        # Извлекаем только поля с префиксом document_ctx__
+        prefix = "document_ctx__"
+        table_context: dict[str, Any] = {}
+        for key, value in raw.items():
+            if not isinstance(key, str) or not key.startswith(prefix):
+                continue
+            short_key = key[len(prefix) :]
+            table_context[short_key] = value
+
+        return table_context or None
+
+    def _post_process_excel(self, source_uri: str, result: ConversionResult) -> dict[str, dict[str, Any]]:
+        """Обогащает Excel-документы метаданными после конвертации."""
+        document = getattr(result, "document", None)
+        if document is None:
+            return {}
+        
+        # Проверяем, что это Excel-документ
+        if not self._looks_like_excel(source_uri, document):
+            return {}
+        
+        try:
+            return enhance_excel_tables(document, source_uri)
+        except Exception:  # noqa: BLE001
+            logging.getLogger(__name__).warning("Не удалось обогатить Excel-таблицы", exc_info=True)
+        return {}
+
+    def _looks_like_excel(self, source_uri: str, document: Any) -> bool:
+        """Определяет, относится ли исходный документ к Excel по mime/расширению."""
+        origin = getattr(document, "origin", None)
+        mimetype = getattr(origin, "mimetype", None)
+        if isinstance(mimetype, str) and mimetype.endswith("sheet"):
+            return True
+        
+        parsed = urlparse(source_uri)
+        if parsed.scheme in ("", "file"):
+            path = Path(unquote(parsed.path if parsed.scheme == "file" else source_uri))
+            return path.suffix.lower() == ".xlsx"
+        return False
 
     def _first_provenance(self, element: Any) -> tuple[int | None, list[float] | None, str | None]:
         """Извлекает первую провенанс-запись с номером страницы, рамкой и системой координат."""
@@ -441,12 +509,48 @@ class DoclingConverterPlugin(Converter):
 
     def convert(self, source: DocumentSource) -> NormalizedDocument:
         """Конвертирует источник Docling'ом, собирает метаданные и возвращает нормализованный документ."""
+        # Основная конвертация через Docling
         result = self._convert(source.uri)
-        metadata = self._build_metadata(result, source)
+        pages_count = len(getattr(result, "pages", []) or [])
+        self._log_stage_event(
+            stage="docling_convert",
+            source=source,
+            pages=pages_count,
+        )
 
+        # Постпроцессинг Excel-таблиц (если это Excel-документ)
+        table_context_index = self._post_process_excel(source.uri, result)
+        self._log_stage_event(
+            stage="excel_post_process",
+            source=source,
+            tables=len(table_context_index),
+        )
+
+        # Сбор метаданных документа
+        metadata = self._build_metadata(result, source)
+        self._log_stage_event(
+            stage="metadata_build",
+            source=source,
+            meta_keys=len(metadata),
+        )
+
+        # Добавляем индекс контекстов таблиц в метаданные
+        if table_context_index:
+            metadata["table_context_index"] = table_context_index
+
+        # Сбор ассетов (изображения, таблицы)
         total_items, assets = self._collect_assets(result)
+        self._log_stage_event(
+            stage="assets_collect",
+            source=source,
+            items=total_items,
+            assets=len(assets),
+        )
         if total_items:
             metadata["items_count"] = total_items
+
+        # Завершение конвертации
+        self._log_stage_event(stage="converter_ready", source=source)
 
         return NormalizedDocument(
             document_id=source.document_id,
@@ -454,6 +558,26 @@ class DoclingConverterPlugin(Converter):
             content=result.document,
             metadata=metadata,
             assets=assets,
+        )
+
+    def _log_stage_event(
+        self,
+        *,
+        stage: str,
+        source: DocumentSource,
+        **extra: Any,
+    ) -> None:
+        """Логирует факт завершения этапа с коротким контекстом."""
+        # Формируем строку с дополнительными параметрами
+        extra_parts = " ".join(f"{key}={value}" for key, value in extra.items())
+        extra_suffix = f" {extra_parts}" if extra_parts else ""
+        logger.info(
+            "Docling этап %s завершён: tenant_id=%s document_id=%s uri=%s%s",
+            stage,
+            source.tenant_id,
+            source.document_id,
+            source.uri,
+            extra_suffix,
         )
 
     def _build_metadata(
