@@ -535,8 +535,9 @@ def _extract_table_header_by_formatting(
             if cell.fill and cell.fill.patternType and cell.fill.patternType != "none":
                 filled_count += 1
         
-        # Если >50% ячеек bold или filled - это строка шапки
-        is_header_row = (bold_count > total_cells * 0.5) or (filled_count > total_cells * 0.5)
+        # Если >80% ячеек bold - это строка шапки
+        # Заливку (filled_count) не учитываем, так как она часто используется для данных
+        is_header_row = (bold_count > total_cells * 0.8)
         
         if is_header_row:
             row_data = _collect_row_values(

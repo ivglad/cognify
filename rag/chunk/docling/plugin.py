@@ -372,10 +372,8 @@ class DoclingHybridChunkerPlugin(Chunker):
                     norm_header = header.replace("|", "").replace(" ", "").replace("-", "").lower()
                     norm_text_start = text[:len(header) * 2].replace("|", "").replace(" ", "").replace("-", "").lower()
                     
-                    # Проверяем, не начинается ли текст с separator (чтобы избежать дублирования)
-                    text_starts_with_separator = text.strip().startswith("|")
-                    
-                    if not norm_text_start.startswith(norm_header) and not text_starts_with_separator:
+                    # Проверяем, не начинается ли текст с header (чтобы избежать дублирования)
+                    if not norm_text_start.startswith(norm_header):
                         prefixes.append(header)
                         
                         # Генерация разделителя |---|---|
