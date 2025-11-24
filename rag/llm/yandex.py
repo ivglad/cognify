@@ -6,7 +6,7 @@ from typing import Any
 
 from yandex_cloud_ml_sdk import YCloudML
 
-from rag.core.interfaces import LLMProvider
+from core.interfaces import LLMProvider
 
 OPENAI_ALLOWED_PARAMS = {
     "temperature",

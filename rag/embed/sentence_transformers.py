@@ -6,7 +6,7 @@ import torch
 from fastembed import SparseTextEmbedding
 from sentence_transformers import SentenceTransformer
 
-from rag.core.interfaces import EmbeddingProvider
+from core.interfaces import EmbeddingProvider
 
 
 class SentenceTransformersEmbeddingProvider(EmbeddingProvider):

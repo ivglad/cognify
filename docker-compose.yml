@@ -125,8 +125,8 @@ services:
       ENABLE_EMBED: "true"
       ENABLE_INDEX: "true"
     volumes:
-      - ./rag:/app/rag:delegated
-      - ./rag/config:/app/rag/config
+      - ./rag:/app:delegated
+
       - rag_data:/app/data
       - rag_uploads:/app/uploads
       - models_cache:/cache

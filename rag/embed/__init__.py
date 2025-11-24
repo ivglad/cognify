@@ -3,7 +3,7 @@ from __future__ import annotations
 from importlib import import_module
 from typing import Any, Mapping, Tuple
 
-from rag.core.interfaces import EmbeddingProvider
+from core.interfaces import EmbeddingProvider
 
 _PROVIDER_REGISTRY: Mapping[str, str] = {
     "sentence_transformers": "rag.embed.sentence_transformers:SentenceTransformersEmbeddingProvider",

@@ -5,7 +5,7 @@ from typing import Any
 
 from snowballstemmer import RussianStemmer, EnglishStemmer
 
-from rag.core.interfaces import Normalizer
+from core.interfaces import Normalizer
 
 
 class DefaultNormalizer(Normalizer):

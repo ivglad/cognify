@@ -13,7 +13,7 @@ from docling_core.types.doc.document import (
     GroupLabel,
 )
 
-from rag.core.types import NormalizedDocument
+from core.types import NormalizedDocument
 
 
 logger = logging.getLogger(__name__)

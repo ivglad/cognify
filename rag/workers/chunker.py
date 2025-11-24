@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from typing import Any, Sequence
 
-from rag.config import get_config
-from rag.chunk import load_chunker
-from rag.core.interfaces import Chunker
-from rag.core.types import Chunk, NormalizedDocument
+from config import get_config
+from chunk import load_chunker
+from core.interfaces import Chunker
+from core.types import Chunk, NormalizedDocument
 
 
 class ChunkerWorker:

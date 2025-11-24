@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from rag.api.routes import answer, jobs, search, upload
+from api.routes import answer, jobs, search, upload
 
 
 def create_router() -> APIRouter:

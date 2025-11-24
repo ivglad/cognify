@@ -4,9 +4,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
-from rag.api import deps, schemas
-from rag.api.services import search as search_service
-from rag.utils.timing import timed
+from api import deps, schemas
+from api.services import search as search_service
+from utils.timing import timed
 
 
 router = APIRouter(prefix="/search", tags=["search"])

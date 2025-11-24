@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from typing import Sequence, Any
 
-from rag.core.interfaces import Reranker
-from rag.core.types import RetrievalResult
+from core.interfaces import Reranker
+from core.types import RetrievalResult
 
 
 class PassthroughReranker(Reranker):

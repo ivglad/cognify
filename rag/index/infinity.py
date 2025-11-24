@@ -8,8 +8,8 @@ import infinity
 import polars as pl
 from infinity.common import ConflictType, NetworkAddress
 
-from rag.core.interfaces import VectorDBAdapter
-from rag.core.types import Chunk, EmbeddedChunk, RetrievalResult
+from core.interfaces import VectorDBAdapter
+from core.types import Chunk, EmbeddedChunk, RetrievalResult
 
 
 class InfinityVectorDBAdapter(VectorDBAdapter):

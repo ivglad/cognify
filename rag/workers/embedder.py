@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Sequence
 
-from rag.config import get_config
-from rag.embed import load_embedding_provider
-from rag.core.interfaces import EmbeddingProvider
-from rag.core.types import EmbeddedChunk, Chunk
+from config import get_config
+from embed import load_embedding_provider
+from core.interfaces import EmbeddingProvider
+from core.types import EmbeddedChunk, Chunk
 
 
 class EmbedderWorker:

@@ -2,8 +2,13 @@ FROM python:3.11-slim AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    VENV_PATH=/opt/venv
-ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    VENV_PATH=/app/.venv \
+    PATH="/app/.venv/bin:$PATH" \
+    UV_HTTP_TIMEOUT=6400
+
+WORKDIR /app
 
 RUN --mount=type=cache,target=/var/cache/apt --mount=type=cache,target=/var/lib/apt/lists \
     apt-get update && apt-get install -y --no-install-recommends \
@@ -16,40 +21,43 @@ RUN --mount=type=cache,target=/var/cache/apt --mount=type=cache,target=/var/lib/
     libxrender1 \
     && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /app
+# Install uv
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
 
 FROM base AS builder
 
-RUN python -m venv "$VENV_PATH"
-ENV PATH="$VENV_PATH/bin:$PATH"
-ENV PIP_NO_CACHE_DIR=0
+WORKDIR /app
 
-WORKDIR /build
+# Create virtual environment
+RUN uv venv $VENV_PATH
 
-COPY pyproject.toml README.md ./
+# Copy dependency files
+COPY rag/pyproject.toml ./
+# COPY rag/uv.lock ./
 
-RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install --upgrade pip && \
-    pip install --no-compile "setuptools>=75.2,<76" "numpy<2" hatchling
+# Install dependencies
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip install --no-cache -r pyproject.toml
 
+# Copy libs if needed
 COPY libs ./libs
-COPY rag ./rag
-
-RUN python -m hatchling build
-
-RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install --no-compile dist/*.whl && \
-    rm -rf dist
-
-RUN --mount=type=cache,target=/root/.cache/pip \
+RUN --mount=type=cache,target=/root/.cache/uv \
     if [ -d "./libs/docling" ]; then \
-      pip install --no-compile ./libs/docling; \
+      uv pip install --no-cache ./libs/docling; \
     fi
+
+# Copy source code
+COPY rag ./
+
+# Install the project
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip install --no-cache .
 
 FROM base AS runtime-base
 
+# Copy virtual environment
 COPY --from=builder $VENV_PATH $VENV_PATH
-ENV PATH="$VENV_PATH/bin:$PATH"
+
 ENV HF_HOME=/cache/hf_cache \
     HF_HUB_ENABLE_HF_TRANSFER=1
 
@@ -77,9 +85,9 @@ ARG TORCH_CPU_INDEX_URL=https://download.pytorch.org/whl/cpu
 ARG TORCH_VERSION=2.9.1
 ARG ONNXRUNTIME_VERSION=1.23.2
 
-RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install --no-compile --index-url "${TORCH_CPU_INDEX_URL}" "torch==${TORCH_VERSION}" && \
-    pip install --no-compile "onnxruntime==${ONNXRUNTIME_VERSION}"
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip install --no-cache --index-url "${TORCH_CPU_INDEX_URL}" "torch==${TORCH_VERSION}" && \
+    uv pip install --no-cache "onnxruntime==${ONNXRUNTIME_VERSION}"
 
 COPY rag/config ./rag/config
 
@@ -89,8 +97,8 @@ ARG TORCH_CUDA_INDEX_URL=https://download.pytorch.org/whl/cu130
 ARG TORCH_VERSION=2.9.1
 ARG ONNXRUNTIME_GPU_VERSION=1.23.2
 
-RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install --no-compile --index-url "${TORCH_CUDA_INDEX_URL}" "torch==${TORCH_VERSION}" && \
-    pip install --no-compile "onnxruntime-gpu==${ONNXRUNTIME_GPU_VERSION}"
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip install --no-cache --index-url "${TORCH_CUDA_INDEX_URL}" "torch==${TORCH_VERSION}" && \
+    uv pip install --no-cache "onnxruntime-gpu==${ONNXRUNTIME_GPU_VERSION}"
 
 COPY rag/config ./rag/config

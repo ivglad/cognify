@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from typing import Any, Sequence
 
-from rag.config import get_config
-from rag.index import load_vector_db_adapter
-from rag.core.interfaces import VectorDBAdapter
-from rag.core.types import EmbeddedChunk
+from config import get_config
+from index import load_vector_db_adapter
+from core.interfaces import VectorDBAdapter
+from core.types import EmbeddedChunk
 
 class IndexerWorker:
     """Воркер для индексации эмбеддингов в векторной базе данных."""

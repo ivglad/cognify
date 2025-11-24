@@ -7,7 +7,7 @@ import httpx
 import time
 import logging
 
-from rag.core.interfaces import EmbeddingProvider
+from core.interfaces import EmbeddingProvider
 from collections import OrderedDict
 from threading import Lock
 

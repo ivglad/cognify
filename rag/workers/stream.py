@@ -12,14 +12,14 @@ import uuid
 from pathlib import Path
 from typing import Any, Mapping
 
-from rag.api import deps
+from api import deps
 from redis.exceptions import ResponseError
-from rag.api.services import jobs
-from rag.workers.chunker import ChunkerWorker
-from rag.core.types import Chunk, DocumentSource, EmbeddedChunk, NormalizedDocument
-from rag.workers.convertor import ConvertorWorker
-from rag.workers.embedder import EmbedderWorker
-from rag.workers.indexer import IndexerWorker
+from api.services import jobs
+from workers.chunker import ChunkerWorker
+from core.types import Chunk, DocumentSource, EmbeddedChunk, NormalizedDocument
+from workers.convertor import ConvertorWorker
+from workers.embedder import EmbedderWorker
+from workers.indexer import IndexerWorker
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO, format="[%(asctime)s] %(levelname)s %(name)s: %(message)s")

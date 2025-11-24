@@ -4,7 +4,7 @@ import json
 from dataclasses import dataclass
 from typing import Optional
 
-from rag.api import deps
+from api import deps
 
 
 @dataclass(slots=True)

@@ -3,7 +3,7 @@ from __future__ import annotations
 from importlib import import_module
 from typing import Any, Mapping, Tuple
 
-from rag.core.interfaces import Reranker
+from core.interfaces import Reranker
 
 _RERANKER_REGISTRY: Mapping[str, str] = {
     "passthrough": "rag.rerank.passthrough:PassthroughReranker",

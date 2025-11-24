@@ -3,7 +3,7 @@ from __future__ import annotations
 from importlib import import_module
 from typing import Any, Mapping, Tuple
 
-from rag.core.interfaces import VectorDBAdapter
+from core.interfaces import VectorDBAdapter
 
 _ADAPTER_REGISTRY: Mapping[str, str] = {
     "qdrant": "rag.index.qdrant:QdrantVectorDBAdapter",

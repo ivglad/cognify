@@ -13,8 +13,8 @@ import numpy as np
 import onnxruntime as ort
 from tokenizers import Tokenizer
 
-from rag.core.interfaces import Reranker
-from rag.core.types import RetrievalResult
+from core.interfaces import Reranker
+from core.types import RetrievalResult
 
 logger = logging.getLogger(__name__)
 

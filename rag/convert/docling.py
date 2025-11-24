@@ -22,10 +22,10 @@ from docling.datamodel.pipeline_options import (
 )
 from docling_core.types.doc import PictureItem, TableItem
 
-from rag.convert.excel_enhancer import enhance_excel_tables
-from rag.core.interfaces import Converter
-from rag.utils.page_size import extract_page_size
-from rag.core.types import DocumentSource, NormalizedDocument
+from convert.excel_enhancer import enhance_excel_tables
+from core.interfaces import Converter
+from utils.page_size import extract_page_size
+from core.types import DocumentSource, NormalizedDocument
 
 
 logger = logging.getLogger(__name__)

@@ -10,7 +10,7 @@ from typing import Any, Mapping
 from transformers import AutoTokenizer
 from huggingface_hub import hf_hub_download, snapshot_download
 
-from rag.api.deps import get_embedding_provider, get_app_config
+from api.deps import get_embedding_provider, get_app_config
 from docling.utils.model_downloader import download_models
 
 

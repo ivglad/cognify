@@ -6,8 +6,8 @@ from typing import Any, Iterable, Mapping, MutableMapping, Sequence
 
 from qdrant_client import QdrantClient, models as qmodels
 
-from rag.core.interfaces import VectorDBAdapter
-from rag.core.types import Chunk, EmbeddedChunk, RetrievalResult
+from core.interfaces import VectorDBAdapter
+from core.types import Chunk, EmbeddedChunk, RetrievalResult
 
 
 class QdrantVectorDBAdapter(VectorDBAdapter):

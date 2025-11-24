@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from rag.config import get_config
-from rag.convert import load_converter
-from rag.core.interfaces import Converter
-from rag.core.types import DocumentSource, NormalizedDocument
+from config import get_config
+from convert import load_converter
+from core.interfaces import Converter
+from core.types import DocumentSource, NormalizedDocument
 
 
 class ConvertorWorker:

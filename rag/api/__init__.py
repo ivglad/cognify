@@ -4,7 +4,7 @@ from fastapi import FastAPI
 import logging
 from prometheus_fastapi_instrumentator import Instrumentator
 
-from rag.api.routes import create_router
+from api.routes import create_router
 
 
 def create_app() -> FastAPI:

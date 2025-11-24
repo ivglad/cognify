@@ -10,8 +10,8 @@ from typing import List
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile, status
 
-from rag.api import deps, schemas
-from rag.api.services import jobs
+from api import deps, schemas
+from api.services import jobs
 
 
 router = APIRouter(prefix="/upload", tags=["upload"])

@@ -24,8 +24,8 @@ from docling_core.transforms.serializer.markdown import (
 from docling_core.transforms.chunker.hierarchical_chunker import TripletTableSerializer
 from transformers import AutoTokenizer
 
-from rag.core.interfaces import Chunker
-from rag.core.types import Chunk, NormalizedDocument
+from core.interfaces import Chunker
+from core.types import Chunk, NormalizedDocument
 
 from .metadata import ChunkMetadataBuilder
 

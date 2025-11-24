@@ -3,7 +3,7 @@ from __future__ import annotations
 from importlib import import_module
 from typing import Any, Mapping, Tuple
 
-from rag.core.interfaces import Chunker
+from core.interfaces import Chunker
 
 _PLUGIN_REGISTRY: Mapping[str, str] = {
     "docling": "rag.chunk.docling:DoclingHybridChunkerPlugin",

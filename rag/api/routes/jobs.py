@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, status
 
-from rag.api import schemas
-from rag.api.services import jobs as job_service
+from api import schemas
+from api.services import jobs as job_service
 
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])

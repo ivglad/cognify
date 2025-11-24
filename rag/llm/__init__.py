@@ -3,7 +3,7 @@ from __future__ import annotations
 from importlib import import_module
 from typing import Any, Mapping, Tuple
 
-from rag.core.interfaces import LLMProvider
+from core.interfaces import LLMProvider
 
 _LLM_REGISTRY: Mapping[str, str] = {
     "yandex": "rag.llm.yandex:YandexLLMProvider",

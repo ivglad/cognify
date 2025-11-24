@@ -8,13 +8,13 @@ import redis
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from fastapi import Request
 
-from rag.config import get_config
-from rag.embed import load_embedding_provider
-from rag.index import load_vector_db_adapter
-from rag.normalize import load_normalizer
-from rag.rerank import load_reranker
-from rag.llm import load_llm_provider
-from rag.core.interfaces import (
+from config import get_config
+from embed import load_embedding_provider
+from index import load_vector_db_adapter
+from normalize import load_normalizer
+from rerank import load_reranker
+from llm import load_llm_provider
+from core.interfaces import (
     EmbeddingProvider,
     VectorDBAdapter,
     Normalizer,

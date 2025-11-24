@@ -19,13 +19,13 @@ import trio
 import redis
 from redis.exceptions import ResponseError
 
-from rag.config import get_config
-from rag.workers.convertor import ConvertorWorker
-from rag.workers.chunker import ChunkerWorker
-from rag.workers.embedder import EmbedderWorker
-from rag.workers.indexer import IndexerWorker
-from rag.api import deps
-from rag.api.services import jobs
+from config import get_config
+from workers.convertor import ConvertorWorker
+from workers.chunker import ChunkerWorker
+from workers.embedder import EmbedderWorker
+from workers.indexer import IndexerWorker
+from api import deps
+from api.services import jobs
 
 # Хранилище артефактов между стадиями
 _DATA_ROOT = Path(os.environ.get("RAG_DATA_DIR", "/app/data"))
@@ -333,7 +333,7 @@ class ConvertorWorkerWrapper(RedisWorker):
                 "Начало конвертации: tenant_id=%s document_id=%s job_id=%s original_filename=%s original_basename=%s stored_name=%s uri=%s",
                 tenant_id, document_id, job_id, original_filename, original_basename, stored_name, uri
             )
-            from rag.core.types import DocumentSource
+            from core.types import DocumentSource
             source = DocumentSource(
                 document_id=document_id,
                 tenant_id=tenant_id,

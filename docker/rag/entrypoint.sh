@@ -29,7 +29,7 @@ export ENABLE_INDEX="$(normalize_flag "${ENABLE_INDEX:-true}")"
 case "${ENABLED,,}" in
   1|true|yes|on)
     echo "[entrypoint] Warmup enabled (mode=${MODE}, tasks='${TASKS}')"
-    if ! python -m rag.cli.warmup; then
+    if ! python -m cli.warmup; then
       echo "[entrypoint] Warmup failed or not required, continuing..."
     fi
     ;;
@@ -38,7 +38,7 @@ case "${ENABLED,,}" in
     ;;
   *)
     echo "[entrypoint] Warmup enabled by default (mode=${MODE}, tasks='${TASKS}')"
-    if ! python -m rag.cli.warmup; then
+    if ! python -m cli.warmup; then
       echo "[entrypoint] Warmup failed or not required, continuing..."
     fi
     ;;

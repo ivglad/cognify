@@ -3,8 +3,8 @@ from __future__ import annotations
 from typing import Sequence
 import asyncio
 
-from rag.api import schemas
-from rag.core.types import RetrievalResult
+from api import schemas
+from core.types import RetrievalResult
 
 
 def prepare_plan(
