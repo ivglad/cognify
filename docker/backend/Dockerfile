@@ -18,13 +18,15 @@ RUN npm run build
 
 FROM php:8.4-cli-alpine AS composer-builder
 
+# Установка Composer из официального образа
+COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
+
 RUN set -eux; \
     apk add --no-cache git unzip bash libzip; \
     apk add --no-cache --virtual .composer-build-deps $PHPIZE_DEPS libzip-dev zlib-dev; \
     docker-php-ext-configure zip; \
     docker-php-ext-install zip; \
-    apk del .composer-build-deps; \
-    curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
+    apk del .composer-build-deps
 
 # Установка PHP-зависимостей (prod)
 WORKDIR /app

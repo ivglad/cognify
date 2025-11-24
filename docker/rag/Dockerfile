@@ -5,8 +5,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     VENV_PATH=/app/.venv \
-    PATH="/app/.venv/bin:$PATH" \
+    VIRTUAL_ENV=/app/.venv \
     UV_HTTP_TIMEOUT=6400
+
+ENV PATH="$VENV_PATH/bin:$PATH"
 
 WORKDIR /app
 
@@ -37,13 +39,13 @@ COPY rag/pyproject.toml ./
 
 # Install dependencies
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --no-cache -r pyproject.toml
+    uv pip install -r pyproject.toml
 
 # Copy libs if needed
 COPY libs ./libs
 RUN --mount=type=cache,target=/root/.cache/uv \
     if [ -d "./libs/docling" ]; then \
-      uv pip install --no-cache ./libs/docling; \
+      uv pip install ./libs/docling; \
     fi
 
 # Copy source code
@@ -51,7 +53,7 @@ COPY rag ./
 
 # Install the project
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --no-cache .
+    uv pip install .
 
 FROM base AS runtime-base
 
