@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import logging
 import os
 import pickle
 import shutil
@@ -12,6 +11,8 @@ import uuid
 from pathlib import Path
 from typing import Any, Mapping
 
+from loguru import logger
+
 from api import deps
 from redis.exceptions import ResponseError
 from api.services import jobs
@@ -20,9 +21,9 @@ from core.types import Chunk, DocumentSource, EmbeddedChunk, NormalizedDocument
 from workers.convertor import ConvertorWorker
 from workers.embedder import EmbedderWorker
 from workers.indexer import IndexerWorker
+from core.logging import setup_logging
 
-logger = logging.getLogger(__name__)
-logging.basicConfig(level=logging.INFO, format="[%(asctime)s] %(levelname)s %(name)s: %(message)s")
+setup_logging()
 
 
 # Хранилище файловых артефактов между стадиями пайплайна

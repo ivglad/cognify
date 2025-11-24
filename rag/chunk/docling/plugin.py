@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import itertools
 import json
-import logging
+from loguru import logger
 import re
 from pathlib import Path
 from typing import Any, Iterable, Mapping
@@ -29,7 +29,6 @@ from core.types import Chunk, NormalizedDocument
 
 from .metadata import ChunkMetadataBuilder
 
-logger = logging.getLogger(__name__)
 _DOC_SNAPSHOT_DIR = Path(__file__).resolve().parents[3] / "tmp"
 _DOC_JSON_SNAPSHOT_PATH = _DOC_SNAPSHOT_DIR / "docling_document.json"
 _DOC_MD_SNAPSHOT_PATH = _DOC_SNAPSHOT_DIR / "docling_document.md"
@@ -106,8 +105,8 @@ class DoclingHybridChunkerPlugin(Chunker):
             self._store_doc_snapshot(doc_repr)
         except Exception as exc:  # noqa: BLE001
             logger.warning(
-                "Не удалось сериализовать DoclingDocument перед чанкингом: %r",
-                exc,
+                "Не удалось сериализовать DoclingDocument перед чанкингом: {exc}",
+                exc=exc,
             )
         return self._chunker.chunk(dl_doc=dl_doc)
 
@@ -118,9 +117,9 @@ class DoclingHybridChunkerPlugin(Chunker):
             self._write_snapshot_file(_DOC_JSON_SNAPSHOT_PATH, serialized)
         except Exception as exc:  # noqa: BLE001
             logger.warning(
-                "Не удалось записать DoclingDocument в %s: %r",
-                _DOC_JSON_SNAPSHOT_PATH,
-                exc,
+                "Не удалось записать DoclingDocument в {path}: {exc}",
+                path=_DOC_JSON_SNAPSHOT_PATH,
+                exc=exc,
             )
 
     def _export_doc_formats(self, dl_doc: Any) -> None:
@@ -136,9 +135,9 @@ class DoclingHybridChunkerPlugin(Chunker):
                 exported = exporter()
             except Exception as exc:  # noqa: BLE001
                 logger.warning(
-                    "Не удалось экспортировать DoclingDocument через %s: %r",
-                    method_name,
-                    exc,
+                    "Не удалось экспортировать DoclingDocument через {method}: {exc}",
+                    method=method_name,
+                    exc=exc,
                 )
                 continue
             if exported is None:
@@ -240,7 +239,6 @@ class DoclingHybridChunkerPlugin(Chunker):
                 return int(tokenizer.count_tokens(text=text))
             except Exception:  # noqa: BLE001
                 pass
-        # Fallback: приблизительная оценка
         logger.warning("Токенизатор недоступен или произошла ошибка. Используется fallback оценка токенов (len // 4).")
         return len(text) // 4
 

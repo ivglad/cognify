@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import logging
+from loguru import logger
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -16,7 +16,6 @@ from docling_core.types.doc.document import (
 from core.types import NormalizedDocument
 
 
-logger = logging.getLogger(__name__)
 
 
 class ChunkMetadataBuilder:

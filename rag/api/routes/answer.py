@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import logging
+from loguru import logger
 
 from typing import Annotated, Mapping
 
@@ -40,6 +40,7 @@ async def answer(
             vector_db=vector_db,
             vector_db_config=vector_db_config,
         )
+    _log_stage("search", timings, documents=len(results))
 
     context_limit = request.context_limit or settings.answer_context_limit
     # Переупорядочиваем результаты для улучшения релевантности
@@ -47,6 +48,7 @@ async def answer(
         import asyncio
         reranked = await asyncio.to_thread(reranker.rerank, normalized_query, results, context_limit)
     contexts = search_service.serialize_results(reranked)
+    _log_stage("rerank", timings, candidates=len(results), selected=len(reranked))
 
     # Формируем контекстный текст для LLM с богатой метаинформацией
     context_text = "\n\n".join(_format_context_entry(item) for item in contexts)
@@ -65,8 +67,23 @@ async def answer(
     llm_runtime_options = dict(request.llm_options or {})
     with timed(timings, "llm"):
         answer_text = await llm.complete(prompt, **llm_runtime_options)
+    _log_stage("llm", timings)
 
     return schemas.AnswerResponse(answer=answer_text, contexts=contexts)
+
+
+def _log_stage(stage: str, timings: Mapping[str, float], **fields: object) -> None:
+    """Логирует длительность этапа /answer в секундах."""
+    duration = timings.get(stage)
+    if duration is None:
+        return
+    duration_s = round(duration, 3)
+    logger.info(
+        f"Этап {stage} завершён за {duration_s:.3f} c",
+        stage=stage,
+        duration_s=duration_s,
+        **fields,
+    )
 
 
 def _format_context_entry(chunk: schemas.SearchResultChunk) -> str:

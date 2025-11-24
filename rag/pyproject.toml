@@ -28,6 +28,7 @@ dependencies = [
   "yandex-cloud-ml-sdk>=0.16.0",
   "openai>=1.44",
   "trio>=0.32",
+  "loguru>=0.7.3",
 ]
 
 [project.optional-dependencies]

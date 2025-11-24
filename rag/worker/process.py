@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import logging
 import os
 import pickle
 import shutil
@@ -13,10 +12,12 @@ import socket
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
+from time import perf_counter
 from typing import Any, Mapping
 
 import trio
 import redis
+from loguru import logger
 from redis.exceptions import ResponseError
 
 from config import get_config
@@ -26,6 +27,7 @@ from workers.embedder import EmbedderWorker
 from workers.indexer import IndexerWorker
 from api import deps
 from api.services import jobs
+from core.logging import setup_logging
 
 # Хранилище артефактов между стадиями
 _DATA_ROOT = Path(os.environ.get("RAG_DATA_DIR", "/app/data"))
@@ -34,18 +36,6 @@ _DATA_ROOT = Path(os.environ.get("RAG_DATA_DIR", "/app/data"))
 _REDIS_URL = os.environ.get("RAG_REDIS_URL", "redis://redis:6379/0")
 _REDIS_BLOCK_MS = int(os.environ.get("REDIS_STREAM_BLOCK_MS", "1000"))
 _PEL_SWEEP_INTERVAL = int(os.environ.get("PEL_SWEEP_INTERVAL", "30"))
-
-logger = logging.getLogger(__name__)
-
-
-def _setup_logging() -> None:
-    """Настраивает логгирование в формате JSON для структурированного вывода."""
-    logging.basicConfig(
-        level=logging.INFO,
-        format='{"time":"%(asctime)s","level":"%(levelname)s","logger":"%(name)s","msg":"%(message)s"}',
-        datefmt="%Y-%m-%dT%H:%M:%S",
-    )
-
 
 def _ensure_job_dir(job_id: str) -> Path:
     """Создаёт директорию для хранения артефактов задачи."""
@@ -78,9 +68,15 @@ def _cleanup_job_dir(job_id: str) -> None:
         return
     try:
         shutil.rmtree(path)
-        logger.info("Артефакты удалены: job=%s", job_id)
+        logger.info("Артефакты удалены", job_id=job_id)
     except Exception as exc:
-        logger.warning("Не удалось удалить артефакты job=%s: %s", job_id, exc)
+        logger.warning("Не удалось удалить артефакты", job_id=job_id, error=exc)
+
+
+def _elapsed_info(started_at: float) -> tuple[float, dict[str, float]]:
+    """Возвращает длительность этапа и связанные поля для логов."""
+    elapsed = perf_counter() - started_at
+    return elapsed, {"duration_s": round(elapsed, 3)}
 
 
 @dataclass(frozen=True)
@@ -108,7 +104,7 @@ class RedisWorker:
         self.consumer = f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
         self.block_ms = _REDIS_BLOCK_MS
         self.sleep_on_error = 1.0
-        self.logger = logging.getLogger(f"rag.worker.{name}")
+        self.logger = logger.bind(worker=name)
         settings = None
         try:
             settings = deps.get_settings()
@@ -154,7 +150,11 @@ class RedisWorker:
     async def run(self) -> None:
         self._ensure_group()
         self.logger.info(
-            "Запуск воркера %s (group=%s consumer=%s)", self.source_stream, self.group, self.consumer
+            f"Запуск {self.name}",
+            worker=self.name,
+            stream=self.source_stream,
+            group=self.group,
+            consumer=self.consumer,
         )
         async with trio.open_nursery() as nursery:
             nursery.start_soon(self._reclaimer_loop)
@@ -176,26 +176,30 @@ class RedisWorker:
                 reclaimed = await self._xautoclaim()
                 if reclaimed and reclaimed[1]:
                     entries = reclaimed[1]
-                    self.logger.info("Возвращено %d сообщений", len(entries))
+                    self.logger.info("Возвращено сообщений", count=len(entries))
                     for message_id, fields in entries:
                         try:
                             await self._handle_message(message_id, fields)
                         except RuntimeError as exc:
                             if "stage_locked" in str(exc):
-                                self.logger.info("Пропуск reclaimed-сообщения (лок ещё жив): %s", message_id)
+                                self.logger.info("Пропуск reclaimed-сообщения", message_id=message_id)
                             else:
-                                self.logger.exception("Ошибка обработки reclaimed-сообщения %s: %s", message_id, exc)
+                                self.logger.exception("Ошибка обработки reclaimed-сообщения", message_id=message_id)
                         except Exception as exc:  # noqa: BLE001
-                            self.logger.exception("Ошибка обработки reclaimed-сообщения %s: %s", message_id, exc)
+                            self.logger.exception(
+                                "Ошибка обработки reclaimed-сообщения",
+                                message_id=message_id,
+                                error=exc,
+                            )
             except Exception as exc:
-                self.logger.exception("Ошибка reclaim-процесса: %s", exc)
+                self.logger.exception("Ошибка reclaim-процесса", error=exc)
 
     async def _consumer_loop(self) -> None:
         while True:
             try:
                 response = await self._xreadgroup()
             except Exception as exc:
-                self.logger.exception("Ошибка чтения из потока %s: %s", self.source_stream, exc)
+                self.logger.exception("Ошибка чтения из потока", stream=self.source_stream, error=exc)
                 await trio.sleep(self.sleep_on_error)
                 continue
 
@@ -240,8 +244,8 @@ class RedisWorker:
                 self.redis.set(key, message_id, ex=self.publish_ttl)
             else:
                 self.redis.set(key, message_id)
-        except Exception:
-            self.logger.warning("Не удалось сохранить ключ публикации %s", key)
+        except Exception as exc:
+            self.logger.warning("Не удалось сохранить ключ публикации", key=key, error=exc)
 
     async def _handle_message(self, message_id: str, fields: Mapping[str, str]) -> None:
         job_id = fields.get("job_id", "")
@@ -276,7 +280,7 @@ class RedisWorker:
         exc: Exception,
     ) -> None:
         detail = f"Ошибка воркера {self.name} (попытка {attempt + 1}): {exc}"
-        self.logger.exception("%s", detail)
+        self.logger.exception("Ошибка обработки сообщения", detail=detail)
 
         if attempt + 1 >= self.max_attempts:
             jobs.update_job(job_id, "error", detail=detail)
@@ -318,6 +322,7 @@ class ConvertorWorkerWrapper(RedisWorker):
         tenant_id = fields["tenant_id"]
         document_id = fields["document_id"]
         uri = fields.get("uri", "")
+        started_at = perf_counter()
         lock_key = f"lock:{self.name}:{tenant_id}:{document_id}"
         lock_val = message_id
         acquired = self.redis.set(lock_key, lock_val, nx=True, ex=self.lock_ttl_seconds)
@@ -330,8 +335,14 @@ class ConvertorWorkerWrapper(RedisWorker):
             original_basename = metadata.get("original_basename", "")
             stored_name = Path(uri).name if uri else ""
             self.logger.info(
-                "Начало конвертации: tenant_id=%s document_id=%s job_id=%s original_filename=%s original_basename=%s stored_name=%s uri=%s",
-                tenant_id, document_id, job_id, original_filename, original_basename, stored_name, uri
+                "Начало конвертации",
+                tenant_id=tenant_id,
+                document_id=document_id,
+                job_id=job_id,
+                original_filename=original_filename,
+                original_basename=original_basename,
+                stored_name=stored_name,
+                uri=uri,
             )
             from core.types import DocumentSource
             source = DocumentSource(
@@ -354,9 +365,17 @@ class ConvertorWorkerWrapper(RedisWorker):
                 "normalized_path": str(norm_path),
                 "attempt": "0",
             }
+            elapsed_s, elapsed_fields = _elapsed_info(started_at)
             self.logger.info(
-                "Конвертация завершена: tenant_id=%s document_id=%s job_id=%s original_filename=%s original_basename=%s stored_name=%s uri=%s",
-                tenant_id, document_id, job_id, original_filename, original_basename, stored_name, uri
+                f"Конвертация завершена за {elapsed_s:.3f} c",
+                tenant_id=tenant_id,
+                document_id=document_id,
+                job_id=job_id,
+                original_filename=original_filename,
+                original_basename=original_basename,
+                stored_name=stored_name,
+                uri=uri,
+                **elapsed_fields,
             )
             return ProcessOutcome(payload, ack=True, job_status="converted")
         finally:
@@ -388,10 +407,7 @@ class ChunkerWorkerWrapper(RedisWorker):
         if not acquired:
             raise RuntimeError("stage_locked")
         try:
-            self.logger.info(
-                "Начало чанкинга: tenant_id=%s document_id=%s job_id=%s uri=%s",
-                tenant_id, document_id, job_id, uri
-            )
+            self.logger.info("Начало чанкинга", tenant_id=tenant_id, document_id=document_id, job_id=job_id, uri=uri)
             norm_path = Path(fields["normalized_path"])
             normalized = _load_pickle(norm_path)
             chunks_seq = await trio.to_thread.run_sync(self.worker.process, normalized)
@@ -409,9 +425,15 @@ class ChunkerWorkerWrapper(RedisWorker):
                 "chunk_count": str(len(chunks)),
                 "attempt": "0",
             }
+            elapsed_s, elapsed_fields = _elapsed_info(started_at)
             self.logger.info(
-                "Чанкинг завершён: tenant_id=%s document_id=%s job_id=%s uri=%s chunks=%d",
-                tenant_id, document_id, job_id, uri, len(chunks)
+                f"Чанкинг завершён за {elapsed_s:.3f} c",
+                tenant_id=tenant_id,
+                document_id=document_id,
+                job_id=job_id,
+                uri=uri,
+                chunks=len(chunks),
+                **elapsed_fields,
             )
             return ProcessOutcome(
                 payload,
@@ -453,7 +475,11 @@ class EmbedderWorkerWrapper(RedisWorker):
     async def run(self) -> None:
         self._ensure_group()
         self.logger.info(
-            "Запуск воркера %s (group=%s consumer=%s)", self.source_stream, self.group, self.consumer
+            f"Запуск воркера {self.name}",
+            worker=self.name,
+            stream=self.source_stream,
+            group=self.group,
+            consumer=self.consumer,
         )
         async with trio.open_nursery() as nursery:
             nursery.start_soon(self._reclaimer_loop)
@@ -477,7 +503,7 @@ class EmbedderWorkerWrapper(RedisWorker):
         try:
             await self._process_batch(batch)
         except Exception as exc:
-            self.logger.exception("Ошибка обработки батча: %s", exc)
+            self.logger.exception("Ошибка обработки батча", error=exc)
             # возвращаем сообщения в очередь на retry
             for message in batch:
                 self.redis.xadd(
@@ -489,6 +515,7 @@ class EmbedderWorkerWrapper(RedisWorker):
                 self.redis.xack(self.source_stream, self.group, message["message_id"])
 
     async def _process_batch(self, batch: list[Mapping[str, str]]) -> None:
+        batch_started_at = perf_counter()
         process_entries: list[tuple[Mapping[str, str], str | None]] = []
         skipped = 0
         for message in batch:
@@ -501,15 +528,21 @@ class EmbedderWorkerWrapper(RedisWorker):
 
         if not process_entries:
             if skipped:
-                self.logger.info("Пропущено %d сообщений для эмбеддинга (уже обработаны)", skipped)
+                self.logger.info(
+                    "Пропущены сообщения для эмбеддинга",
+                    skipped=skipped,
+                )
             return
 
         messages = [entry[0] for entry in process_entries]
         # Логируем начало эмбеддинга для каждого документа в батче
         for msg in messages:
             self.logger.info(
-                "Начало эмбеддинга: tenant_id=%s document_id=%s job_id=%s uri=%s",
-                msg.get("tenant_id", ""), msg.get("document_id", ""), msg.get("job_id", ""), msg.get("uri", "")
+                "Начало эмбеддинга",
+                tenant_id=msg.get("tenant_id", ""),
+                document_id=msg.get("document_id", ""),
+                job_id=msg.get("job_id", ""),
+                uri=msg.get("uri", ""),
             )
         chunks_paths = [Path(msg["chunks_path"]) for msg in messages]
         # Чтение с диска и эмбеддинг выполняем вне event loop
@@ -548,11 +581,19 @@ class EmbedderWorkerWrapper(RedisWorker):
             self.redis.xack(self.source_stream, self.group, message["message_id"])
             # Логируем завершение эмбеддинга для каждого документа
             self.logger.info(
-                "Эмбеддинг завершён: tenant_id=%s document_id=%s job_id=%s uri=%s vectors=%d",
-                message.get("tenant_id", ""), message.get("document_id", ""), message.get("job_id", ""), message.get("uri", ""), len(embedded_subset)
+                "Эмбеддинг завершён",
+                tenant_id=message.get("tenant_id", ""),
+                document_id=message.get("document_id", ""),
+                job_id=message.get("job_id", ""),
+                uri=message.get("uri", ""),
+                vectors=len(embedded_subset),
             )
+        elapsed_s, elapsed_fields = _elapsed_info(batch_started_at)
         self.logger.info(
-            "Эмбеддинг завершён: jobs=%s vectors=%d", [msg["job_id"] for msg in messages], total_vectors
+            f"Эмбеддинг батча завершён за {elapsed_s:.3f} c",
+            jobs=[msg["job_id"] for msg in messages],
+            vectors=total_vectors,
+            **elapsed_fields,
         )
 
     async def process_message(self, message_id: str, fields: Mapping[str, str]) -> ProcessOutcome:
@@ -585,15 +626,24 @@ class IndexerWorkerWrapper(RedisWorker):
             raise RuntimeError("stage_locked")
         try:
             self.logger.info(
-                "Начало индексации: tenant_id=%s document_id=%s job_id=%s uri=%s",
-                tenant_id, document_id, job_id, uri
+                "Начало индексации",
+                tenant_id=tenant_id,
+                document_id=document_id,
+                job_id=job_id,
+                uri=uri,
             )
             embedded_path = Path(fields["embedded_path"])
             embedded = await trio.to_thread.run_sync(_load_pickle, embedded_path)
             await trio.to_thread.run_sync(self.worker.process, embedded)
+            elapsed_s, elapsed_fields = _elapsed_info(started_at)
             self.logger.info(
-                "Индексация завершена: tenant_id=%s document_id=%s job_id=%s uri=%s vectors=%d",
-                tenant_id, document_id, job_id, uri, len(embedded)
+                f"Индексация завершена за {elapsed_s:.3f} c",
+                tenant_id=tenant_id,
+                document_id=document_id,
+                job_id=job_id,
+                uri=uri,
+                vectors=len(embedded),
+                **elapsed_fields,
             )
             _cleanup_job_dir(job_id)
             return ProcessOutcome(
@@ -628,7 +678,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="RAG worker runner")
     parser.add_argument("--stage", required=True, choices=["convert", "chunk", "embed", "index"])
     args = parser.parse_args()
-    _setup_logging()
+    setup_logging()
     trio.run(_run_stage, args.stage)
 
 

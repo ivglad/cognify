@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 from functools import lru_cache
-import logging
 from time import perf_counter
 
 import redis
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from fastapi import Request
+from loguru import logger
 
 from config import get_config
 from embed import load_embedding_provider
@@ -40,6 +40,8 @@ class AppSettings(BaseSettings):
     redis_job_ttl_seconds: int = 7 * 24 * 3600
     redis_max_attempts: int = 3
     redis_retry_delay_seconds: float = 5.0
+    log_level: str = "INFO"
+    log_format: str = "text"  # json | text
     uploads_dir: str = "/app/uploads"
     upload_max_size_mb: int = 512
     upload_allowed_types: str | None = None
@@ -122,7 +124,6 @@ def get_stream_settings() -> dict[str, str | int | float]:
 
 async def get_pipeline_timings(request: Request):
     """Измеряет длительность обработки запроса и пишет агрегированную статистику."""
-    logger = logging.getLogger("uvicorn.error")
     timings: dict[str, float] = {}
     started_at = perf_counter()
     ok = True
@@ -136,9 +137,19 @@ async def get_pipeline_timings(request: Request):
     finally:
         timings["total"] = perf_counter() - started_at
         # Логируем суммарную статистику по запросу в структурированном формате
-        logger.info({
-            "event": "pipeline_summary",
-            "durations_sec": {k: round(v, 3) for k, v in timings.items()},
-            "ok": ok,
-            "path": request.url.path,
-        } | ({"error": error_message} if not ok else {}))
+        durations_sec = {k: round(v, 3) for k, v in timings.items()}
+        total_s = durations_sec.get("total")
+        parts: list[str] = []
+        if total_s is not None:
+            parts.append(f"total={total_s} c")
+        for key in ("search", "rerank", "llm"):
+            value = durations_sec.get(key)
+            if value is not None:
+                parts.append(f"{key}={value} c")
+        summary = ", ".join(parts) if parts else "нет данных"
+        logger.bind(path=request.url.path).info(
+            f"Суммарные тайминги по запросу: {summary}",
+            durations_sec=durations_sec,
+            ok=ok,
+            error=error_message,
+        )

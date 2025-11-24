@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import logging
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,8 +10,7 @@ from docling_core.types.doc import BoundingBox, DoclingDocument, FloatingMeta, T
 from openpyxl import load_workbook
 from openpyxl.worksheet.worksheet import Worksheet
 
-
-logger = logging.getLogger(__name__)
+from loguru import logger
 
 
 @dataclass(slots=True)
@@ -34,7 +32,7 @@ def enhance_excel_tables(document: DoclingDocument, source_uri: str) -> dict[str
     дальше будут добавлены в chunk.metadata, но не попадут в chunk.text.
     """
 
-    logger.info("Docling excel_enhancer: обработка документа uri=%s", source_uri)
+    logger.info("Docling excel_enhancer: обработка документа", uri=source_uri)
 
     # Разрешаем локальный путь к файлу
     source_path = _resolve_local_path(source_uri)

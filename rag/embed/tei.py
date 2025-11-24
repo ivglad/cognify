@@ -5,7 +5,7 @@ from typing import Any, Iterable, Mapping, Sequence
 
 import httpx
 import time
-import logging
+from loguru import logger
 
 from core.interfaces import EmbeddingProvider
 from collections import OrderedDict
@@ -24,7 +24,6 @@ _DEFAULT_TOKEN_MARGIN = 32
 _DEFAULT_PROMPT_OVERHEAD_TOKENS: Mapping[str, int] = {"query": 32}
 
 
-logger = logging.getLogger(__name__)
 
 
 class _TokenizerService:
@@ -269,31 +268,27 @@ class TEIEmbeddingProvider(EmbeddingProvider):
                 # Усечение каждого текста до гарантированного лимита TEI.
                 truncated_text, truncated_tokens = self._tokenizer.truncate_text(text, per_item_limit)
                 logger.warning(
-                    (
-                        "Чанк был усечён до лимита токенов перед отправкой в TEI: index=%d raw_tokens=%d "
-                        "truncated_tokens=%d limit=%d len_before=%d len_after=%d prompt=%s"
-                    ),
-                    idx,
-                    token_count,
-                    truncated_tokens,
-                    per_item_limit,
-                    len(text),
-                    len(truncated_text),
-                    prompt_name or "",
+                    "Чанк был усечён до лимита токенов перед отправкой в TEI: index={idx} raw_tokens={token_count} "
+                    "truncated_tokens={truncated_tokens} limit={per_item_limit} len_before={len_before} len_after={len_after} prompt={prompt_name}",
+                    idx=idx,
+                    token_count=token_count,
+                    truncated_tokens=truncated_tokens,
+                    per_item_limit=per_item_limit,
+                    len_before=len(text),
+                    len_after=len(truncated_text),
+                    prompt_name=prompt_name or "",
                 )
                 current_text = truncated_text
                 current_tokens = truncated_tokens
             if current_tokens > per_item_limit:
                 logger.error(
-                    (
-                        "Чанк превышает лимит токенов после усечения: index=%d truncated_tokens=%d "
-                        "limit=%d prompt=%s snippet=%s"
-                    ),
-                    idx,
-                    current_tokens,
-                    per_item_limit,
-                    prompt_name or "",
-                    repr(current_text[:80]),
+                    "Чанк превышает лимит токенов после усечения: index={idx} truncated_tokens={current_tokens} "
+                    "limit={per_item_limit} prompt={prompt_name} snippet={snippet}",
+                    idx=idx,
+                    current_tokens=current_tokens,
+                    per_item_limit=per_item_limit,
+                    prompt_name=prompt_name or "",
+                    snippet=repr(current_text[:80]),
                 )
                 raise ValueError(
                     (
@@ -312,19 +307,17 @@ class TEIEmbeddingProvider(EmbeddingProvider):
             item_tokens = token_count + overhead
             if item_tokens + safety_margin > max_tokens:
                 logger.error(
-                    (
-                        "Чанк превышает лимит токенов: index=%d raw_tokens=%d overhead=%d "
-                        "margin=%d total_with_margin=%d max_tokens=%d len=%d prompt=%s snippet=%s"
-                    ),
-                    idx,
-                    token_count,
-                    overhead,
-                    safety_margin,
-                    item_tokens + safety_margin,
-                    max_tokens,
-                    len(text),
-                    prompt_name or "",
-                    repr(text[:80]),
+                    "Чанк превышает лимит токенов: index={idx} raw_tokens={token_count} overhead={overhead} "
+                    "margin={safety_margin} total_with_margin={total_with_margin} max_tokens={max_tokens} len={len} prompt={prompt_name} snippet={snippet}",
+                    idx=idx,
+                    token_count=token_count,
+                    overhead=overhead,
+                    safety_margin=safety_margin,
+                    total_with_margin=item_tokens + safety_margin,
+                    max_tokens=max_tokens,
+                    len=len(text),
+                    prompt_name=prompt_name or "",
+                    snippet=repr(text[:80]),
                 )
                 raise ValueError(
                     f"Чанк #{idx} превышает лимит токенов модели TEI (tokens={item_tokens}, len={len(text)})"
@@ -355,10 +348,23 @@ class TEIEmbeddingProvider(EmbeddingProvider):
                 return response
             except httpx.HTTPError as exc:
                 last_error = exc
+                logger.warning(
+                    "TEI недоступен, повтор запроса",
+                    endpoint=endpoint,
+                    attempt=attempt,
+                    max_attempts=_RETRY_ATTEMPTS,
+                    error=str(exc),
+                )
                 if attempt == _RETRY_ATTEMPTS:
                     break
                 delay = _RETRY_DELAY_SECONDS * (2 ** (attempt - 1))
                 time.sleep(delay)
+        logger.error(
+            "TEI недоступен после повторов",
+            endpoint=endpoint,
+            attempts=_RETRY_ATTEMPTS,
+            error=str(last_error) if last_error else None,
+        )
         raise RuntimeError("TEI недоступен для обработки запроса") from last_error
 
     def _build_payload(self, batch: list[str], prompt_name: str | None) -> dict[str, Any]:

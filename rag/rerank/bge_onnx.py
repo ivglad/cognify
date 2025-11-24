@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import logging
+from loguru import logger
 import math
 import os
 import re
@@ -16,7 +16,6 @@ from tokenizers import Tokenizer
 from core.interfaces import Reranker
 from core.types import RetrievalResult
 
-logger = logging.getLogger(__name__)
 
 
 @dataclass(slots=True)

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import logging
+from loguru import logger
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -28,7 +28,6 @@ from utils.page_size import extract_page_size
 from core.types import DocumentSource, NormalizedDocument
 
 
-logger = logging.getLogger(__name__)
 
 
 _GRADE_ORDER: list[str] = [
@@ -352,7 +351,7 @@ class DoclingConverterPlugin(Converter):
         try:
             return enhance_excel_tables(document, source_uri)
         except Exception:  # noqa: BLE001
-            logging.getLogger(__name__).warning("Не удалось обогатить Excel-таблицы", exc_info=True)
+            logger.warning("Не удалось обогатить Excel-таблицы", exc_info=True)
         return {}
 
     def _looks_like_excel(self, source_uri: str, document: Any) -> bool:
@@ -572,12 +571,12 @@ class DoclingConverterPlugin(Converter):
         extra_parts = " ".join(f"{key}={value}" for key, value in extra.items())
         extra_suffix = f" {extra_parts}" if extra_parts else ""
         logger.info(
-            "Docling этап %s завершён: tenant_id=%s document_id=%s uri=%s%s",
-            stage,
-            source.tenant_id,
-            source.document_id,
-            source.uri,
-            extra_suffix,
+            "Docling этап {stage} завершён: tenant_id={tenant_id} document_id={document_id} uri={uri}{extra_suffix}",
+            stage=stage,
+            tenant_id=source.tenant_id,
+            document_id=source.document_id,
+            uri=source.uri,
+            extra_suffix=extra_suffix,
         )
 
     def _build_metadata(
