@@ -4,11 +4,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
-    VENV_PATH=/app/.venv \
-    VIRTUAL_ENV=/app/.venv \
+    VENV_PATH=/opt/venv \
+    VIRTUAL_ENV=/opt/venv \
     UV_HTTP_TIMEOUT=600
 
-ENV PATH="$VENV_PATH/bin:$PATH"
+ENV PATH="$VIRTUAL_ENV/bin:$PATH"
 
 WORKDIR /app
 

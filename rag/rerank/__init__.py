@@ -6,8 +6,8 @@ from typing import Any, Mapping, Tuple
 from core.interfaces import Reranker
 
 _RERANKER_REGISTRY: Mapping[str, str] = {
-    "passthrough": "rag.rerank.passthrough:PassthroughReranker",
-    "bge_onnx": "rag.rerank.bge_onnx:BGEOnnxReranker",
+    "passthrough": "rerank.passthrough:PassthroughReranker",
+    "bge_onnx": "rerank.bge_onnx:BGEOnnxReranker",
 }
 
 

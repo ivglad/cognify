@@ -126,7 +126,6 @@ services:
       ENABLE_INDEX: "true"
     volumes:
       - ./rag:/app:delegated
-
       - rag_data:/app/data
       - rag_uploads:/app/uploads
       - models_cache:/cache
@@ -267,4 +266,3 @@ volumes:
   rag_data:
   rag_uploads:
   models_cache:
-  reranker_models: # Отдельный volume для кеша моделей реранкера

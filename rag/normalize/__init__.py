@@ -6,7 +6,7 @@ from typing import Any, Mapping, Tuple
 from core.interfaces import Normalizer
 
 _NORMALIZER_REGISTRY: Mapping[str, str] = {
-    "default": "rag.normalize.default:DefaultNormalizer",
+    "default": "normalize.default:DefaultNormalizer",
 }
 
 

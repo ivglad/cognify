@@ -51,9 +51,6 @@ async def answer(
     # Формируем контекстный текст для LLM с богатой метаинформацией
     context_text = "\n\n".join(_format_context_entry(item) for item in contexts)
     
-    logger = logging.getLogger("uvicorn.error")
-    logger.info({"event": "ответ_контекст", "context": context_text})
-    
     # Создаём промпт для LLM с инструкциями и контекстом
     prompt = (
         "Ты — умный помощник по поиску по документам. Рассуждай шаг за шагом для ответа на вопрос. "

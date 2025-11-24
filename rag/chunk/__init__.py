@@ -6,7 +6,7 @@ from typing import Any, Mapping, Tuple
 from core.interfaces import Chunker
 
 _PLUGIN_REGISTRY: Mapping[str, str] = {
-    "docling": "rag.chunk.docling:DoclingHybridChunkerPlugin",
+    "docling": "chunk.docling:DoclingHybridChunkerPlugin",
 }
 
 

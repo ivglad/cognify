@@ -6,7 +6,7 @@ from typing import Any, Mapping, Tuple
 from core.interfaces import LLMProvider
 
 _LLM_REGISTRY: Mapping[str, str] = {
-    "yandex": "rag.llm.yandex:YandexLLMProvider",
+    "yandex": "llm.yandex:YandexLLMProvider",
 }
 
 

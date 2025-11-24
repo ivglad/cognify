@@ -6,8 +6,8 @@ from typing import Any, Mapping, Tuple
 from core.interfaces import VectorDBAdapter
 
 _ADAPTER_REGISTRY: Mapping[str, str] = {
-    "qdrant": "rag.index.qdrant:QdrantVectorDBAdapter",
-    "infinity": "rag.index.infinity:InfinityVectorDBAdapter",
+    "qdrant": "index.qdrant:QdrantVectorDBAdapter",
+    "infinity": "index.infinity:InfinityVectorDBAdapter",
 }
 
 
