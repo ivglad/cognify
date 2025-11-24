@@ -10,7 +10,7 @@ converter:
     use_cls: false
 
 embedding_provider:
-  batch_size: 24  # 16–64; зависит от VRAM
+  batch_size: 4  # 4–64; зависит от VRAM
   use_gpu: true
   use_sparse: true
   sparse_batch_size: 128  # 64–256; зависит от RAM
@@ -21,6 +21,11 @@ embedding_provider:
   query_prompt_name: Retrieval-query
   document_prompt_name: Retrieval-document
   sparse_model: Qdrant/bm25
+
+reranker:
+  runtime: cuda
+  batch_size: 24  # GPU: можно увеличить батч для лучшей производительности
+  candidate_pool: 64
 
 workers:
   convert:

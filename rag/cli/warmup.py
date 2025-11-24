@@ -1,9 +1,6 @@
 from __future__ import annotations
 
 # Мини-прогрев моделей, чтобы исключить холодный старт на первом запросе.
-# Логика:
-# 1) Эмбеддер (dense + sparse)
-# 2) Токенизатор для Docling chunker (если указан в конфиге)
 
 import os
 import shutil
@@ -56,6 +53,8 @@ def _prefetch_sentence_transformer_repo() -> None:
     """Предварительно загружает репозиторий Sentence Transformer в кэш."""
     cfg: Mapping[str, Any] = dict(get_app_config())
     emb = dict(cfg.get("embedding_provider") or {})
+    if str(emb.get("name") or "") == "tei":
+        return
     model_id = emb.get("model_id")
     if not model_id:
         return
@@ -65,6 +64,67 @@ def _prefetch_sentence_transformer_repo() -> None:
         import os
         os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
         snapshot_download(repo_id=str(model_id), local_files_only=False)
+
+
+def _prefetch_reranker() -> None:
+    """Загружает модель и токенизатор реранкера BGE ONNX в локальный кеш."""
+    cfg: Mapping[str, Any] = dict(get_app_config())
+    rerank = dict(cfg.get("reranker") or {})
+    if str(rerank.get("name") or "") != "bge_onnx":
+        return
+
+    repo_id = rerank.get("repo_id")
+    model_dir = rerank.get("model_dir")
+    model_filename = rerank.get("model_filename", "model.onnx")
+    subfolder = rerank.get("subfolder")
+    hub_cache = rerank.get("hub_cache_dir")
+
+    tokenizer_dir = rerank.get("tokenizer_dir")
+    tokenizer_filename = rerank.get("tokenizer_filename", "tokenizer.json")
+    tokenizer_repo_id = rerank.get("tokenizer_repo_id") or repo_id
+    tokenizer_subfolder = rerank.get("tokenizer_subfolder") or None
+
+    if not repo_id:
+        return
+
+    try:
+        from huggingface_hub import hf_hub_download
+    except ImportError:
+        logger.warning(
+            "huggingface_hub отсутствует — пропускаю префетч реранкера"
+        )
+        return
+
+    if model_dir:
+        model_path = Path(model_dir, model_filename)
+    else:
+        model_path = Path(model_filename)
+
+    # Скачиваем модель, если файл отсутствует в volume
+    if not model_path.exists():
+        model_path.parent.mkdir(parents=True, exist_ok=True)
+        downloaded_model = hf_hub_download(
+            repo_id=str(repo_id),
+            filename=str(model_filename),
+            subfolder=subfolder,
+            cache_dir=str(hub_cache) if hub_cache else None,
+        )
+        shutil.copy2(downloaded_model, model_path)
+
+    if tokenizer_dir:
+        tokenizer_path = Path(tokenizer_dir, tokenizer_filename)
+    else:
+        tokenizer_path = Path(tokenizer_filename)
+
+    if tokenizer_repo_id and not tokenizer_path.exists():
+        tokenizer_path.parent.mkdir(parents=True, exist_ok=True)
+        downloaded_tokenizer = hf_hub_download(
+            repo_id=str(tokenizer_repo_id),
+            filename=str(tokenizer_filename),
+            subfolder=tokenizer_subfolder,
+            cache_dir=str(hub_cache) if hub_cache else None,
+        )
+        shutil.copy2(downloaded_tokenizer, tokenizer_path)
 
 
 def _prefetch_rapidocr_models() -> None:
@@ -168,6 +228,7 @@ def main() -> None:
         "hf_repo": _prefetch_sentence_transformer_repo,
         "docling_core": _prefetch_docling_core_models,
         "rapidocr": _prefetch_rapidocr_models,
+        "reranker": _prefetch_reranker,
     }
     init_tasks = {
         "embedder": _warmup_embedder,
@@ -176,16 +237,15 @@ def main() -> None:
 
     # Если задачи не заданы, используем сохранённое поведение: только префетч всего
     if not tasks:
-        prefetch_tasks["hf_repo"]()
-        prefetch_tasks["docling_core"]()
-        prefetch_tasks["rapidocr"]()
+        for task in ("hf_repo", "docling_core", "rapidocr", "reranker"):
+            prefetch_tasks[task]()
         if mode == "full":
             init_tasks["embedder"]()
             init_tasks["tokenizer"]()
         return
 
     # Выполняем только выбранные задачи
-    for name in ("hf_repo", "docling_core", "rapidocr"):
+    for name in ("hf_repo", "docling_core", "rapidocr", "reranker"):
         if name in tasks:
             prefetch_tasks[name]()
 

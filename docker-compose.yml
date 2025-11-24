@@ -112,27 +112,31 @@ services:
     build:
       context: .
       dockerfile: docker/rag/Dockerfile
-      target: runtime-${RAG_RUNTIME:-cpu}
-    gpus: all
+      target: runtime-${RAG_RUNTIME:-gpu}
+    gpus: ${RAG_RUNTIME_GPUS:-all}
     env_file:
       - ./.env
       - ./rag/.env
     environment:
-      RAG_RUNTIME: ${RAG_RUNTIME:-cpu}
+      RAG_RUNTIME: ${RAG_RUNTIME:-gpu}
       RUN_API: "true"
       ENABLE_CONVERT: "true"
       ENABLE_CHUNK: "true"
       ENABLE_EMBED: "true"
       ENABLE_INDEX: "true"
     volumes:
+      - ./rag:/app/rag:delegated
       - ./rag/config:/app/rag/config
-      - models_cache:/cache
       - rag_data:/app/data
       - rag_uploads:/app/uploads
-      - ./rag:/app/rag:delegated
+      - models_cache:/cache
     depends_on:
-      - redis
-      - qdrant
+      # tei:
+      #   condition: service_healthy
+      redis:
+        condition: service_started
+      qdrant:
+        condition: service_started
     networks:
       default-network:
         aliases:
@@ -142,6 +146,30 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+  tei:
+    image: ghcr.io/huggingface/text-embeddings-inference:cuda-1.8.1
+    restart: unless-stopped
+    command:
+      - "--model-id"
+      - "${TEI_MODEL_ID:-google/embeddinggemma-300m}"
+      - "--dtype"
+      - "float32"
+    gpus: ${RAG_RUNTIME_GPUS:-all}
+    env_file:
+      - ./rag/.env
+    volumes:
+      - models_cache:/cache/huggingface
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - "wget -qO- http://localhost:80/health > /dev/null"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - default-network
 
   db:
     build:
@@ -171,7 +199,7 @@ services:
           memory: 8G
 
   qdrant:
-    image: qdrant/qdrant:v1.15
+    image: qdrant/qdrant:v1.16
     container_name: qdrant-${DOCKER_PROJECT_NAME:-default}
     restart: unless-stopped
     volumes:
@@ -235,7 +263,8 @@ volumes:
   backend_vendor:
   backend_bootstrap_cache:
   qdrant_data:
+  redis_data:
   rag_data:
   rag_uploads:
   models_cache:
-  redis_data:
+  reranker_models: # Отдельный volume для кеша моделей реранкера

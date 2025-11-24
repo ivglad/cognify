@@ -10,7 +10,7 @@ converter:
     use_cls: false
 
 embedding_provider:
-  batch_size: 16  # 12–16; зависит от RAM/CPU
+  batch_size: 4  # 4–16; зависит от RAM/CPU
   use_gpu: false
   use_sparse: true
   sparse_batch_size: 64  # 32–128; зависит от RAM/CPU
@@ -21,6 +21,12 @@ embedding_provider:
   query_prompt_name: Retrieval-query
   document_prompt_name: Retrieval-document
   sparse_model: Qdrant/bm25
+
+reranker:
+  batch_size: 16  # CPU: уменьшаем батч, чтобы снизить нагрузку на память
+  candidate_pool: 48  # CPU: чуть меньше кандидатов для экономии времени
+  intra_op_threads: 1
+  inter_op_threads: 1
 
 workers:
   convert:

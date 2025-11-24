@@ -7,6 +7,7 @@ from rag.core.interfaces import EmbeddingProvider
 
 _PROVIDER_REGISTRY: Mapping[str, str] = {
     "sentence_transformers": "rag.embed.sentence_transformers:SentenceTransformersEmbeddingProvider",
+    "tei": "rag.embed.tei:TEIEmbeddingProvider",
 }
 
 

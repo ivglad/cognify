@@ -25,6 +25,9 @@ async def search(
     reranker=Depends(deps.get_reranker),
 ) -> schemas.SearchResponse:
     """Выполняет гибридный поиск документов с использованием векторов и переупорядочивания."""
+    app_config = deps.get_app_config()
+    vector_db_config = app_config.get("vector_db", {}) if isinstance(app_config, dict) else {}
+
     with timed(timings, "search"):
         results, normalized_query, _limit = await search_service.execute_search_async(
             request=request,
@@ -32,6 +35,7 @@ async def search(
             normalizer=normalizer,
             embedding_provider=embedding_provider,
             vector_db=vector_db,
+            vector_db_config=vector_db_config,
         )
 
     context_limit = request.context_limit or settings.answer_context_limit

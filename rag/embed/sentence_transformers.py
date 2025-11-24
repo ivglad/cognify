@@ -138,8 +138,3 @@ class SentenceTransformersEmbeddingProvider(EmbeddingProvider):
                 batch_size=self._sparse_batch_size,
             )
         return self._sparse_model
-
-
-def create_embedding_provider(options: dict[str, Any] | None = None) -> SentenceTransformersEmbeddingProvider:
-    """Создаёт провайдер эмбеддингов с опциями."""
-    return SentenceTransformersEmbeddingProvider(options)

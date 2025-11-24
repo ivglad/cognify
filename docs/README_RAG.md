@@ -46,7 +46,12 @@ flowchart TB
 
 - `converter`: имя плагина конвертации. По умолчанию `docling` (`rag/convert/docling.py`).
 - `chunker`: имя плагина чанкинга. По умолчанию `docling` (`rag/chunk/docling.py`).
-- `embedding_provider`: провайдер эмбеддингов. По умолчанию `sentence_transformers` с моделью `google/embeddinggemma-300M`; при `use_sparse=true` — используется `fastembed` (например, `Qdrant/bm25`).
+  - `tokenizer.model_id`: `google/embeddinggemma-300m` (динамически синхронизируется с лимитом `tokenizer.max_tokens`).
+  - `context_limit`: 2048 — верхний лимит текста, включая запас под подсказки.
+  - `chunk_tokens`: 512 — целевой размер чанка (регулируется под TEI-лимиты токенов).
+  - `token_headroom`: 200 — запас на промпты и служебные токены.
+  - `serializer`: Docling-опции постобработки, например `image_placeholder`.
+- `embedding_provider`: провайдер эмбеддингов. По умолчанию `tei` (`rag/embed/tei.py`) — контейнер с Hugging Face Text Embeddings Inference, доступный по HTTP (`TEI_BASE_URL`) и использующий модель `google/embeddinggemma-300m`. При включённом `use_sparse=true` дополнительно загружается `fastembed` (например, `Qdrant/bm25`). Локальная альтернатива — `sentence_transformers` (используется при выборе соответствующего имени).
 - `vector_db`: адаптер векторной БД (`qdrant`/`infinity`), параметры коллекции/размерности/весов и `fusion` (RRF).
 - `normalizer`: нормализация текста (по умолчанию `default`).
 - `reranker`: реранк результатов (по умолчанию `passthrough`).
@@ -56,13 +61,14 @@ flowchart TB
 - `HF_HOME=/cache/huggingface`, `HUGGINGFACE_HUB_CACHE=/cache/huggingface`, `SENTENCE_TRANSFORMERS_HOME=/cache/huggingface/sentence-transformers` — единый каталог кэша, примонтирован как volume `hf_cache` во все RAG-сервисы.
 - `HF_HUB_ENABLE_HF_TRANSFER=0` — отключает rust-переносчик Hugging Face при проблемах с TLS/прокси.
 - `FASTEMBED_CACHE_PATH=/cache/huggingface/fastembed` — кэш моделей fastembed (BM25 и др.) в том же volume.
+- Параметры TEI: `TEI_BASE_URL`, `TEI_MODEL_ID`, `TEI_VERIFY_SSL`, `TEI_NORMALIZE` и `TEI_ENDPOINT` — управляют HTTP-доступом Text Embeddings Inference и выбранной моделью. Размерность dense-вектора синхронизируется переменной `VECTOR_DENSE_DIMENSIONS`.
 
 Загрузка и кэш конфигурации выполняет `get_config()` в `rag/config/__init__.py`.
 
 ### Прогрев моделей
 
-- Скрипт `rag/cli/warmup.py` предзагружает dense и sparse-модели (SentenceTransformers + FastEmbed) и токенизатор Docling. Он запускается в entrypoint `docker/rag/entrypoint.sh` перед стартом `uvicorn` и может быть вызван вручную командой `docker compose run --rm rag python -m rag.cli.warmup`.
-- Приложение `rag/api/__init__.py` дополнительно прогревает провайдер в хук `startup`, чтобы исключить задержку инициализации при первом запросе `/search` или `/answer`.
+- Скрипт `rag/cli/warmup.py` предзагружает dense и sparse-модели (SentenceTransformers + FastEmbed) и токенизатор Docling. При выборе TEI-провайдера загрузка SentenceTransformers пропускается — за прогрев отвечает сам сервис TEI. Скрипт запускается в entrypoint `docker/rag/entrypoint.sh` перед стартом `uvicorn` и может быть вызван вручную командой `docker compose run --rm rag python -m rag.cli.warmup`.
+- При использовании TEI контейнеру требуется до 4 минут на загрузку модели (во время старта сервис возвращает ошибки 503/422). Перед запросами к RAG убедитесь, что `docker compose logs tei` показывает «Model loaded» или healthcheck `/health` отвечает `200`. Для локальной модели прогрев выполняет CLI.
 
 ## Ограничения текущей версии
 
@@ -158,7 +164,7 @@ flowchart TB
 
 - Конвертеры — `rag/convert/__init__.py` (по умолчанию `DoclingConverterPlugin` из `rag/convert/docling.py`).
 - Чанкеры — `rag/chunk/__init__.py` (по умолчанию `DoclingHybridChunkerPlugin` из `rag/chunk/docling.py`).
-- Провайдер эмбеддингов — `rag/embed/__init__.py` (доступен `SentenceTransformersEmbeddingProvider` в `rag/embed/sentence_transformers.py`).
+- Провайдер эмбеддингов — `rag/embed/__init__.py` (доступны `SentenceTransformersEmbeddingProvider` и `TEIEmbeddingProvider` в `rag/embed/sentence_transformers.py` и `rag/embed/tei.py`).
 - Нормализатор — `rag/normalize/__init__.py` (реализация `DefaultNormalizer` в `rag/normalize/default.py`).
 - Реранкер — `rag/rerank/__init__.py` (реализация `PassthroughReranker` в `rag/rerank/passthrough.py`).
 - LLM — `rag/llm/__init__.py` (реализация `YandexLLMProvider` в `rag/llm/yandex.py`).
@@ -224,6 +230,7 @@ flowchart TB
 Сервисы см. `docker-compose.yml`:
 
 - `rag` — единый контейнер с HTTP API и всеми воркерами пайплайна (convert, chunk, embed, index).
+- `tei` — обёртка над Hugging Face Text Embeddings Inference (может требовать GPU), отдаёт dense-эмбеддинги через HTTP.
 - `qdrant` и/или `infinity` — векторная БД.
 - `redis` — стримы событий.
 - `nginx` — публичная точка входа.
@@ -297,6 +304,7 @@ docker compose logs -f rag
 - `RAG_UPLOAD_MAX_SIZE_MB` — лимит размера загружаемого файла (по умолчанию `512`).
 - `RAG_UPLOAD_ALLOWED_TYPES` — список разрешённых расширений (через запятую), например:
   `pdf,docx,pptx,xlsx,html,htm,md,asciidoc,adoc,csv,vtt,xml,png,jpg,jpeg,tiff,tif,wav,mp3`.
+- `TEI_BASE_URL`, `TEI_MODEL_ID`, `TEI_ENDPOINT`, `TEI_VERIFY_SSL`, `TEI_NORMALIZE` — настройки сервиса Text Embeddings Inference; `VECTOR_DENSE_DIMENSIONS` должно совпадать с размерностью выбранной модели.
 
 Laravel-сервис (`backend/`) — административная/доменных данных часть, интегрируется через HTTP с `rag` и хранит бизнес-данные. На горячем пути поискового запроса не участвует (по текущей архитектуре), что позволяет масштабировать RAG независимо.
 

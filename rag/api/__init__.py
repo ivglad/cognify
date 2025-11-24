@@ -26,29 +26,6 @@ def create_app() -> FastAPI:
     # Метрики Prometheus
     Instrumentator().instrument(app).expose(app, endpoint="/metrics")
 
-    @app.on_event("startup")
-    async def _warmup_models() -> None:
-        """
-        Warmup эмбеддингов в этом же процессе, чтобы исключить холодный старт.
-        """
-        from rag.api.deps import get_embedding_provider
-
-        logger = logging.getLogger("uvicorn.error")
-        try:
-            import asyncio
-            provider = get_embedding_provider()
-            _ = await asyncio.to_thread(provider.embed_query, ["warmup"])  # type: ignore[arg-type]
-            if hasattr(provider, "embed_sparse"):
-                try:
-                    await asyncio.to_thread(provider.embed_sparse, ["warmup"])  # type: ignore[attr-defined]
-                except Exception:  # pragma: no cover
-                    logger.warning({
-                        "event": "разогрев_разреженный_пропущен",
-                        "component": "embedding_provider",
-                    })
-            logger.info({"event": "разогрев_завершён", "component": "embedding_provider"})
-        except Exception as exc:  # pragma: no cover
-            logger.warning({"event": "разогрев_пропущен", "component": "embedding_provider", "error": repr(exc)})
     return app
 
 
