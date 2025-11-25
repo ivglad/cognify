@@ -35,11 +35,6 @@ return [
         ],
     ],
 
-    'dedoc' => [
-        'url' => env('DEDOC_URL', 'http://localhost:1231'),
-        'timeout' => env('DEDOC_TIMEOUT', 300),
-    ],
-
     'yandex' => [
         'api_key' => env('YANDEX_API_KEY'),
         'folder_id' => env('YANDEX_FOLDER_ID'),

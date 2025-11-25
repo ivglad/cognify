@@ -1,3 +1,0 @@
-include dedoc/api/static/*/*
-include dedoc/readers/pdf_reader/pdf_txtlayer_reader/tabbypdf/jars/*
-include docs/*

@@ -1,6 +1,0 @@
-.idea
-.git
-bin
-lib
-pyvenv.cfg
-.gitlab-ci.yml
