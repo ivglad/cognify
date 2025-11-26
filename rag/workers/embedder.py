@@ -1,3 +1,5 @@
+"""Воркер для создания эмбеддингов чанков."""
+
 from __future__ import annotations
 
 from typing import Any, Mapping, Sequence
@@ -9,13 +11,29 @@ from core.types import EmbeddedChunk, Chunk
 
 
 class EmbedderWorker:
-    """Воркер для создания эмбеддингов чанков."""
+    """
+    Воркер для создания эмбеддингов чанков.
+
+    Использует HTTP-клиент для запросов к API, где загружена модель BGE-M3.
+    """
+
     def __init__(self, config_path: str | None = None) -> None:
+        """
+        Инициализирует воркер эмбеддингов.
+
+        Args:
+            config_path: Путь к файлу конфигурации
+        """
         config = get_config(config_path)
-        entry: Any = config.get(
-            "embedding_provider",
-            {"name": "sentence_transformers"},
-        )
+
+        # Используем worker_embedding_provider (HTTP клиент к API)
+        entry: Any = config.get("worker_embedding_provider")
+        if entry is None:
+            raise ValueError(
+                "Отсутствует конфигурация worker_embedding_provider. "
+                "Воркер должен использовать HTTP-клиент для запросов к API."
+            )
+
         self._provider: EmbeddingProvider = load_embedding_provider(entry)
 
     def process(self, chunks: Sequence[Chunk]) -> list[EmbeddedChunk]:

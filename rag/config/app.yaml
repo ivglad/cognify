@@ -1,21 +1,21 @@
 # Базовая конфигурация RAG-сервиса
 converter:
   name: docling
-  max_pages: 1000  # Макс. страниц; 1000+ для больших томов
+  max_pages: 1000 # Макс. страниц; 1000+ для больших томов
   max_file_size: 104857600 # 100 МБ; 100–200 МБ типично
-  min_mean_grade: FAIR  # POOR | FAIR | GOOD | EXCELLENT
-  min_low_grade: POOR  # POOR | FAIR | GOOD | EXCELLENT
+  min_mean_grade: FAIR # POOR | FAIR | GOOD | EXCELLENT
+  min_low_grade: POOR # POOR | FAIR | GOOD | EXCELLENT
   generate_page_images: true
   generate_picture_images: false
   generate_table_images: false
-  images_scale: 1.4  # 1.0–2.0; выше для точности OCR, больше VRAM
+  images_scale: 1.4 # 1.0–2.0; выше для точности OCR, больше VRAM
   accelerator:
-    device: cuda  # auto | cpu | cuda
+    device: cuda # auto | cpu | cuda
   ocr:
     engine: rapidocr
-    backend: onnxruntime  # onnxruntime | openvino | paddle | torch
+    backend: onnxruntime # onnxruntime | openvino | paddle | torch
     use_cls: false
-    text_score: 0.5  # 0.3–0.7; порог уверенности OCR
+    text_score: 0.5 # 0.3–0.7; порог уверенности OCR
     det_model_path: ${oc.env:RAPID_OCR_MODELS_DIR,/cache/rapidocr}/monkt/detection/v5/det.onnx
     rec_model_path: ${oc.env:RAPID_OCR_MODELS_DIR,/cache/rapidocr}/monkt/languages/eslav/rec.onnx
     rec_keys_path: ${oc.env:RAPID_OCR_MODELS_DIR,/cache/rapidocr}/monkt/languages/eslav/dict.txt
@@ -31,47 +31,44 @@ chunker:
   tokenizer:
     model_id: google/embeddinggemma-300m
     max_tokens: 512
-  context_limit: 768  # общий лимит контекста (chunk_tokens + token_headroom + зазор)
-  chunk_tokens: 512  # 128–768; больше контекст, меньше чанков
-  token_headroom: 200  # 100–200; запас для промптов
+  context_limit: 768 # общий лимит контекста (chunk_tokens + token_headroom + зазор)
+  chunk_tokens: 512 # 128–768; больше контекст, меньше чанков
+  token_headroom: 200 # 100–200; запас для промптов
   merge_peers: false # true | false; объединение соседних чанков (при false чанки разрезаются кастомным разделителем - приоритет)
   serializer:
     enabled: true
-    triplet_tables: false  # true для triplet-представления таблиц
+    triplet_tables: false # true для triplet-представления таблиц
     markdown_params:
       separator: "\n"
       image_placeholder: ""
 
+# Провайдер эмбеддингов для API (загружает модель в VRAM)
+# device и use_fp16 определяются профилем (gpu.yaml / cpu.yaml)
 embedding_provider:
-  name: tei
-  base_url: ${oc.env:TEI_BASE_URL,"http://tei:80"}
-  model_id: ${oc.env:TEI_MODEL_ID,"google/embeddinggemma-300m"}
-  batch_size: 4  # 4–64; зависит от нагрузки
-  timeout: 20  # таймаут HTTP-запроса к TEI, сек
-  verify_ssl: ${oc.env:TEI_VERIFY_SSL,true}
-  normalize: ${oc.env:TEI_NORMALIZE,true}
-  endpoint: ${oc.env:TEI_ENDPOINT,"/embed"}
-  dimensions: ${oc.env:VECTOR_DENSE_DIMENSIONS,768} # 512 | 768 ; размерность модели
-  max_request_tokens: 2048  # лимит модели TEI на суммарные токены в запросе
-  token_margin: 32  # запас на расхождения токенизации
-  query_prompt_name: query
-  document_prompt_name: document
-  document_prompt_template: "title: {title} | text: "
-  document_default_title: none
-  use_sparse: true
-  sparse_model: Qdrant/bm25
-  sparse_batch_size: 64  # 32–256; зависит от RAM/CPU
+  name: bge_m3
+  model_id: ${oc.env:EMBED_MODEL_ID,"BAAI/bge-m3"}
+  batch_size: 12
+  max_length: 8192
+
+# Провайдер эмбеддингов для воркеров (HTTP-клиент к API)
+# Воркеры не загружают модель — используют API через HTTP
+worker_embedding_provider:
+  name: http
+  base_url: ${oc.env:EMBED_API_URL,"http://localhost:8000"}
+  endpoint: /embed
+  timeout: 60
+  batch_size: 32
 
 vector_db:
-  name: qdrant  # qdrant | infinity
+  name: qdrant # qdrant | infinity
   collection: chunks
-  dense_dim: ${oc.env:VECTOR_DENSE_DIMENSIONS,768}  # 512 | 768; размерность модели
+  dense_dim: ${oc.env:VECTOR_DENSE_DIMENSIONS,1024} # 1024 для BGE-M3
   use_sparse: true
-  dense_weight: 1.0  # 0.1–2.0; вес dense-векторов
-  sparse_weight: 1.0  # 0.1–2.0; вес sparse-векторов
+  dense_weight: 1.0 # 0.1–2.0; вес dense-векторов
+  sparse_weight: 1.0 # 0.1–2.0; вес sparse-векторов
   fusion:
-    type: rrf  # rrf | rrf_scaled | relative_score_fusion
-    k: 60  # 30–100; параметр RRF
+    type: rrf # rrf | rrf_scaled | relative_score_fusion
+    k: 60 # 30–100; параметр RRF
   boosts:
     - key: metadata.page_name
       weight: 0.5
@@ -90,7 +87,7 @@ reranker:
   hub_cache_dir: ${oc.env:RAG_RERANKER_HUB_CACHE_DIR,/cache/huggingface}
   tokenizer_dir: ${oc.env:RAG_RERANKER_TOKENIZER_DIR,/cache/reranker/bge_tokenizer}
   tokenizer_filename: ${oc.env:RAG_RERANKER_TOKENIZER_FILE,tokenizer.json}
-  runtime: ${oc.env:RAG_RUNTIME,cuda}  # cpu | cuda; определяет провайдер onnxruntime
+  runtime: ${oc.env:RAG_RUNTIME,cuda} # cpu | cuda; определяет провайдер onnxruntime
   batch_size: ${oc.env:int:RAG_RERANKER_BATCH_SIZE,32}
   max_length: ${oc.env:int:RAG_RERANKER_MAX_LENGTH,512}
   candidate_pool: ${oc.env:int:RAG_RERANKER_CANDIDATE_POOL,64}
@@ -98,32 +95,32 @@ reranker:
   timeout_ms: ${oc.env:int:RAG_RERANKER_TIMEOUT_MS,3000}
   intra_op_threads: ${oc.env:int:RAG_RERANKER_INTRA_THREADS,1}
   inter_op_threads: ${oc.env:int:RAG_RERANKER_INTER_THREADS,1}
-  
+
 llm_provider:
   name: yandex
-  model: gpt-oss-120b  # gpt-oss-120b | yandexgpt
-  compat: openai  # openai (или удалить для нативного API)
+  model: gpt-oss-120b # gpt-oss-120b | yandexgpt
+  compat: openai # openai (или удалить для нативного API)
   base_url: https://llm.api.cloud.yandex.net/v1
-  temperature: 0.1  # 0.0–1.0; ниже для детерминизма
-  reasoning_effort: medium  # low | medium | high
+  temperature: 0.1 # 0.0–1.0; ниже для детерминизма
+  reasoning_effort: medium # low | medium | high
 
 workers:
   convert:
     enabled: true
-    concurrency: 1  # 1–4; зависит от CPU/GPU
+    concurrency: 1 # 1–4; зависит от CPU/GPU
   chunk:
     enabled: true
-    concurrency: 1  # 1–4; зависит от CPU
+    concurrency: 1 # 1–4; зависит от CPU
   embed:
     enabled: true
     concurrency: 1
-    batch_size: 8  # 4–64; синхронизировано с embedding_provider
-    batch_max_latency_ms: 100  # 50–200; ниже для скорости
+    batch_size: 8 # 4–64; синхронизировано с embedding_provider
+    batch_max_latency_ms: 100 # 50–200; ниже для скорости
   index:
     enabled: true
-    concurrency: 1  # 1–4; зависит от CPU и БД
+    concurrency: 1 # 1–4; зависит от CPU и БД
 
 runtime:
-  lock_ttl_seconds: 300  # 60–1800; TTL локов стадий
-  reclaimer_min_idle_ms: 330000  # 60000–3600000; min-idle для reclaim
-  reclaimer_interval_seconds: 30  # 10–300; периодичность reclaim
+  lock_ttl_seconds: 300 # 60–1800; TTL локов стадий
+  reclaimer_min_idle_ms: 330000 # 60000–3600000; min-idle для reclaim
+  reclaimer_interval_seconds: 30 # 10–300; периодичность reclaim

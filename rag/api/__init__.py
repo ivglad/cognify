@@ -1,15 +1,39 @@
+"""FastAPI приложение RAG API."""
+
 from __future__ import annotations
 
-from fastapi import FastAPI
+from contextlib import asynccontextmanager
+from typing import AsyncIterator
+
+from fastapi import FastAPI, HTTPException, Request
+from loguru import logger
 from prometheus_fastapi_instrumentator import Instrumentator
 
-from api.routes import create_router
 from api.middleware import RequestContextMiddleware
+from api.routes import create_router
 from core.logging import setup_logging
 
-
-# Настраиваем логирование сразу при импорте модуля, чтобы перехватить логи Uvicorn
 setup_logging()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """
+    Управляет жизненным циклом приложения.
+    
+    При старте прогревает все модели для исключения холодного старта.
+    """
+    from api.warmup import warmup_all
+
+    logger.info("Прогрев моделей...")
+    warmup_all()
+    app.state.ready = True
+    logger.info("API готов к работе")
+
+    yield
+
+    app.state.ready = False
+    logger.info("API завершает работу")
 
 
 def create_app() -> FastAPI:
@@ -21,15 +45,23 @@ def create_app() -> FastAPI:
         docs_url="/docs",
         redoc_url="/redoc",
         openapi_url="/openapi.json",
+        lifespan=lifespan,
     )
 
-    @app.get("/health", tags=["system"], summary="Проверка состояния сервиса")
+    # Liveness probe — процесс жив
+    @app.get("/health", tags=["system"], summary="Liveness probe")
     def health_check() -> dict[str, str]:
         return {"status": "ok"}
 
+    # Readiness probe — модели загружены, готов принимать трафик
+    @app.get("/ready", tags=["system"], summary="Readiness probe")
+    def readiness_check(request: Request) -> dict[str, str]:
+        if not getattr(request.app.state, "ready", False):
+            raise HTTPException(status_code=503, detail="Service not ready")
+        return {"status": "ready"}
+
     app.add_middleware(RequestContextMiddleware)
     app.include_router(create_router())
-    # Метрики Prometheus
     Instrumentator().instrument(app).expose(app, endpoint="/metrics")
 
     return app

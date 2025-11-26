@@ -51,29 +51,30 @@ flowchart TB
   - `chunk_tokens`: 512 — целевой размер чанка (регулируется под TEI-лимиты токенов).
   - `token_headroom`: 200 — запас на промпты и служебные токены.
   - `serializer`: Docling-опции постобработки, например `image_placeholder`.
-- `embedding_provider`: провайдер эмбеддингов. По умолчанию `tei` (`rag/embed/tei.py`) — контейнер с Hugging Face Text Embeddings Inference, доступный по HTTP (`TEI_BASE_URL`) и использующий модель `google/embeddinggemma-300m`. При включённом `use_sparse=true` дополнительно загружается `fastembed` (например, `Qdrant/bm25`). Локальная альтернатива — `sentence_transformers` (используется при выборе соответствующего имени).
+- `embedding_provider`: провайдер эмбеддингов. Используется `bge_m3` (`rag/embed/bge_m3.py`) — модель BAAI/bge-m3, поддерживает dense и sparse (лексические веса) эмбеддинги. Размерность dense-вектора 1024.
+- `worker_embedding_provider`: HTTP-клиент для воркеров (`rag/embed/http_client.py`). Воркеры не загружают модель — отправляют запросы к API.
 - `vector_db`: адаптер векторной БД (`qdrant`/`infinity`), параметры коллекции/размерности/весов и `fusion` (RRF).
 - `normalizer`: нормализация текста (по умолчанию `default`).
 - `reranker`: реранк результатов (по умолчанию `passthrough`).
 - `llm_provider`: поставщик LLM (по умолчанию `yandex`).
 
 Переменные окружения для кэша моделей (`rag/.env`):
-- `HF_HOME=/cache/huggingface`, `HUGGINGFACE_HUB_CACHE=/cache/huggingface`, `SENTENCE_TRANSFORMERS_HOME=/cache/huggingface/sentence-transformers` — единый каталог кэша, примонтирован как volume `hf_cache` во все RAG-сервисы.
+- `HF_HOME=/cache/huggingface`, `HUGGINGFACE_HUB_CACHE=/cache/huggingface` — единый каталог кэша, примонтирован как volume `models_cache`.
 - `HF_HUB_ENABLE_HF_TRANSFER=0` — отключает rust-переносчик Hugging Face при проблемах с TLS/прокси.
-- `FASTEMBED_CACHE_PATH=/cache/huggingface/fastembed` — кэш моделей fastembed (BM25 и др.) в том же volume.
-- Параметры TEI: `TEI_BASE_URL`, `TEI_MODEL_ID`, `TEI_VERIFY_SSL`, `TEI_NORMALIZE` и `TEI_ENDPOINT` — управляют HTTP-доступом Text Embeddings Inference и выбранной моделью. Размерность dense-вектора синхронизируется переменной `VECTOR_DENSE_DIMENSIONS`.
+- `EMBED_MODEL_ID` — идентификатор модели BGE-M3 (по умолчанию `BAAI/bge-m3`).
+- `VECTOR_DENSE_DIMENSIONS=1024` — размерность dense-вектора.
 
 Загрузка и кэш конфигурации выполняет `get_config()` в `rag/config/__init__.py`.
 
 ### Прогрев моделей
 
-- Скрипт `rag/cli/warmup.py` предзагружает dense и sparse-модели (SentenceTransformers + FastEmbed) и токенизатор Docling. При выборе TEI-провайдера загрузка SentenceTransformers пропускается — за прогрев отвечает сам сервис TEI. Скрипт запускается в entrypoint `docker/rag/entrypoint.sh` перед стартом `uvicorn` и может быть вызван вручную командой `docker compose run --rm rag python -m rag.cli.warmup`.
-- При использовании TEI контейнеру требуется до 4 минут на загрузку модели (во время старта сервис возвращает ошибки 503/422). Перед запросами к RAG убедитесь, что `docker compose logs tei` показывает «Model loaded» или healthcheck `/health` отвечает `200`. Для локальной модели прогрев выполняет CLI.
+- Скрипт `rag/cli/warmup.py` скачивает модели в кэш (prefetch) при старте контейнера через `entrypoint.sh`.
+- Прогрев модели BGE-M3 выполняется при старте API через lifespan-хук.
 
 ## Ограничения текущей версии
 
 - **Векторные адаптеры** — Qdrant и Infinity.
-- **Провайдеры эмбеддингов** — только Sentence Transformers (google/embeddinggemma-300M, при включённом `use_sparse` возвращает sparse-вектора).
+- **Провайдеры эмбеддингов** — BGE-M3 (dense + sparse лексические веса).
 - **LLM провайдеры** — только Yandex.
 - **Конвертеры** — только Docling.
 - **Чанкеры** — только Docling Hybrid.
@@ -164,7 +165,7 @@ flowchart TB
 
 - Конвертеры — `rag/convert/__init__.py` (по умолчанию `DoclingConverterPlugin` из `rag/convert/docling.py`).
 - Чанкеры — `rag/chunk/__init__.py` (по умолчанию `DoclingHybridChunkerPlugin` из `rag/chunk/docling.py`).
-- Провайдер эмбеддингов — `rag/embed/__init__.py` (доступны `SentenceTransformersEmbeddingProvider` и `TEIEmbeddingProvider` в `rag/embed/sentence_transformers.py` и `rag/embed/tei.py`).
+- Провайдер эмбеддингов — `rag/embed/__init__.py` (BGE-M3 в `rag/embed/bge_m3.py`, HTTP-клиент в `rag/embed/http_client.py`).
 - Нормализатор — `rag/normalize/__init__.py` (реализация `DefaultNormalizer` в `rag/normalize/default.py`).
 - Реранкер — `rag/rerank/__init__.py` (реализация `PassthroughReranker` в `rag/rerank/passthrough.py`).
 - LLM — `rag/llm/__init__.py` (реализация `YandexLLMProvider` в `rag/llm/yandex.py`).
@@ -382,7 +383,7 @@ Laravel-сервис (`backend/`) — административная/доме�
 ## Ограничения текущей версии
 
 - **Векторные адаптеры** — Только Qdrant и Infinity.
-- **Провайдеры эмбеддингов** — Только Sentence Transformers и FastEmbed.
+- **Провайдеры эмбеддингов** — Только BGE-M3.
 - **LLM провайдеры** — Только Yandex и Stub.
 - **Конвертеры** — Только Docling.
 - **Чанкеры** — Только Docling Hybrid.

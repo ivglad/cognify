@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ENABLED=${WARMUP_ENABLED:-1}
-MODE=${WARMUP_MODE:-prefetch}
-TASKS=${WARMUP_TASKS:-}
+PREFETCH_ENABLED=${PREFETCH_ENABLED:-1}
+PREFETCH_TASKS=${PREFETCH_TASKS:-}
 
 normalize_flag() {
   local raw_value="${1:-true}"
@@ -26,20 +25,21 @@ export ENABLE_CHUNK="$(normalize_flag "${ENABLE_CHUNK:-true}")"
 export ENABLE_EMBED="$(normalize_flag "${ENABLE_EMBED:-true}")"
 export ENABLE_INDEX="$(normalize_flag "${ENABLE_INDEX:-true}")"
 
-case "${ENABLED,,}" in
+# Prefetch — скачивание моделей в кэш до запуска сервисов
+case "${PREFETCH_ENABLED,,}" in
   1|true|yes|on)
-    echo "[entrypoint] Warmup enabled (mode=${MODE}, tasks='${TASKS}')"
-    if ! python -m cli.warmup; then
-      echo "[entrypoint] Warmup failed or not required, continuing..."
+    echo "[entrypoint] Prefetch enabled (tasks='${PREFETCH_TASKS}')"
+    if ! python -m cli.prefetch; then
+      echo "[entrypoint] Prefetch failed, continuing..."
     fi
     ;;
   0|false|no|off)
-    echo "[entrypoint] Warmup disabled"
+    echo "[entrypoint] Prefetch disabled"
     ;;
   *)
-    echo "[entrypoint] Warmup enabled by default (mode=${MODE}, tasks='${TASKS}')"
-    if ! python -m cli.warmup; then
-      echo "[entrypoint] Warmup failed or not required, continuing..."
+    echo "[entrypoint] Prefetch enabled by default"
+    if ! python -m cli.prefetch; then
+      echo "[entrypoint] Prefetch failed, continuing..."
     fi
     ;;
 esac

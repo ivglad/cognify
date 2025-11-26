@@ -401,6 +401,7 @@ class ChunkerWorkerWrapper(RedisWorker):
         tenant_id = fields["tenant_id"]
         document_id = fields["document_id"]
         uri = fields.get("uri", "")
+        started_at = perf_counter()
         lock_key = f"lock:{self.name}:{tenant_id}:{document_id}"
         lock_val = message_id
         acquired = self.redis.set(lock_key, lock_val, nx=True, ex=self.lock_ttl_seconds)
@@ -619,6 +620,7 @@ class IndexerWorkerWrapper(RedisWorker):
         tenant_id = fields["tenant_id"]
         document_id = fields["document_id"]
         uri = fields.get("uri", "")
+        started_at = perf_counter()
         lock_key = f"lock:{self.name}:{tenant_id}:{document_id}"
         lock_val = message_id
         acquired = self.redis.set(lock_key, lock_val, nx=True, ex=self.lock_ttl_seconds)
