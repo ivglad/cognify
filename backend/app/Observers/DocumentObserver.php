@@ -3,6 +3,9 @@
 namespace App\Observers;
 
 use App\Models\Document;
+use App\Jobs\PublishDocumentToRag;
+use Filament\Notifications\Notification;
+use Illuminate\Support\Facades\Log;
 
 class DocumentObserver
 {
@@ -11,8 +14,14 @@ class DocumentObserver
      */
     public function created(Document $document): void
     {
-        //
+        PublishDocumentToRag::dispatch($document);
+        
+        Notification::make()
+            ->info()
+            ->body('Документ отправлен на обработку')
+            ->send();
     }
+
 
     /**
      * Handle the Document "updated" event.
