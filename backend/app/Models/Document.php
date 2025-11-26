@@ -18,10 +18,7 @@ class Document extends Model implements HasMedia
     protected $fillable = [
         'name',
         'user_id',
-        'processing_status',
-        'parsed_content',
-        'processing_error',
-        'processed_at',
+        'content_hash',
         'rag_document_id',
         'rag_job_id',
         'rag_status',
@@ -30,8 +27,6 @@ class Document extends Model implements HasMedia
     ];
 
     protected $casts = [
-        'parsed_content' => 'array',
-        'processed_at' => 'datetime',
         'rag_indexed_at' => 'datetime',
     ];
 

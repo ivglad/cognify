@@ -13,8 +13,19 @@ return new class extends Migration
     {
         Schema::create('documents', function (Blueprint $table) {
             $table->id();
-            $table->string("name")->required();
+            $table->string('name')->required();
             $table->foreignId('user_id')->required()->index();
+            
+            // File metadata
+            $table->string('content_hash')->nullable()->unique()->index();
+            
+            // RAG integration fields
+            $table->string('rag_document_id')->nullable()->index();
+            $table->string('rag_job_id')->nullable()->index();
+            $table->string('rag_status')->default('pending')->index();
+            $table->text('rag_error')->nullable();
+            $table->timestamp('rag_indexed_at')->nullable();
+            
             $table->timestamps();
         });
     }
