@@ -49,7 +49,7 @@ cd backend
 ```
 
 ```bash
-php artisan composer install
+composer install
 ```
 
 ```bash
@@ -62,10 +62,6 @@ cp .env.example .env
 
 ```bash
 php artisan key:generate
-```
-
-```bash
-composer run dev
 ```
 
 ```bash
