@@ -9,18 +9,16 @@ converter:
     use_rec: true
     use_cls: false
 
+# Настройки BGE-M3 для CPU
 embedding_provider:
-  batch_size: 4  # 4–16; зависит от RAM/CPU
-  use_gpu: false
-  use_sparse: true
-  sparse_batch_size: 64  # 32–128; зависит от RAM/CPU
-  truncate_dim: null
-  similarity_fn_name: null
-  document_prompt_template: "title: {title} | text: "
-  document_default_title: none
-  query_prompt_name: Retrieval-query
-  document_prompt_name: Retrieval-document
-  sparse_model: Qdrant/bm25
+  batch_size: 4  # 2–8; зависит от RAM/CPU
+  use_fp16: false
+  device: cpu
+
+# HTTP-клиент для воркеров
+worker_embedding_provider:
+  batch_size: 16
+  timeout: 120
 
 reranker:
   batch_size: 16  # CPU: уменьшаем батч, чтобы снизить нагрузку на память

@@ -13,8 +13,6 @@ dependencies = [
   "httpx>=0.27",
   "qdrant-client>=1.16",
   "infinity-sdk>=0.6.5",
-  "sentence-transformers>=3.0",
-  "fastembed>=0.3",
   "rapidocr>=3.4.2,<3.5",
   "onnxruntime>=1.23",
   "omegaconf>=2.3",
@@ -29,6 +27,8 @@ dependencies = [
   "openai>=1.44",
   "trio>=0.32",
   "loguru>=0.7.3",
+  "FlagEmbedding>=1.2",
+  "peft>=0.11",
 ]
 
 [project.optional-dependencies]

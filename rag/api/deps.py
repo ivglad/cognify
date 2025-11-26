@@ -64,7 +64,7 @@ def get_app_config() -> dict:
 def get_embedding_provider() -> EmbeddingProvider:
     """Создаёт и кэширует провайдера эмбеддингов согласно конфигурации."""
     config = get_app_config()
-    entry = config.get("embedding_provider", {"name": "sentence_transformers"})
+    entry = config.get("embedding_provider", {"name": "bge_m3"})
     return load_embedding_provider(entry)
 
 

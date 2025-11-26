@@ -9,18 +9,16 @@ converter:
     use_rec: true
     use_cls: false
 
+# Настройки BGE-M3 для GPU
 embedding_provider:
-  batch_size: 4  # 4–64; зависит от VRAM
-  use_gpu: true
-  use_sparse: true
-  sparse_batch_size: 128  # 64–256; зависит от RAM
-  truncate_dim: null
-  similarity_fn_name: null
-  document_prompt_template: "title: {title} | text: "
-  document_default_title: none
-  query_prompt_name: Retrieval-query
-  document_prompt_name: Retrieval-document
-  sparse_model: Qdrant/bm25
+  device: cuda
+  use_fp16: true
+  batch_size: 12
+
+# HTTP-клиент для воркеров
+worker_embedding_provider:
+  batch_size: 32
+  timeout: 60
 
 reranker:
   runtime: cuda
