@@ -59,8 +59,14 @@ class DoclingHybridChunkerPlugin(Chunker):
         docling_tokenizer: BaseTokenizer | None = None
         model_id = tokenizer_opts.get("model_id")
         if model_id:
-            tokenizer_kwargs = {"trust_remote_code": True}
-            hf_tokenizer = AutoTokenizer.from_pretrained(model_id, **tokenizer_kwargs)
+            # Force local files only to prevent network requests
+            tokenizer_kwargs = {"trust_remote_code": True, "local_files_only": True}
+            try:
+                hf_tokenizer = AutoTokenizer.from_pretrained(model_id, **tokenizer_kwargs)
+            except Exception:
+                # Fallback if for some reason offline fails (though prefetch should have handled it)
+                tokenizer_kwargs["local_files_only"] = False
+                hf_tokenizer = AutoTokenizer.from_pretrained(model_id, **tokenizer_kwargs)
 
             max_tokens_hint = tokenizer_opts.get("max_tokens")
             if max_tokens_hint is not None:

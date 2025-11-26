@@ -20,6 +20,90 @@ from api.deps import get_app_config
 from docling.utils.model_downloader import download_models
 
 
+def _ensure_model_snapshot(repo_id: str) -> None:
+    """
+    Гарантирует наличие снапшота модели.
+    
+    Сначала пытается найти локально (silent mode).
+    Если не найдено — скачивает с логированием.
+    """
+    try:
+        snapshot_download(repo_id=repo_id, local_files_only=True)
+        logger.info(f"Модель {repo_id} найдена в кэше.")
+        return
+    except Exception:
+        pass  # Не найдено локально
+
+    logger.info(f"Загрузка {repo_id}...")
+    try:
+        snapshot_download(repo_id=repo_id, local_files_only=False)
+    except Exception:
+        # Fallback: отключаем HF transfer при ошибке
+        os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
+        snapshot_download(repo_id=repo_id, local_files_only=False)
+
+
+def _ensure_file_download(
+    repo_id: str,
+    filename: str,
+    target_path: Path,
+    subfolder: str | None = None,
+    cache_dir: str | None = None,
+) -> None:
+    """
+    Гарантирует наличие конкретного файла.
+    
+    Если файла нет по target_path:
+    1. Ищет в кэше HF.
+    2. Если нет в кэше — скачивает.
+    3. Копирует из кэша в target_path.
+    """
+    if target_path.exists():
+        return
+
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    
+    downloaded_path: str | None = None
+
+    # 1. Пробуем найти в кэше HF без сети
+    try:
+        downloaded_path = hf_hub_download(
+            repo_id=repo_id,
+            filename=filename,
+            subfolder=subfolder,
+            cache_dir=cache_dir,
+            local_files_only=True
+        )
+    except Exception:
+        pass
+
+    # 2. Если не нашли — скачиваем
+    if not downloaded_path:
+        logger.info(f"Скачивание файла {filename} из {repo_id}...")
+        try:
+            downloaded_path = hf_hub_download(
+                repo_id=repo_id,
+                filename=filename,
+                subfolder=subfolder,
+                cache_dir=cache_dir,
+                local_files_only=False
+            )
+        except Exception:
+             # Fallback без HF Transfer
+             os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
+             downloaded_path = hf_hub_download(
+                repo_id=repo_id,
+                filename=filename,
+                subfolder=subfolder,
+                cache_dir=cache_dir,
+                local_files_only=False
+            )
+            
+    # 3. Копируем
+    if downloaded_path:
+        shutil.copy2(downloaded_path, target_path)
+
+
 def prefetch_bge_m3() -> None:
     """Скачивает модель BGE-M3 в кэш HuggingFace."""
     cfg: Mapping[str, Any] = dict(get_app_config())
@@ -29,13 +113,7 @@ def prefetch_bge_m3() -> None:
         return
 
     model_id = str(emb.get("model_id", "BAAI/bge-m3"))
-    logger.info("Prefetch BGE-M3", model_id=model_id)
-
-    try:
-        snapshot_download(repo_id=model_id, local_files_only=False)
-    except Exception:
-        os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
-        snapshot_download(repo_id=model_id, local_files_only=False)
+    _ensure_model_snapshot(model_id)
 
 
 def prefetch_reranker() -> None:
@@ -46,53 +124,47 @@ def prefetch_reranker() -> None:
     if str(rerank.get("name") or "") != "bge_onnx":
         return
 
-    repo_id = rerank.get("repo_id")
+    repo_id = str(rerank.get("repo_id"))
     if not repo_id:
         return
 
     model_dir = rerank.get("model_dir")
-    model_filename = rerank.get("model_filename", "model.onnx")
+    model_filename = str(rerank.get("model_filename", "model.onnx"))
     subfolder = rerank.get("subfolder")
-    hub_cache = rerank.get("hub_cache_dir")
+    hub_cache = str(rerank.get("hub_cache_dir")) if rerank.get("hub_cache_dir") else None
 
     tokenizer_dir = rerank.get("tokenizer_dir")
-    tokenizer_filename = rerank.get("tokenizer_filename", "tokenizer.json")
-    tokenizer_repo_id = rerank.get("tokenizer_repo_id") or repo_id
+    tokenizer_filename = str(rerank.get("tokenizer_filename", "tokenizer.json"))
+    tokenizer_repo_id = str(rerank.get("tokenizer_repo_id") or repo_id)
     tokenizer_subfolder = rerank.get("tokenizer_subfolder") or None
+
+    # Пути к целевым файлам
+    model_path = Path(model_dir, model_filename) if model_dir else Path(model_filename)
+    tokenizer_path = Path(tokenizer_dir, tokenizer_filename) if tokenizer_dir else Path(tokenizer_filename)
+
+    if model_path.exists() and tokenizer_path.exists():
+        logger.info(f"Реранкер {repo_id} найден в кэше.")
+        return
 
     logger.info("Prefetch реранкера", repo_id=repo_id)
 
-    # Скачиваем модель
-    if model_dir:
-        model_path = Path(model_dir, model_filename)
-    else:
-        model_path = Path(model_filename)
+    # Обеспечиваем наличие модели
+    _ensure_file_download(
+        repo_id=repo_id,
+        filename=model_filename,
+        target_path=model_path,
+        subfolder=str(subfolder) if subfolder else None,
+        cache_dir=hub_cache,
+    )
 
-    if not model_path.exists():
-        model_path.parent.mkdir(parents=True, exist_ok=True)
-        downloaded_model = hf_hub_download(
-            repo_id=str(repo_id),
-            filename=str(model_filename),
-            subfolder=subfolder,
-            cache_dir=str(hub_cache) if hub_cache else None,
-        )
-        shutil.copy2(downloaded_model, model_path)
-
-    # Скачиваем токенизатор
-    if tokenizer_dir:
-        tokenizer_path = Path(tokenizer_dir, tokenizer_filename)
-    else:
-        tokenizer_path = Path(tokenizer_filename)
-
-    if tokenizer_repo_id and not tokenizer_path.exists():
-        tokenizer_path.parent.mkdir(parents=True, exist_ok=True)
-        downloaded_tokenizer = hf_hub_download(
-            repo_id=str(tokenizer_repo_id),
-            filename=str(tokenizer_filename),
-            subfolder=tokenizer_subfolder,
-            cache_dir=str(hub_cache) if hub_cache else None,
-        )
-        shutil.copy2(downloaded_tokenizer, tokenizer_path)
+    # Обеспечиваем наличие токенизатора
+    _ensure_file_download(
+        repo_id=tokenizer_repo_id,
+        filename=tokenizer_filename,
+        target_path=tokenizer_path,
+        subfolder=str(tokenizer_subfolder) if tokenizer_subfolder else None,
+        cache_dir=hub_cache,
+    )
 
 
 def prefetch_tokenizer() -> None:
@@ -105,17 +177,15 @@ def prefetch_tokenizer() -> None:
     if not model_id:
         return
 
-    logger.info("Prefetch токенизатора", model_id=model_id)
+    # Скачиваем/проверяем снапшот
+    _ensure_model_snapshot(str(model_id))
 
+    # Прогрев токенизатора (загрузка в память CPU)
     try:
-        snapshot_download(repo_id=str(model_id), local_files_only=False)
-    except Exception:
-        os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
-        snapshot_download(repo_id=str(model_id), local_files_only=False)
-
-    # Прогрев токенизатора (загрузка в память CPU — быстрая операция)
-    tok = AutoTokenizer.from_pretrained(str(model_id))
-    tok.encode("warmup", add_special_tokens=False)
+        tok = AutoTokenizer.from_pretrained(str(model_id), local_files_only=True)
+        tok.encode("warmup", add_special_tokens=False)
+    except Exception as e:
+        logger.warning(f"Не удалось прогреть токенизатор {model_id}: {e}")
 
 
 def prefetch_rapidocr() -> None:
@@ -168,20 +238,13 @@ def prefetch_rapidocr() -> None:
         if local_path.exists():
             continue
 
-        local_path.parent.mkdir(parents=True, exist_ok=True)
-
-        try:
-            downloaded_path = hf_hub_download(
-                repo_id=str(entry_repo),
-                filename=str(entry_filename),
-                local_dir=str(local_path.parent),
-            )
-        except Exception:
-            continue
-
-        downloaded = Path(downloaded_path)
-        if downloaded.resolve() != local_path.resolve():
-            shutil.move(str(downloaded), str(local_path))
+        _ensure_file_download(
+            repo_id=str(entry_repo),
+            filename=str(entry_filename),
+            target_path=local_path,
+            # RapidOCR не использует subfolder в явном виде, но если он есть в конфиге - можно передать
+            # В текущей реализации subfolder=None, так как он зашит в filename
+        )
 
 
 def prefetch_docling_models() -> None:
@@ -190,9 +253,16 @@ def prefetch_docling_models() -> None:
     if not artifacts_dir:
         return
 
+    out_dir = Path(artifacts_dir).expanduser()
+    
+    # Проверяем наличие ключевой модели (layout)
+    layout_model = out_dir / "model_artifacts" / "layout" / "config.json"
+    if layout_model.exists():
+        logger.info("Docling модели найдены в кэше.")
+        return
+
     logger.info("Prefetch Docling models", path=artifacts_dir)
 
-    out_dir = Path(artifacts_dir).expanduser()
     try:
         download_models(
             output_dir=out_dir,

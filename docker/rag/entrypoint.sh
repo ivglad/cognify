@@ -44,4 +44,8 @@ case "${PREFETCH_ENABLED,,}" in
     ;;
 esac
 
+# Включаем оффлайн режим для HuggingFace после префетча,
+# если это явно не отключено через переменную окружения
+export HF_HUB_OFFLINE=${HF_HUB_OFFLINE:-1}
+
 exec "$@"

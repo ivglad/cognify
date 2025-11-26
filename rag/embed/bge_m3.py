@@ -56,10 +56,12 @@ class BGEM3EmbeddingProvider(EmbeddingProvider):
         )
 
         # Инициализация модели (use_fp16 значительно ускоряет инференс на GPU)
+        # Передаем local_files_only=True через kwargs, чтобы запретить сетевые запросы
         self._model = BGEM3FlagModel(
             self._model_id,
             use_fp16=self._use_fp16,
             device=self._device,
+            local_files_only=True,
         )
 
         # Кэшируем vocab для быстрой конвертации sparse токенов

@@ -29,7 +29,7 @@ converter:
 chunker:
   name: docling
   tokenizer:
-    model_id: google/embeddinggemma-300m
+    model_id: ${oc.env:EMBED_MODEL_ID,"BAAI/bge-m3"}
     max_tokens: 512
   context_limit: 768 # общий лимит контекста (chunk_tokens + token_headroom + зазор)
   chunk_tokens: 512 # 128–768; больше контекст, меньше чанков

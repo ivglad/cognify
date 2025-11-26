@@ -42,6 +42,22 @@ class InterceptHandler(logging.Handler):
         logger.opt(depth=depth, exception=record.exc_info).log(level, record.getMessage())
 
 
+class EndpointFilter(logging.Filter):
+    """
+    Фильтр для исключения логов определенных эндпоинтов.
+    
+    Используется для подавления шума от healthcheck'ов и метрик.
+    """
+    
+    def __init__(self, ignored_paths: Iterable[str] | None = None) -> None:
+        super().__init__()
+        self._ignored_paths = set(ignored_paths or [])
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        message = record.getMessage()
+        return not any(path in message for path in self._ignored_paths)
+
+
 def _clear_handlers(logger_names: Iterable[str]) -> None:
     """Удаляет хендлеры у указанных логгеров и включает propagate."""
 
@@ -57,6 +73,12 @@ def _configure_standard_logging(level: str) -> None:
     logging.root.handlers = []
     logging.root.setLevel(level)
     logging.basicConfig(handlers=[InterceptHandler()], level=0, force=True)
+    
+    # Фильтруем access logs для uvicorn
+    # Исключаем healthchecks и метрики из логов доступа
+    logging.getLogger("uvicorn.access").addFilter(
+        EndpointFilter(ignored_paths=["/ready", "/health", "/metrics"])
+    )
 
 
 def _add_compact_text_sink(level: str) -> None:
