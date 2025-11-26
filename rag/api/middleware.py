@@ -6,6 +6,10 @@ from starlette.responses import Response
 from loguru import logger
 
 
+# Пути healthcheck, которые не логируем как обычные запросы.
+_SKIP_LOG_PATHS = {"/health", "/ready"}
+
+
 class RequestContextMiddleware(BaseHTTPMiddleware):
     """
     Middleware для добавления контекста запроса в логи.
@@ -32,8 +36,8 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
                 process_time = time.perf_counter() - start_time
                 
                 # Логируем успешный запрос (замена access log)
-                # Не логируем healthcheck, чтобы не мусорить
-                if request.url.path != "/health":
+                # Не логируем healthcheck-и, чтобы не мусорить
+                if request.url.path not in _SKIP_LOG_PATHS:
                     request_logger.info(
                         "Запрос выполнен",
                         status_code=response.status_code,
