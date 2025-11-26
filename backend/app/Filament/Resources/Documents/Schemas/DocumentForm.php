@@ -22,6 +22,7 @@ class DocumentForm
                 SpatieMediaLibraryFileUpload::make('file')
                     ->label('Файл документа')
                     ->required()
+                    ->disk('documents')
                     ->collection('documents')
                     ->acceptedFileTypes([
                         'application/pdf',
