@@ -44,7 +44,19 @@ def warmup_reranker() -> None:
 
     # Пробный запрос для загрузки модели
     try:
-        reranker.rerank("warmup query", ["warmup document"])
+        from core.types import Chunk, RetrievalResult
+        
+        dummy_chunk = Chunk(
+            chunk_id="warmup",
+            document_id="warmup",
+            tenant_id="warmup",
+            text="warmup document",
+            modality="text",
+            metadata={}
+        )
+        dummy_result = RetrievalResult(chunk=dummy_chunk, score=1.0)
+        
+        reranker.rerank("warmup query", [dummy_result], limit=1)
     except Exception as e:
         logger.warning("Не удалось прогреть реранкер", error=str(e))
 

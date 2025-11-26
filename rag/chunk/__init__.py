@@ -33,9 +33,21 @@ def _import_symbol(path: str):
     return getattr(module, symbol)
 
 
+from functools import lru_cache
+import json
+
 def load_chunker(entry: Any) -> Chunker:
     """Загружает чанкер по имени или пути с опциями."""
     name, options = _split_entry(entry)
+    # Сериализуем опции в JSON для использования в качестве ключа кэша
+    options_key = json.dumps(options, sort_keys=True)
+    return _load_chunker_cached(name, options_key)
+
+
+@lru_cache(maxsize=1)
+def _load_chunker_cached(name: str, options_json: str) -> Chunker:
+    """Кэшированная функция загрузки чанкера."""
+    options = json.loads(options_json)
     target = _PLUGIN_REGISTRY.get(name, name)
     chunker_cls = _import_symbol(target)
     return chunker_cls(options)
