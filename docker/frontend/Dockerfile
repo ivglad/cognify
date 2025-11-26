@@ -13,7 +13,7 @@ RUN --mount=type=cache,target=/root/.npm \
 
 FROM node:22-alpine
 
-RUN apk add --no-cache tini curl shadow
+RUN apk add --no-cache tini curl shadow su-exec
 
 WORKDIR /var/www/frontend
 
@@ -23,8 +23,6 @@ COPY frontend/package*.json ./
 # Entrypoint для установки umask
 COPY docker/frontend/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
-
-USER node
 
 ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/entrypoint.sh"]
 

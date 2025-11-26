@@ -58,9 +58,12 @@ services:
       dockerfile: ./docker/frontend/Dockerfile
     container_name: frontend-${DOCKER_PROJECT_NAME:-default}
     restart: unless-stopped
-    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      PUID: "${HOST_UID:-1000}"
+      PGID: "${HOST_GID:-1000}"
     volumes:
       - ./frontend:/var/www/frontend
+      - frontend_node_modules:/var/www/frontend/node_modules
     env_file:
       - ./frontend/.env
     networks:
@@ -239,6 +242,7 @@ networks:
     driver: bridge
 
 volumes:
+  frontend_node_modules:
   backend_vendor:
   backend_bootstrap_cache:
   qdrant_data:
