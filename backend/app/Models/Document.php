@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\DocumentStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -28,6 +29,7 @@ class Document extends Model implements HasMedia
 
     protected $casts = [
         'rag_indexed_at' => 'datetime',
+        'rag_status' => DocumentStatus::class,
     ];
 
     public function user(): BelongsTo

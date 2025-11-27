@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Documents\Tables;
 
+use App\Enums\DocumentStatus;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
@@ -25,25 +26,22 @@ class DocumentsTable
                 TextColumn::make('rag_status')
                     ->label('Статус')
                     ->badge()
-                    ->color(fn (string $state): string => match ($state) {
-                        'pending' => 'gray',
-                        'uploaded' => 'warning',
-                        'converted' => 'info',
-                        'chunked' => 'info',
-                        'embedded' => 'info',
-                        'indexed' => 'success',
-                        'error' => 'danger',
-                        default => 'gray',
+                    ->color(fn (DocumentStatus $state): string => match ($state) {
+                        DocumentStatus::QUEUED      => 'gray',
+                        DocumentStatus::CONVERTED   => 'gray',
+                        DocumentStatus::CHUNKED     => 'gray',
+                        DocumentStatus::EMBEDDED    => 'gray',
+                        DocumentStatus::INDEXED     => 'success',
+                        DocumentStatus::ERROR       => 'danger',
                     })
-                    ->formatStateUsing(fn (string $state): string => match ($state) {
-                        'pending' => 'Ожидание',
-                        'uploaded' => 'Загружен',
-                        'converted' => 'Конвертирован',
-                        'chunked' => 'Разбит',
-                        'embedded' => 'Векторизован',
-                        'indexed' => 'Проиндексирован',
-                        'error' => 'Ошибка',
-                        default => $state,
+                    ->formatStateUsing(fn (DocumentStatus $state): string => match ($state) {
+                        DocumentStatus::QUEUED      => 'Ожидание',
+                        DocumentStatus::CONVERTED   => 'Ожидание',
+                        DocumentStatus::CHUNKED     => 'Ожидание',
+                        DocumentStatus::EMBEDDED    => 'Ожидание',
+                        DocumentStatus::INDEXED     => 'Обработан',
+                        DocumentStatus::ERROR       => 'Ошибка',
+                        default => (string) $state,
                     }),
                 TextColumn::make('created_at')
                     ->label('Создан')

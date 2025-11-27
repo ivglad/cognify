@@ -49,8 +49,7 @@ return [
 
         'documents' => [
             'driver' => 'local',
-            'root' => storage_path('app/private/documents'),
-            'url' => env('APP_URL').'/storage/documents',
+            'root' => storage_path('app/documents'),
             'visibility' => 'private',
             'throw' => false,
         ],
