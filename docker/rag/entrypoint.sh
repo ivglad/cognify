@@ -44,8 +44,22 @@ case "${PREFETCH_ENABLED,,}" in
     ;;
 esac
 
-# Включаем оффлайн режим для HuggingFace после префетча,
-# если это явно не отключено через переменную окружения
-export HF_HUB_OFFLINE=${HF_HUB_OFFLINE:-1}
+# Режим работы с HuggingFace Hub задаётся переменной RAG_HF_MODE
+#   offline — после префетча работаем только с локальным кэшем (HF_HUB_OFFLINE=1)
+#   online  — разрешаем сетевые запросы во время работы приложения
+RAG_HF_MODE=${RAG_HF_MODE:-offline}
+
+case "${RAG_HF_MODE,,}" in
+  offline)
+    export HF_HUB_OFFLINE=1
+    ;;
+  online)
+    unset HF_HUB_OFFLINE || true
+    ;;
+  *)
+    # Неизвестный режим — по умолчанию offline
+    export HF_HUB_OFFLINE=1
+    ;;
+esac
 
 exec "$@"
