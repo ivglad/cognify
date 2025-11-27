@@ -80,3 +80,36 @@ class AnswerResponse(BaseModel):
     """Ответ сгенерированный LLM на основе найденных документов."""
     answer: str
     contexts: List[SearchResultChunk]
+
+# Ingest API schemas
+class IngestRequest(BaseModel):
+    """Запрос на индексацию документа по URI."""
+    tenant_id: str = Field(min_length=1)
+    document_id: str = Field(min_length=1)
+    uri: str = Field(min_length=1)
+    content_hash: Optional[str] = None
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+
+
+class IngestResponse(BaseModel):
+    """Ответ на запрос индексации документа."""
+    job_id: str
+    document_id: str
+    status: str
+
+
+class IngestError(BaseModel):
+    """Информация об ошибке индексации документа."""
+    document_id: str
+    error: str
+
+
+class IngestBatchRequest(BaseModel):
+    """Запрос на пакетную индексацию документов."""
+    documents: List[IngestRequest]
+
+
+class IngestBatchResponse(BaseModel):
+    """Ответ на запрос пакетной индексации."""
+    documents: List[IngestResponse]
+    errors: List[IngestError] = Field(default_factory=list)

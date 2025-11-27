@@ -92,6 +92,7 @@ services:
       - ./backend:/var/www/backend
       - backend_vendor:/var/www/backend/vendor
       - backend_bootstrap_cache:/var/www/backend/bootstrap/cache
+      - ./rag/shared_documents:/var/www/backend/storage/app/documents
     env_file:
       - ./.env
       - ./backend/.env
@@ -132,6 +133,7 @@ services:
       - rag_data:/app/data
       - rag_uploads:/app/uploads
       - models_cache:/cache
+      - ./rag/shared_documents:/app/shared_documents:ro
     depends_on:
       redis:
         condition: service_started
@@ -250,3 +252,4 @@ volumes:
   rag_data:
   rag_uploads:
   models_cache:
+  shared_documents:
