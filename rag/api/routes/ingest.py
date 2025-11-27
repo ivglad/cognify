@@ -17,10 +17,9 @@ router = APIRouter(prefix="/ingest", tags=["ingest"])
 
 # Разрешённые базовые пути для безопасности
 _ALLOWED_BASE_PATHS = frozenset([
-    "/app/shared_documents",
+    "/app/uploads/documents",
     "/app/uploads",
 ])
-
 
 def _validate_uri(uri: str) -> Path:
     """Валидирует URI и возвращает путь к файлу."""
