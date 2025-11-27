@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Exception;
 
-class PublishDocumentToRag implements ShouldQueue
+class PublishDocumentToRAG implements ShouldQueue
 {
     use Queueable;
 
