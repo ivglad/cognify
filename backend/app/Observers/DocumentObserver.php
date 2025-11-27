@@ -3,7 +3,7 @@
 namespace App\Observers;
 
 use App\Models\Document;
-use App\Jobs\PublishDocumentToRAG;
+use App\Facades\RAG;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Log;
 
@@ -14,7 +14,7 @@ class DocumentObserver
      */
     public function created(Document $document): void
     {
-        PublishDocumentToRAG::dispatch($document);
+        RAG::publish($document);
         
         Notification::make()
             ->info()

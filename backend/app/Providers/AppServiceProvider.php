@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\Document;
+use App\Services\RAGService;
 use App\Observers\DocumentObserver;
 use Illuminate\Support\ServiceProvider;
 
@@ -13,7 +14,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-       // 
+        $this->app->singleton('rag.service', function ($app) {
+            return new RAGService();
+        });
     }
 
     /**
