@@ -111,6 +111,9 @@ RUN set -eux; \
     sed -ri 's/^;?listen\.owner = .*/listen.owner = app/' /usr/local/etc/php-fpm.d/www.conf || true; \
     sed -ri 's/^;?listen\.group = .*/listen.group = app/' /usr/local/etc/php-fpm.d/www.conf || true
 
+# Копируем php.ini конфигурацию
+COPY docker/backend/php.ini /usr/local/etc/php/conf.d/app.ini
+
 # Устанавливаем Composer в финальном образе, чтобы entrypoint мог управлять автозагрузкой и кешем
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 
