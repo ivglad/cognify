@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\DocumentStatus;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -22,7 +23,7 @@ return new class extends Migration
             // RAG integration fields
             $table->string('rag_document_id')->nullable()->index();
             $table->string('rag_job_id')->nullable()->index();
-            $table->string('rag_status')->default('pending')->index();
+            $table->string('rag_status')->default(DocumentStatus::QUEUED->value)->index();
             $table->text('rag_error')->nullable();
             $table->timestamp('rag_indexed_at')->nullable();
             
