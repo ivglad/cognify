@@ -13,7 +13,7 @@ converter:
 embedding_provider:
   device: cuda
   use_fp16: true
-  batch_size: 12
+  batch_size: 16
 
 # HTTP-клиент для воркеров
 worker_embedding_provider:

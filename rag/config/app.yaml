@@ -47,8 +47,8 @@ chunker:
 embedding_provider:
   name: bge_m3
   model_id: ${oc.env:EMBED_MODEL_ID,"BAAI/bge-m3"}
-  batch_size: 12
-  max_length: 8192
+  batch_size: 16
+  max_length: 1024
 
 # Провайдер эмбеддингов для воркеров (HTTP-клиент к API)
 # Воркеры не загружают модель — используют API через HTTP
