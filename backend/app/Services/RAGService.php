@@ -2,8 +2,9 @@
 
 namespace App\Services;
 
-use App\Jobs\PublishDocumentToRAG;
 use App\Models\Document;
+use App\Enums\DocumentStatus;
+use App\Jobs\PublishDocumentToRAG;
 
 class RAGService
 {
@@ -14,7 +15,7 @@ class RAGService
 
     public function republish(Document $document): void
     {
-        $document->update(['rag_status' => null]);
+        $document->update(['rag_status' => DocumentStatus::QUEUED]);
         $this->publish($document);
     }
 }
