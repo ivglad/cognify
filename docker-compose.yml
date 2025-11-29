@@ -115,8 +115,7 @@ services:
     restart: unless-stopped
     build:
       context: .
-      dockerfile: docker/rag/Dockerfile
-      target: runtime-${RAG_RUNTIME:-gpu}
+      dockerfile: docker/rag/Dockerfile.${RAG_RUNTIME:-gpu}
     gpus: ${RAG_RUNTIME_GPUS:-all}
     env_file:
       - ./.env

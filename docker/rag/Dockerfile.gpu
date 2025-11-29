@@ -1,0 +1,79 @@
+FROM python:3.11-slim AS base
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_HTTP_TIMEOUT=600
+
+WORKDIR /app
+
+RUN --mount=type=cache,target=/var/cache/apt --mount=type=cache,target=/var/lib/apt/lists \
+    apt-get update && apt-get install -y --no-install-recommends \
+      curl \
+      git \
+      libgl1 \
+      libglib2.0-0 \
+      libgomp1 \
+      libsm6 \
+      libxext6 \
+      libxrender1 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
+
+FROM base AS builder
+
+ENV VENV_PATH=/opt/venv \
+    VIRTUAL_ENV=/opt/venv \
+    PATH="/opt/venv/bin:${PATH}"
+
+RUN uv venv "$VENV_PATH"
+
+ARG TORCH_CUDA_INDEX_URL=https://download.pytorch.org/whl/cu128
+ARG TORCH_VERSION=2.9.0
+ARG TORCHVISION_VERSION=0.24.0
+
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip install --python "$VENV_PATH/bin/python" --no-cache --index-url "${TORCH_CUDA_INDEX_URL}" \
+      "torch==${TORCH_VERSION}" \
+      "torchvision==${TORCHVISION_VERSION}"
+
+COPY rag/pyproject.toml ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip install --python "$VENV_PATH/bin/python" -r pyproject.toml
+
+COPY libs ./libs
+RUN --mount=type=cache,target=/root/.cache/uv \
+    if [ -d ./libs/docling ]; then \
+      uv pip install --python "$VENV_PATH/bin/python" ./libs/docling; \
+    fi
+
+COPY rag ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip install --python "$VENV_PATH/bin/python" ".[runtime-gpu]"
+
+FROM base AS runtime
+
+ENV VENV_PATH=/opt/venv \
+    VIRTUAL_ENV=/opt/venv \
+    PATH="/opt/venv/bin:${PATH}" \
+    HF_HOME=/cache/hf_cache \
+    HF_HUB_ENABLE_HF_TRANSFER=1
+
+RUN --mount=type=cache,target=/var/cache/apt --mount=type=cache,target=/var/lib/apt/lists \
+    apt-get update && apt-get install -y --no-install-recommends supervisor \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY docker/rag/entrypoint.sh /usr/local/bin/docwise-rag-entrypoint
+RUN chmod +x /usr/local/bin/docwise-rag-entrypoint
+COPY docker/rag/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
+
+COPY --from=builder "$VENV_PATH" "$VENV_PATH"
+COPY rag/config ./rag/config
+RUN mkdir -p /app/data /app/uploads
+
+EXPOSE 8000
+
+ENTRYPOINT ["/usr/local/bin/docwise-rag-entrypoint"]
+CMD ["supervisord", "-c", "/etc/supervisor/conf.d/supervisord.conf"]

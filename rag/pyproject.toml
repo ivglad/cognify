@@ -14,7 +14,6 @@ dependencies = [
   "qdrant-client>=1.16",
   "infinity-sdk>=0.6.5",
   "rapidocr>=3.4.2,<3.5",
-  "onnxruntime>=1.23",
   "omegaconf>=2.3",
   "polars>=1.1",
   "numpy>=1.26,<2",
@@ -37,6 +36,12 @@ dev = [
   "mypy>=1.10",
   "pytest>=8.3",
   "pytest-asyncio>=0.23",
+]
+runtime-cpu = [
+  "onnxruntime==1.23.2",
+]
+runtime-gpu = [
+  "onnxruntime-gpu==1.23.2",
 ]
 
 [build-system]
