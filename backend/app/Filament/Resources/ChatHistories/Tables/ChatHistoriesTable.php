@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ChatHistories\Tables;
 
+use App\Enums\ChatMessageType;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
@@ -33,11 +34,17 @@ class ChatHistoriesTable
                 TextColumn::make('message_type')
                     ->label('Тип')
                     ->badge()
-                    ->color(fn (string $state): string => match ($state) {
-                        'text' => 'success',
-                        'voice' => 'info',
-                        'rag' => 'warning',
-                        default => 'gray',
+                    ->formatStateUsing(fn (?string $state): string => match (ChatMessageType::fromString($state)) {
+                        ChatMessageType::TEXT  => 'Текст',
+                        ChatMessageType::VOICE => 'Голос',
+                        ChatMessageType::RAG   => 'База знаний',
+                        ChatMessageType::ERROR => 'Ошибка',
+                    })
+                    ->color(fn (?string $state): string => match (ChatMessageType::fromString($state)) {
+                        ChatMessageType::TEXT  => 'success',
+                        ChatMessageType::VOICE => 'info',
+                        ChatMessageType::RAG   => 'success',
+                        ChatMessageType::ERROR => 'danger',
                     }),
                 TextColumn::make('created_at')
                     ->label('Дата')
