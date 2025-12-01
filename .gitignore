@@ -1,5 +1,6 @@
 /.vscode
 /.kiro
 .env
+.env.prod
 docker/db/data
 tmp

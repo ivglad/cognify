@@ -20,7 +20,6 @@ services:
         condition: service_started
     volumes:
       - ./docker/nginx/includes/frontend.prod.conf:/etc/nginx/includes/frontend.conf:ro
-      # Статика backend нужна Nginx, так как bind-mount кода отключен
       - backend_public:/var/www/backend/public:ro
       - backend_storage:/var/www/backend/storage:ro
     logging:
