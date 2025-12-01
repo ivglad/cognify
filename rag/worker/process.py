@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Общий runner для воркеров пайплайна (Trio + Redis Streams)."""
 
 from __future__ import annotations
@@ -32,7 +31,7 @@ from core.logging import setup_logging
 # Хранилище артефактов между стадиями
 _DATA_ROOT = Path(os.environ.get("RAG_DATA_DIR", "/app/data"))
 
-# ENV-переменные (KISS/YAGNI)
+# ENV-переменные
 _REDIS_URL = os.environ.get("RAG_REDIS_URL", "redis://redis:6379/0")
 _REDIS_BLOCK_MS = int(os.environ.get("REDIS_STREAM_BLOCK_MS", "1000"))
 _PEL_SWEEP_INTERVAL = int(os.environ.get("PEL_SWEEP_INTERVAL", "30"))
@@ -148,6 +147,7 @@ class RedisWorker:
         )
 
     async def run(self) -> None:
+        """Запускает воркер и необходимые задачи обработки сообщений."""
         self._ensure_group()
         self.logger.info(
             f"Запуск {self.name}",
@@ -164,6 +164,7 @@ class RedisWorker:
                 nursery.start_soon(self._consumer_loop)
 
     def _get_concurrency(self) -> int:
+        """Возвращает количество параллельных consumer-задач для стадии."""
         cfg = get_config().get("workers", {})
         stage_cfg = cfg.get(self.name.replace("worker-", ""), {})
         return int(stage_cfg.get("concurrency", 1))
@@ -195,6 +196,7 @@ class RedisWorker:
                 self.logger.exception("Ошибка reclaim-процесса", error=exc)
 
     async def _consumer_loop(self) -> None:
+        """Читает сообщения из Redis Stream и передаёт их обработчику."""
         while True:
             try:
                 response = await self._xreadgroup()
@@ -216,9 +218,11 @@ class RedisWorker:
                         await self._handle_failure(message_id, fields, job_id, attempt, exc)
 
     async def process_message(self, message_id: str, fields: Mapping[str, str]) -> ProcessOutcome:
+        """Переопределяется наследниками для обработки сообщения стадии."""
         raise NotImplementedError
 
     def _publish_key(self, fields: Mapping[str, str]) -> str | None:
+        """Формирует ключ идемпотентности публикации для следующего стрима."""
         if not self.target_stream:
             return None
         job_id = fields.get("job_id")
@@ -229,6 +233,7 @@ class RedisWorker:
         return f"pub:{self.name}:{self.target_stream}:{tenant_id}:{document_id}:{job_id}"
 
     def _is_already_published(self, key: str | None) -> bool:
+        """Проверяет, публиковалось ли сообщение с данным ключом ранее."""
         if not key:
             return False
         try:
@@ -237,6 +242,7 @@ class RedisWorker:
             return False
 
     def _save_publish_key(self, key: str | None, message_id: str) -> None:
+        """Сохраняет ключ публикации, чтобы предотвратить дублирование."""
         if not key:
             return
         try:
@@ -248,6 +254,7 @@ class RedisWorker:
             self.logger.warning("Не удалось сохранить ключ публикации", key=key, error=exc)
 
     async def _handle_message(self, message_id: str, fields: Mapping[str, str]) -> None:
+        """Вызывает stage-обработчик, публикует результат и обновляет статус задачи."""
         job_id = fields.get("job_id", "")
         outcome = await self.process_message(message_id, fields)
         publish_key = self._publish_key(fields)
@@ -279,6 +286,7 @@ class RedisWorker:
         attempt: int,
         exc: Exception,
     ) -> None:
+        """Обрабатывает ошибку стадии: DLQ, повторный запуск и обновление статуса."""
         detail = f"Ошибка воркера {self.name} (попытка {attempt + 1}): {exc}"
         self.logger.exception("Ошибка обработки сообщения", detail=detail)
 
@@ -309,6 +317,7 @@ class RedisWorker:
 
 class ConvertorWorkerWrapper(RedisWorker):
     def __init__(self) -> None:
+        """Создаёт воркер конвертации и подготавливает зависимости."""
         super().__init__(
             "worker-convert",
             "ingest:documents",
@@ -318,6 +327,7 @@ class ConvertorWorkerWrapper(RedisWorker):
         self.worker = ConvertorWorker(config_path)
 
     async def process_message(self, message_id: str, fields: Mapping[str, str]) -> ProcessOutcome:
+        """Обрабатывает сообщение стадии конвертации и публикует результат."""
         job_id = fields["job_id"]
         tenant_id = fields["tenant_id"]
         document_id = fields["document_id"]
@@ -388,6 +398,7 @@ class ConvertorWorkerWrapper(RedisWorker):
 
 class ChunkerWorkerWrapper(RedisWorker):
     def __init__(self) -> None:
+        """Создаёт воркер чанкинга и настраивает зависимости Docling."""
         super().__init__(
             "worker-chunk",
             "converted:documents",
@@ -397,6 +408,7 @@ class ChunkerWorkerWrapper(RedisWorker):
         self.worker = ChunkerWorker(config_path)
 
     async def process_message(self, message_id: str, fields: Mapping[str, str]) -> ProcessOutcome:
+        """Обрабатывает сообщение стадии чанкинга и передаёт пути на следующую стадию."""
         job_id = fields["job_id"]
         tenant_id = fields["tenant_id"]
         document_id = fields["document_id"]
@@ -452,6 +464,7 @@ class ChunkerWorkerWrapper(RedisWorker):
 
 class EmbedderWorkerWrapper(RedisWorker):
     def __init__(self) -> None:
+        """Создаёт воркер эмбеддинга и настраивает батчевые параметры."""
         super().__init__(
             "worker-embed",
             "chunked:documents",
@@ -464,16 +477,19 @@ class EmbedderWorkerWrapper(RedisWorker):
         self.batch_size = self._get_batch_size()
 
     def _get_batch_max_latency_ms(self) -> int:
+        """Возвращает максимально допустимую задержку перед сбросом батча."""
         cfg = get_config().get("workers", {})
         stage_cfg = cfg.get("embed", {})
         return int(stage_cfg.get("batch_max_latency_ms", 100))
 
     def _get_batch_size(self) -> int:
+        """Возвращает лимит на количество сообщений в одном батче."""
         cfg = get_config().get("workers", {})
         stage_cfg = cfg.get("embed", {})
         return int(stage_cfg.get("batch_size", 16))
 
     async def run(self) -> None:
+        """Запускает воркер эмбеддинга вместе с задачей регулярного сброса батчей."""
         self._ensure_group()
         self.logger.info(
             f"Запуск воркера {self.name}",
@@ -497,6 +513,7 @@ class EmbedderWorkerWrapper(RedisWorker):
                 await self._flush_batch()
 
     async def _flush_batch(self) -> None:
+        """Сбрасывает накопленный батч и отправляет его на обработку."""
         if not self.batch_queue:
             return
         batch = self.batch_queue[:]
@@ -516,6 +533,7 @@ class EmbedderWorkerWrapper(RedisWorker):
                 self.redis.xack(self.source_stream, self.group, message["message_id"])
 
     async def _process_batch(self, batch: list[Mapping[str, str]]) -> None:
+        """Создаёт эмбеддинги для батча сообщений и публикует результаты."""
         batch_started_at = perf_counter()
         process_entries: list[tuple[Mapping[str, str], str | None]] = []
         skipped = 0
@@ -598,6 +616,7 @@ class EmbedderWorkerWrapper(RedisWorker):
         )
 
     async def process_message(self, message_id: str, fields: Mapping[str, str]) -> ProcessOutcome:
+        """Добавляет сообщение в батч и возвращает отложенное подтверждение."""
         fields = dict(fields, message_id=message_id)
         self.batch_queue.append(fields)
         if len(self.batch_queue) >= self.batch_size:
@@ -607,6 +626,7 @@ class EmbedderWorkerWrapper(RedisWorker):
 
 class IndexerWorkerWrapper(RedisWorker):
     def __init__(self) -> None:
+        """Создаёт воркер индексации и подключает адаптер векторной БД."""
         super().__init__(
             "worker-index",
             "embedded:documents",
@@ -663,6 +683,7 @@ class IndexerWorkerWrapper(RedisWorker):
 
 
 async def _run_stage(stage_name: str) -> None:
+    """Запускает соответствующий воркер пайплайна по названию стадии."""
     mapping = {
         "convert": ConvertorWorkerWrapper,
         "chunk": ChunkerWorkerWrapper,
@@ -677,6 +698,7 @@ async def _run_stage(stage_name: str) -> None:
 
 
 def main() -> None:
+    """Точка входа CLI для запуска выбранной стадии воркера."""
     parser = argparse.ArgumentParser(description="RAG worker runner")
     parser.add_argument("--stage", required=True, choices=["convert", "chunk", "embed", "index"])
     args = parser.parse_args()

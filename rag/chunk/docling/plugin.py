@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import itertools
-import json
 from loguru import logger
 import re
 from pathlib import Path
@@ -29,9 +28,6 @@ from core.types import Chunk, NormalizedDocument
 
 from .metadata import ChunkMetadataBuilder
 
-_DOC_SNAPSHOT_DIR = Path(__file__).resolve().parents[3] / "tmp"
-_DOC_JSON_SNAPSHOT_PATH = _DOC_SNAPSHOT_DIR / "docling_document.json"
-_DOC_MD_SNAPSHOT_PATH = _DOC_SNAPSHOT_DIR / "docling_document.md"
 _NONE_CELL_PATTERN = re.compile(r"(\|[ \t]*)None([ \t]*\|)")
 
 
@@ -59,12 +55,12 @@ class DoclingHybridChunkerPlugin(Chunker):
         docling_tokenizer: BaseTokenizer | None = None
         model_id = tokenizer_opts.get("model_id")
         if model_id:
-            # Force local files only to prevent network requests
+            # Всегда используем локальные файлы, чтобы исключить сетевые запросы
             tokenizer_kwargs = {"trust_remote_code": True, "local_files_only": True}
             try:
                 hf_tokenizer = AutoTokenizer.from_pretrained(model_id, **tokenizer_kwargs)
             except Exception:
-                # Fallback if for some reason offline fails (though prefetch should have handled it)
+                # Резервный путь включаем только если офлайн-режим по какой-то причине недоступен
                 tokenizer_kwargs["local_files_only"] = False
                 hf_tokenizer = AutoTokenizer.from_pretrained(model_id, **tokenizer_kwargs)
 
@@ -99,61 +95,7 @@ class DoclingHybridChunkerPlugin(Chunker):
         dl_doc = normalized.content
         if dl_doc is None:
             return []
-        try:
-            self._export_doc_formats(dl_doc)
-            if hasattr(dl_doc, "model_dump"):
-                doc_repr = dl_doc.model_dump()
-            elif hasattr(dl_doc, "export_json_dict"):
-                doc_repr = dl_doc.export_json_dict()
-            else:
-                doc_repr = repr(dl_doc)
-            # logger.warning("DoclingDocument перед чанкингом: %s", doc_repr)
-            self._store_doc_snapshot(doc_repr)
-        except Exception as exc:  # noqa: BLE001
-            logger.warning(
-                "Не удалось сериализовать DoclingDocument перед чанкингом: {exc}",
-                exc=exc,
-            )
         return self._chunker.chunk(dl_doc=dl_doc)
-
-    def _store_doc_snapshot(self, doc_repr: Any) -> None:
-        """Сохраняет срез DoclingDocument в tmp/docling_document.json."""
-        try:
-            serialized = json.dumps(doc_repr, ensure_ascii=False, indent=2, default=str)
-            self._write_snapshot_file(_DOC_JSON_SNAPSHOT_PATH, serialized)
-        except Exception as exc:  # noqa: BLE001
-            logger.warning(
-                "Не удалось записать DoclingDocument в {path}: {exc}",
-                path=_DOC_JSON_SNAPSHOT_PATH,
-                exc=exc,
-            )
-
-    def _export_doc_formats(self, dl_doc: Any) -> None:
-        """Экспортирует DoclingDocument в Markdown и HTML перед чанкингом."""
-        export_targets = (
-            ("export_to_markdown", _DOC_MD_SNAPSHOT_PATH),
-        )
-        for method_name, target_path in export_targets:
-            exporter = getattr(dl_doc, method_name, None)
-            if not callable(exporter):
-                continue
-            try:
-                exported = exporter()
-            except Exception as exc:  # noqa: BLE001
-                logger.warning(
-                    "Не удалось экспортировать DoclingDocument через {method}: {exc}",
-                    method=method_name,
-                    exc=exc,
-                )
-                continue
-            if exported is None:
-                continue
-            self._write_snapshot_file(target_path, str(exported))
-
-    def _write_snapshot_file(self, path: Path, content: str) -> None:
-        """Обеспечивает каталог и записывает снапшот в файл."""
-        _DOC_SNAPSHOT_DIR.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
 
     def _build_serializer_provider(
         self,
