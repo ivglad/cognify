@@ -12,6 +12,11 @@ mkdir -p \
   bootstrap/cache \
   vendor
 
+# Инициализируем public из встроенного шаблона, если volume пустой
+if [ -d /opt/backend_public ] && [ ! -f public/index.php ]; then
+  cp -a /opt/backend_public/. public/
+fi
+
 # Назначаем владельца app для рабочих директорий
 chown -R app:app storage bootstrap/cache vendor || true
 

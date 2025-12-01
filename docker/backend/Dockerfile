@@ -127,10 +127,12 @@ COPY --from=composer-builder /app/vendor ./vendor
 # Копируем собранные фронтенд-артефакты (laravel-vite-plugin по умолчанию -> public/build)
 COPY --from=node-builder /app/public/build ./public/build
 
-# Создаем необходимые директории с правами по умолчанию
-RUN mkdir -p storage/framework/{cache,sessions,views} \
-             storage/logs \
-             bootstrap/cache
+# Сохраняем копию public для инициализации volume и создаем необходимые директории
+RUN mkdir -p /opt/backend_public \
+    && cp -a public/. /opt/backend_public \
+    && mkdir -p storage/framework/{cache,sessions,views} \
+       storage/logs \
+       bootstrap/cache
 
 # Копируем конфигурационные файлы
 COPY docker/backend/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
