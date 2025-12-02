@@ -68,6 +68,15 @@ class VectorDBAdapter(ABC):
         """Выполняет гибридный поиск по векторной базе данных."""
         raise NotImplementedError
 
+    @abstractmethod
+    def delete(
+        self,
+        tenant_id: str,
+        document_id: str | list[str] | None = None,
+    ) -> None:
+        """Удаляет документы или весь тенант из векторной базы данных."""
+        raise NotImplementedError
+
 
 class Normalizer(ABC):
     """Абстрактный интерфейс для нормализаторов текста."""

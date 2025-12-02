@@ -112,6 +112,23 @@ class InfinityVectorDBAdapter(VectorDBAdapter):
             batch = rows[start : start + self._batch_size]
             self._table.insert(batch)
 
+    def delete(
+        self,
+        tenant_id: str,
+        document_id: str | list[str] | None = None,
+    ) -> None:
+        """Удаляет документы или весь тенант из векторной базы данных."""
+        condition = f"tenant_id = '{self._escape(tenant_id)}'"
+
+        if document_id:
+            if isinstance(document_id, list):
+                escaped_ids = [f"'{self._escape(did)}'" for did in document_id]
+                condition += f" AND document_id IN ({', '.join(escaped_ids)})"
+            else:
+                condition += f" AND document_id = '{self._escape(document_id)}'"
+
+        self._table.delete(condition)
+
     def hybrid_search(
         self,
         query: str,
@@ -124,18 +141,25 @@ class InfinityVectorDBAdapter(VectorDBAdapter):
         text_cfg = plan.get("text") or {}
         fusion_cfg = plan.get("fusion") or {"type": "rrf", "k": self._rrf_k}
 
+        # Строим дополнительный фильтр по document_ids
+        extra_filter: str | None = None
+        document_ids = plan.get("document_ids") if isinstance(plan, MutableMapping) else None
+        if isinstance(document_ids, list) and document_ids:
+            escaped_ids = [f"'{self._escape(did)}'" for did in document_ids]
+            extra_filter = f"document_id IN ({', '.join(escaped_ids)})"
+
         results: list[list[tuple[Chunk, float]]] = []
         weights: list[float] = []
 
         dense_vector = dense_cfg.get("vector") or plan.get("query_vector")
         if dense_vector is not None:
-            dense_results = self._search_dense(dense_cfg, dense_vector, tenant_id, limit)
+            dense_results = self._search_dense(dense_cfg, dense_vector, tenant_id, limit, extra_filter)
             results.append(dense_results)
             weights.append(float(dense_cfg.get("weight", 1.0)))
 
         text_query = text_cfg.get("query") or plan.get("text_query") or query
         if text_query:
-            text_results = self._search_text(text_cfg, text_query, tenant_id, limit)
+            text_results = self._search_text(text_cfg, text_query, tenant_id, limit, extra_filter)
             results.append(text_results)
             weights.append(float(text_cfg.get("weight", 1.0)))
 
@@ -155,6 +179,7 @@ class InfinityVectorDBAdapter(VectorDBAdapter):
         vector: Sequence[float],
         tenant_id: str,
         limit: int,
+        extra_filter: str | None = None,
     ) -> list[tuple[Chunk, float]]:
         """Выполняет поиск по векторному представлению."""
         top_k = int(cfg.get("k", limit))
@@ -162,10 +187,14 @@ class InfinityVectorDBAdapter(VectorDBAdapter):
         dtype = cfg.get("dtype", "float")
         vector_field = cfg.get("field", self._vector_field)
 
+        filter_expr = f"tenant_id = '{self._escape(tenant_id)}'"
+        if extra_filter:
+            filter_expr += f" AND {extra_filter}"
+
         query = (
             self._table
             .output(self._output_columns(include_similarity=True))
-            .filter(f"tenant_id = '{self._escape(tenant_id)}'")
+            .filter(filter_expr)
             .match_dense(vector_field, list(map(float, vector)), dtype, metric, max(top_k, limit))
             .option({"total_hits_count": False})
         )
@@ -179,16 +208,21 @@ class InfinityVectorDBAdapter(VectorDBAdapter):
         text_query: str,
         tenant_id: str,
         limit: int,
+        extra_filter: str | None = None,
     ) -> list[tuple[Chunk, float]]:
         """Выполняет полнотекстовый поиск."""
         top_k = int(cfg.get("k", limit))
         text_field = cfg.get("field", self._text_field)
         options = cfg.get("options", {})
 
+        filter_expr = f"tenant_id = '{self._escape(tenant_id)}'"
+        if extra_filter:
+            filter_expr += f" AND {extra_filter}"
+
         query = (
             self._table
             .output(self._output_columns(include_similarity=False))
-            .filter(f"tenant_id = '{self._escape(tenant_id)}'")
+            .filter(filter_expr)
             .match_text(text_field, text_query, max(top_k, limit), options)
             .option({"total_hits_count": False})
         )

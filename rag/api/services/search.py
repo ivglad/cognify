@@ -16,6 +16,11 @@ def prepare_plan(
     desired = request.context_limit or 0
     limit = max(default_limit, desired)
     plan: dict = {}
+
+    # Если передан список document_ids, добавляем его в план для фильтрации
+    if request.document_ids:
+        plan["document_ids"] = request.document_ids
+
     if isinstance(vector_db_config, dict):
         fusion_cfg = vector_db_config.get("fusion")
         if isinstance(fusion_cfg, dict):

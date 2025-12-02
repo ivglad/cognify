@@ -118,11 +118,53 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
     def _build_filter(self, tenant_id: str, plan: MutableMapping[str, Any]) -> qmodels.Filter | None:
         """Строит фильтр для запросов с tenant_id и дополнительными фильтрами."""
         must: list[Mapping[str, Any]] = [{"key": "tenant_id", "match": {"value": tenant_id}}]
+        
+        # Если в плане передан список document_ids, добавляем фильтр match any
+        document_ids = plan.get("document_ids") if isinstance(plan, MutableMapping) else None
+        if isinstance(document_ids, list) and document_ids:
+            must.append({"key": "document_id", "match": {"any": document_ids}})
+
         filters: Mapping[str, Any] | None = plan.get("filters") if isinstance(plan, MutableMapping) else None
         if filters:
             for key, value in filters.items():
                 must.append({"key": key, "match": {"value": value}})
         return qmodels.Filter(must=must)
+
+    def delete(
+        self,
+        tenant_id: str,
+        document_id: str | list[str] | None = None,
+    ) -> None:
+        """Удаляет документы или весь тенант из векторной базы данных."""
+        must: list[qmodels.Condition] = [
+            qmodels.FieldCondition(
+                key="tenant_id",
+                match=qmodels.MatchValue(value=tenant_id),
+            )
+        ]
+
+        if document_id:
+            if isinstance(document_id, list):
+                must.append(
+                    qmodels.FieldCondition(
+                        key="document_id",
+                        match=qmodels.MatchAny(any=document_id),
+                    )
+                )
+            else:
+                must.append(
+                    qmodels.FieldCondition(
+                        key="document_id",
+                        match=qmodels.MatchValue(value=document_id),
+                    )
+                )
+
+        self._client.delete(
+            collection_name=self._collection,
+            points_selector=qmodels.FilterSelector(
+                filter=qmodels.Filter(must=must)
+            ),
+        )
 
     def hybrid_search(
         self,

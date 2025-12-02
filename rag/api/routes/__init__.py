@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from api.routes import answer, embed, ingest, jobs, search, upload
+from api.routes import answer, documents, embed, ingest, jobs, search, upload
 
 
 def create_router() -> APIRouter:
@@ -14,4 +14,5 @@ def create_router() -> APIRouter:
     router.include_router(search.router)
     router.include_router(answer.router)
     router.include_router(embed.router)
+    router.include_router(documents.router)
     return router

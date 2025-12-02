@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 class IngestDocument(BaseModel):
     """Модель для индексации документа в системе."""
     document_id: str = Field(min_length=1)
-    tenant_id: str = Field(min_length=1)
+    tenant_id: str = Field(default="default", min_length=1, json_schema_extra={"example": "default"})
     uri: str = Field(min_length=1)
     content_hash: str = Field(min_length=1)
     metadata: Dict[str, Any] = Field(default_factory=dict)
@@ -32,9 +32,10 @@ class IngestUploadResponse(BaseModel):
 
 class SearchRequest(BaseModel):
     """Запрос на поиск документов."""
-    tenant_id: str = Field(min_length=1)
+    tenant_id: str = Field(default="default", min_length=1, json_schema_extra={"example": "default"})
     query: str = Field(min_length=1)
-    context_limit: int = Field(default=5, ge=1)
+    context_limit: int = Field(default=10, ge=1)
+    document_ids: List[str] = Field(default_factory=list)
 
 
 class SearchResultChunk(BaseModel):
@@ -84,7 +85,7 @@ class AnswerResponse(BaseModel):
 # Ingest API schemas
 class IngestRequest(BaseModel):
     """Запрос на индексацию документа по URI."""
-    tenant_id: str = Field(min_length=1)
+    tenant_id: str = Field(default="default", min_length=1, json_schema_extra={"example": "default"})
     document_id: str = Field(min_length=1)
     uri: str = Field(min_length=1)
     content_hash: Optional[str] = None

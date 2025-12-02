@@ -29,7 +29,7 @@ class AppSettings(BaseSettings):
 
     config_path: str | None = None
     search_default_limit: int = 10
-    answer_context_limit: int = 5
+    answer_context_limit: int = 10
     redis_url: str = "redis://redis:6379/0"
     redis_ingest_stream: str = "ingest:documents"
     redis_convert_stream: str = "converted:documents"
@@ -43,7 +43,7 @@ class AppSettings(BaseSettings):
     log_level: str = "INFO"
     log_format: str = "text"  # json | text
     uploads_dir: str = "/app/uploads"
-    upload_max_size_mb: int = 512
+    upload_max_size_mb: int = 128
     upload_allowed_types: str | None = None
 
 
