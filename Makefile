@@ -1,15 +1,12 @@
 # Проверка наличия зависимостей
-FRONTEND_NODE_MODULES := $(wildcard frontend/node_modules/.pnpm) $(wildcard frontend/node_modules)
-
-
 .PHONY: deps-check
 deps-check: ## Проверка наличия зависимостей и автоматическая доустановка
 	@if ! $(DOCKER_COMPOSE) run --rm --no-deps --user app:app --entrypoint sh backend -c "test -f vendor/autoload.php" >/dev/null 2>&1; then \
 		echo "$(COLOR_WARNING)PHP-зависимости отсутствуют — выполняю composer install...$(COLOR_RESET)"; \
 		$(MAKE) backend install; \
 	fi
-	@if [ ! -x "frontend/node_modules/.bin/vite" ]; then \
-		echo "$(COLOR_WARNING)Vite не найден — выполняю npm install...$(COLOR_RESET)"; \
+	@if ! $(DOCKER_COMPOSE) run --rm --no-deps --entrypoint sh frontend -c "test -x node_modules/.bin/vite" >/dev/null 2>&1; then \
+		echo "$(COLOR_WARNING)npm-зависимости фронтенда отсутствуют — выполняю npm install...$(COLOR_RESET)"; \
 		$(MAKE) frontend install; \
 	fi
 
@@ -216,8 +213,7 @@ frontend: ## Выполнение команд для фронтенда, исп
 		$(MAKE) --no-print-directory frontend-$(FRONTEND_CMD); \
 	fi
 
-.PHONY: frontend-console frontend-logs frontend-dev frontend-build
-.PHONY: frontend-install
+.PHONY: frontend-console frontend-logs frontend-dev frontend-build frontend-install
 frontend-console:
 	@$(call REQUIRE_SERVICE,frontend)
 	@$(DOCKER_COMPOSE_EXEC) frontend bash
