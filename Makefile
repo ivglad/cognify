@@ -25,7 +25,8 @@ ENV_TEMPLATE_PAIRS = \
   .env.prod:.env.prod.example \
   backend/.env:backend/.env.example \
   frontend/.env:frontend/.env.example \
-  rag/.env:rag/.env.example
+  rag/.env:rag/.env.example \
+	integrations/telegram/.env:integrations/telegram/.env.example
 
 # Цвета для вывода
 COLOR_RESET = \033[0m

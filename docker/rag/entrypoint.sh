@@ -1,4 +1,3 @@
-#!/usr/bin/env bash
 set -euo pipefail
 
 PREFETCH_ENABLED=${PREFETCH_ENABLED:-1}
