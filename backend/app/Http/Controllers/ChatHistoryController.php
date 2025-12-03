@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Facades\RAG;
 use App\Http\Requests\SendMessageRequest;
 use App\Http\Requests\ClearChatHistoryRequest;
 use App\Http\Requests\GetChatContextRequest;
@@ -11,16 +12,15 @@ use App\Http\Responses\NotExistsResponse;
 use App\Http\Responses\NoContentResponse;
 use App\Repositories\UserRepository;
 use App\Repositories\ChatHistoryRepository;
-use App\Services\RagService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Log;
 
 class ChatHistoryController extends Controller
 {
     public function __construct(
         private UserRepository $userRepository,
         private ChatHistoryRepository $chatHistoryRepository,
-        private RagService $ragService
     ) {}
 
     public function sendMessage(SendMessageRequest $request): JsonResponse | NotExistsResponse
@@ -34,14 +34,8 @@ class ChatHistoryController extends Controller
         if (!$user) {
             return new NotExistsResponse('Пользователь не найден');
         }
-
-        $tenantId = (string) $user->telegram_id;
         
-        $result = $this->ragService->answer(
-            $request->message,
-            $tenantId,
-            5
-        );
+        $result = RAG::answerSync($request->message);
 
         if (!$result || !isset($result['answer'])) {
             return response()->json([
@@ -60,6 +54,10 @@ class ChatHistoryController extends Controller
                 'metadata' => $request->metadata
             ]
         );
+
+        Log::info('RAG answer info', [
+            'answer' => $result['answer'],
+        ]);
 
         return (new ChatHistoryResource($chatRecord))->response();
     }
@@ -146,7 +144,7 @@ class ChatHistoryController extends Controller
 
         $tenantId = (string) $user->telegram_id;
         
-        $result = $this->ragService->answer(
+        $result = RAG::answerSync(
             $request->query,
             $tenantId,
             $request->context_limit
