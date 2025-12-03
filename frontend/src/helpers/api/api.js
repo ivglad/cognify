@@ -7,31 +7,31 @@ const api = axios.create({
 })
 
 export const apiLoginUser = async (data) => {
-  return await api.post('/api/v1/auth/login', data)
+  return await api.post('/api/auth/login', data)
 }
 
 export const apiLogoutUser = async () => {
-  return await api.post('/api/v1/auth/logout')
+  return await api.post('/api/auth/logout')
 }
 
 export const apiRefreshUser = async () => {
-  return await api.get('/api/v1/auth/user')
+  return await api.get('/api/auth/user')
 }
 
 export const apiGetChatHistory = async (params) => {
-  return await api.get('/api/v1/chat/history', { params })
+  return await api.get('/api/chat/history', { params })
 }
 
 export const apiSendChatMessage = async (data) => {
-  return await api.post('/api/v1/chat/send', data)
+  return await api.post('/api/chat/send', data)
 }
 
 export const apiClearChatHistory = async () => {
-  return await api.post('/api/v1/chat/clear')
+  return await api.post('/api/chat/clear')
 }
 
 export const apiGetDocuments = async (params) => {
-  return await api.get('/api/v1/documents', { params })
+  return await api.get('/api/documents', { params })
 }
 
 // ----------------------------------------------------------------------------
