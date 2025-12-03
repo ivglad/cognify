@@ -3,7 +3,7 @@ from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
     telegram_bot_token: str
-    backend_api_url: str = "http://localhost:8001/api"
+    backend_api_url: str = "http://nginx/api"
     speechkit_api_url: str = "http://localhost:8002/api/v1"
 
     class Config:

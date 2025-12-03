@@ -238,6 +238,30 @@ services:
     depends_on:
       - db
 
+  telegram-bot:
+    build:
+      context: .
+      dockerfile: docker/telegram/Dockerfile
+    container_name: telegram-bot-${DOCKER_PROJECT_NAME:-default}
+    restart: unless-stopped
+    env_file:
+      - ./integrations/telegram/.env
+    networks:
+      - default-network
+    depends_on:
+      backend:
+        condition: service_started
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+
 networks:
   default-network:
     driver: bridge
