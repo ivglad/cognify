@@ -20,9 +20,15 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 5173,
     strictPort: true,
-  },
-  optimizeDeps: {
-    exclude: ['primevue'],
+    watch: {
+      // В Docker/WSL2 события FS могут теряться — включаем polling по env
+      usePolling:
+        process.env.CHOKIDAR_USEPOLLING === '1' ||
+        process.env.CHOKIDAR_USEPOLLING === 'true',
+      interval: process.env.CHOKIDAR_INTERVAL
+        ? Number(process.env.CHOKIDAR_INTERVAL)
+        : 100,
+    },
   },
   plugins: [
     Vue(),
@@ -42,6 +48,7 @@ export default defineConfig({
       },
       transform(svg, collection, icon) {
         if (collection === 'custom' && !icon.includes('-original')) {
+          // Transform svg fill/stroke color
           svg = svg.replace(/(fill|stroke)=".+"/g, '$1="currentColor"')
         }
         return svg
@@ -50,25 +57,19 @@ export default defineConfig({
     AutoImport({
       include: [/\.[tj]sx?$/, /\.vue$/, /\.vue\?vue/, /\.md$/],
       dirs: [
-        'src/animation/**',
         'src/composables/**',
-        'src/design/**',
         'src/helpers/**',
         'src/stores/**',
-        'src/uikit/**',
         'src/utils/**',
       ],
       imports: [
         'vue',
         'vue-router',
         {
-          '@vueuse/core': ['onClickOutside', 'useDebounceFn', 'useClipboard'],
-          '@primeuix/themes': [
-            '$dt',
-            'usePreset',
-            'updatePreset',
-            'updatePrimaryPalette',
-            'updateSurfacePalette',
+          '@vueuse/core': [
+            'onClickOutside',
+            'useScroll',
+            'useDebounceFn',
           ],
           axios: [['default', 'axios']],
         },
@@ -120,6 +121,14 @@ export default defineConfig({
         ]
       : []),
   ],
+  css: {
+    preprocessorOptions: {
+      scss: {
+        api: 'modern-compiler',
+        additionalData: `@use '@/assets/styles/index' as *;`,
+      },
+    },
+  },
   resolve: {
     alias: [
       {

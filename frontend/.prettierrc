@@ -6,8 +6,5 @@
   "bracketSameLine": true,
   "arrowParens": "always",
   "vueIndentScriptAndStyle": false,
-  "singleAttributePerLine": false,
-  "plugins": ["prettier-plugin-tailwindcss"],
-  "tailwindFunctions": ["clsx", "classnames", "cn", "cva"],
-  "tailwindAttributes": ["class", "className"]
+  "singleAttributePerLine": false
 }
