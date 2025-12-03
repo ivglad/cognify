@@ -15,7 +15,7 @@ class APIClient:
         try:
             async with httpx.AsyncClient(timeout=5.0) as client:
                 response = await client.get(f"{self.base_url}/health")
-                return response.success
+                return response.is_success
         except httpx.RequestError:
             return False
 
