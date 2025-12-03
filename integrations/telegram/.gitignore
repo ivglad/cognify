@@ -1,0 +1,21 @@
+# Environment
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+
+# uv
+.python-version
+uv.lock
+
+# Downloads (temp audio files)
+downloads/
+
+# IDE
+.idea/
+.vscode/
+*.swp
