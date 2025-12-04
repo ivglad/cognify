@@ -86,6 +86,28 @@ class Normalizer(ABC):
         """Нормализует текст с учётом языка."""
         raise NotImplementedError
 
+    def extract_keywords(self, text: str, language: str | None = None) -> list[str]:
+        """Извлекает значимые слова (существительные, глаголы, прилагательные, имена).
+        
+        По умолчанию возвращает все токены длиной >= 2 символов.
+        """
+        import re
+        return re.findall(r'\b\w{2,}\b', text)
+
+    def lemmatize(self, text: str, language: str | None = None) -> str:
+        """Лемматизирует текст (приводит слова к начальной форме).
+        
+        По умолчанию возвращает текст без изменений.
+        """
+        return text
+
+    def detect_language(self, text: str) -> str | None:
+        """Определяет язык текста.
+        
+        По умолчанию возвращает None (язык не определён).
+        """
+        return None
+
 
 class Reranker(ABC):
     """Абстрактный интерфейс для реранкеров результатов поиска."""

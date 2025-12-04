@@ -3,10 +3,11 @@ from __future__ import annotations
 import uuid
 from collections import defaultdict
 from typing import Any, Iterable, Mapping, MutableMapping, Sequence
+from loguru import logger
 
 from qdrant_client import QdrantClient, models as qmodels
 
-from core.interfaces import VectorDBAdapter
+from core.interfaces import Normalizer, VectorDBAdapter
 from core.types import Chunk, EmbeddedChunk, RetrievalResult
 
 
@@ -24,6 +25,9 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
             port=int(opts.get("port", 6333)),
             timeout=float(opts.get("timeout", 10.0)),
         )
+        
+        # Нормализатор для извлечения ключевых слов (инъектируется через set_normalizer)
+        self._normalizer: Normalizer | None = None
 
         self._ensure_collection()
         self._ensure_payload_indexes()
@@ -56,6 +60,7 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
             "document_id",
             "metadata.page_name",
         )
+        # Создаем keyword индексы
         for field in indexed_fields:
             try:
                 self._client.create_payload_index(
@@ -64,8 +69,25 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
                     field_schema=qmodels.PayloadSchemaType.KEYWORD,
                 )
             except Exception:
-                # Индекс уже существует или поле отсутствует — пропускаем
                 continue
+        
+        # Создаем полнотекстовый индекс для поля text
+        try:
+            self._client.create_payload_index(
+                collection_name=self._collection,
+                field_name="text",
+                field_schema=qmodels.PayloadSchemaType.TEXT,
+            )
+        except Exception:
+            pass
+
+    def set_normalizer(self, normalizer: Normalizer) -> None:
+        """Устанавливает нормализатор для извлечения ключевых слов.
+        
+        Args:
+            normalizer: Экземпляр нормализатора (например, SpacyNormalizer)
+        """
+        self._normalizer = normalizer
 
     def upsert(self, embeddings: Iterable[EmbeddedChunk]) -> None:
         """Добавляет или обновляет эмбеддинги в коллекции."""
@@ -207,6 +229,13 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
         vector = dense_plan.get("vector")
         if vector is None:
             return None
+        
+        # Применяем вес к вектору (для DotProduct метрики это влияет на score, для Cosine - нет)
+        weight = float(dense_plan.get("weight", 1.0))
+        if weight != 1.0 and isinstance(vector, list):
+            # Создаем копию вектора с примененным весом
+            vector = [v * weight for v in vector]
+            
         k = int(dense_plan.get("k", limit))
         return qmodels.Prefetch(
             query=vector,
@@ -234,7 +263,11 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
         indices = sorted(vector_map.keys())
         if not indices:
             return None
-        values = [float(vector_map[i]) for i in indices]
+        
+        # Применяем вес к sparse вектору (это работает для DotProduct, который обычно используется для sparse)
+        weight = float(sparse_plan.get("weight", 1.0))
+        values = [float(vector_map[i]) * weight for i in indices]
+        
         sparse_vector = qmodels.SparseVector(indices=indices, values=values)
         k = int(sparse_plan.get("k", limit))
         return qmodels.Prefetch(
@@ -264,24 +297,81 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
         return qmodels.RrfQuery(rrf=qmodels.Rrf(k=rrf_k))
 
     def _build_formula(self, formula_cfg: Mapping[str, Any], query_text: str) -> dict[str, Any]:
-        """Формирует Expression для FormulaQuery, совместимое с актуальным API."""
-        # Используем структуру Expression: 
-        # https://python-client.qdrant.tech/qdrant_client.http.models.models.html#qdrant_client.http.models.models.FormulaQuery
+        """Формирует Expression для FormulaQuery, совместимое с актуальным API.
+        
+        Для бустов с match: text создаются отдельные термы для каждого
+        значимого токена запроса (OR-подобная логика через сумму).
+        """
         sum_terms: list[Any] = ["$score"]
         boosts = formula_cfg.get("boosts") if isinstance(formula_cfg, Mapping) else None
         if isinstance(boosts, list):
             for boost in boosts:
-                term = self._build_formula_term(boost, query_text)
-                if term:
-                    sum_terms.append(term)
-        return {"sum": sum_terms}
+                terms = self._build_formula_terms(boost, query_text)
+                sum_terms.extend(terms)
+        formula = {"sum": sum_terms}
+        logger.debug(f"FormulaQuery построена: terms_count={len(sum_terms)}")
+        return formula
+
+    def _build_formula_terms(
+        self,
+        boost_cfg: Mapping[str, Any] | Any,
+        query_text: str,
+    ) -> list[Mapping[str, Any]]:
+        """Создаёт выражения множителей для FormulaQuery.
+        
+        Для match: text извлекает ключевые слова через normalizer (или fallback)
+        и возвращает список термов (по одному на токен).
+        Для других типов возвращает список из одного терма.
+        """
+        if not isinstance(boost_cfg, Mapping):
+            return []
+        weight = float(boost_cfg.get("weight", 0.0))
+        if weight == 0.0:
+            return []
+        key = boost_cfg.get("key")
+        if not isinstance(key, str):
+            return []
+        
+        match_mode = boost_cfg.get("match")
+        if isinstance(match_mode, str) and match_mode.strip().lower() == "text" and query_text:
+            # Извлекаем ключевые слова через normalizer или fallback
+            if self._normalizer:
+                tokens = self._normalizer.extract_keywords(query_text)
+            else:
+                tokens = self._fallback_extract_tokens(query_text)
+            
+            if not tokens:
+                return []
+            
+            # Создаём отдельный буст для каждого значимого токена (OR-подобная логика)
+            return [
+                {"mult": [weight, {"key": key, "match": qmodels.MatchText(text=token)}]}
+                for token in tokens
+            ]
+        
+        # Для остальных типов match — один терм
+        term = self._build_formula_term(boost_cfg, query_text)
+        return [term] if term else []
+
+    def _fallback_extract_tokens(self, query: str) -> list[str]:
+        """Fallback-метод извлечения токенов без spaCy.
+        
+        Извлекает все слова длиной >= 2 символов.
+        Используется когда normalizer не установлен.
+        """
+        import re
+        return re.findall(r'\b\w{2,}\b', query)
 
     def _build_formula_term(
         self,
         boost_cfg: Mapping[str, Any] | Any,
         query_text: str,
     ) -> Mapping[str, Any] | None:
-        """Создаёт выражение множителя для FormulaQuery."""
+        """Создаёт выражение множителя для FormulaQuery.
+        
+        Обрабатывает match: any и match_text.
+        match: text обрабатывается в _build_formula_terms.
+        """
         if not isinstance(boost_cfg, Mapping):
             return None
         weight = float(boost_cfg.get("weight", 0.0))
@@ -294,9 +384,7 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
         match_mode = boost_cfg.get("match")
         if isinstance(match_mode, str):
             mode = match_mode.strip().lower()
-            if mode == "text" and query_text:
-                matcher = {"match": qmodels.MatchText(text=query_text)}
-            elif mode == "any":
+            if mode == "any":
                 values = boost_cfg.get("values") or boost_cfg.get("match_any")
                 if isinstance(values, list) and values:
                     matcher = {"match": qmodels.MatchAny(any=[str(value) for value in values])}

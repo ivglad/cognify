@@ -9,9 +9,9 @@ RUN apt-get update && apt-get install -y \
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
 
-COPY integrations/telegram/pyproject.toml integrations/telegram/uv.lock* ./
+COPY integrations/telegram/pyproject.toml ./
 
-RUN uv sync --frozen --no-dev
+RUN uv sync --no-dev
 
 COPY integrations/telegram/ .
 

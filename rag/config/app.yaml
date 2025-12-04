@@ -65,20 +65,31 @@ vector_db:
   dense_dim: ${oc.env:VECTOR_DENSE_DIMENSIONS,1024} # 1024 для BGE-M3
   use_sparse: true
   dense_weight: 1.0 # 0.1–2.0; вес dense-векторов
-  sparse_weight: 1.0 # 0.1–2.0; вес sparse-векторов
+  sparse_weight: 2.0 # 0.1–2.0; вес sparse-векторов
   fusion:
     type: rrf # rrf | rrf_scaled | relative_score_fusion
     k: 60 # 30–100; параметр RRF
   boosts:
+    - key: text
+      weight: 2.0
+      match: text
     - key: metadata.page_name
       weight: 0.5
       match: text
 
 normalizer:
-  name: default
+  name: spacy
+  options:
+    use_lemmatization: true # Приводить слова к начальной форме
+    min_token_length: 2 # Минимальная длина значимого токена
+    default_language: ru # Язык по умолчанию (ru | en)
+    eager_load: true # Предзагрузка моделей при старте
+    models:
+      ru: ru_core_news_md # Русская модель (sm | md | lg)
+      en: en_core_web_md # Английская модель (sm | md | lg)
 
 reranker:
-  name: bge_onnx # passthrough | bge_onnx
+  name: passthrough # passthrough | bge_onnx
   # Каталог с моделью в смонтированном volume
   model_dir: ${oc.env:RAG_RERANKER_MODEL_DIR,/cache/reranker/bge_onnx}
   model_filename: ${oc.env:RAG_RERANKER_MODEL_FILE,model_fp16.onnx}
