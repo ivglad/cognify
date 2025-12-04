@@ -78,10 +78,21 @@ def get_normalizer() -> Normalizer:
 
 @lru_cache(maxsize=1)
 def get_vector_db_adapter() -> VectorDBAdapter:
-    """Инициализирует адаптер векторной БД и кэширует его."""
+    """Инициализирует адаптер векторной БД и кэширует его.
+    
+    Если адаптер поддерживает normalizer, инъектирует его для извлечения ключевых слов.
+    """
     config = get_app_config()
     entry = config.get("vector_db", {"name": "qdrant"})
-    return load_vector_db_adapter(entry)
+    adapter = load_vector_db_adapter(entry)
+    
+    # Инъектируем normalizer если адаптер поддерживает его
+    if hasattr(adapter, 'set_normalizer'):
+        normalizer = get_normalizer()
+        adapter.set_normalizer(normalizer)
+        logger.debug(f"Normalizer инъектирован в {type(adapter).__name__}")
+    
+    return adapter
 
 
 @lru_cache(maxsize=1)

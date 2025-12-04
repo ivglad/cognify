@@ -7,6 +7,7 @@ from core.interfaces import Normalizer
 
 _NORMALIZER_REGISTRY: Mapping[str, str] = {
     "default": "normalize.default:DefaultNormalizer",
+    "spacy": "normalize.spacy_normalizer:SpacyNormalizer",
 }
 
 
@@ -19,7 +20,9 @@ def _split_entry(entry: Any) -> Tuple[str, Mapping[str, Any]]:
         name = data.pop("name", None)
         if not name:
             raise ValueError("В секции normalizer отсутствует поле name")
-        return str(name), data
+        # Опции могут быть вложены в ключ 'options' или на верхнем уровне
+        options = data.get("options", data)
+        return str(name), options
     raise TypeError("Некорректный формат секции normalizer")
 
 

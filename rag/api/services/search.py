@@ -28,6 +28,16 @@ def prepare_plan(
         boosts_cfg = vector_db_config.get("boosts")
         if isinstance(boosts_cfg, list):
             plan["formula"] = {"boosts": [dict(item) for item in boosts_cfg]}
+
+        # Пробрасываем веса векторов из конфига
+        dense_weight = vector_db_config.get("dense_weight")
+        if dense_weight is not None:
+            plan.setdefault("dense", {})["weight"] = float(dense_weight)
+
+        sparse_weight = vector_db_config.get("sparse_weight")
+        if sparse_weight is not None:
+            plan.setdefault("sparse", {})["weight"] = float(sparse_weight)
+
     return limit, plan
 
 
