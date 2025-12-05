@@ -1,11 +1,6 @@
 <?php
 
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-
-Route::get('/user', function (Request $request) {
-    return $request->user();
-})->middleware('auth:sanctum');
 
 Route::get('/health', function () {
     return response()->json([
@@ -16,6 +11,7 @@ Route::get('/health', function () {
     ]);
 });
 
+Route::prefix('auth')->group(base_path('routes/api/auth.php'));
 Route::prefix('chat')->group(base_path('routes/api/chat.php'));
 Route::prefix('telegram')->group(base_path('routes/api/telegram.php'));
 Route::prefix('documents')->group(base_path('routes/api/documents.php'));

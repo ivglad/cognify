@@ -1,11 +1,14 @@
 <?php
 
+use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
-// TODO: Implement authentication routes
-// Route::post('/login', [AuthController::class, 'login']);
-// Route::post('/register', [AuthController::class, 'register']);
-// Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth:sanctum');
-// Route::post('/refresh', [AuthController::class, 'refresh'])->middleware('auth:sanctum');
-// Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
-// Route::post('/reset-password', [AuthController::class, 'resetPassword']);
+// Публичные роуты
+Route::post('/register', [UserController::class, 'register']);
+Route::post('/login', [UserController::class, 'login']);
+
+// Защищённые роуты
+Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/logout', [UserController::class, 'logout']);
+    Route::get('/profile', [UserController::class, 'profile']);
+});

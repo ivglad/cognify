@@ -7,23 +7,29 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 class UserResource extends JsonResource
 {
-    /**
-     * Transform the resource into an array.
-     *
-     * @return array<string, mixed>
-     */
+    private ?string $token = null;
+
+    public function withToken(string $token): self
+    {
+        $this->token = $token;
+
+        return $this;
+    }
+
     public function toArray(Request $request): array
     {
         return [
-            'id' => $this->id,
-            'name' => $this->name,
-            'email' => $this->email,
-            'telegram_id' => $this->telegram_id,
-            'telegram_data' => $this->telegram_data,
-            'roles' => $this->getRoleNames(),
-            'permissions' => $this->getAllPermissions()->pluck('name'),
-            'created_at' => $this->created_at,
-            'updated_at' => $this->updated_at,
+            'success' => true,
+            'user' => [
+                'id' => $this->id,
+                'name' => $this->name,
+                'email' => $this->email,
+                'telegram_id' => $this->telegram_id,
+                'telegram_data' => $this->telegram_data,
+                'roles' => $this->getRoleNames(),
+                'permissions' => $this->getAllPermissions()->pluck('name'),
+            ],
+            'token' => $this->token ?? '',
         ];
     }
 }
