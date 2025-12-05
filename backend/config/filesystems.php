@@ -54,6 +54,14 @@ return [
             'throw' => false,
         ],
 
+        'audio' => [
+            'driver' => 'local',
+            'root' => storage_path('app/audio'),
+            'url' => env('APP_URL').'/storage/audio',
+            'visibility' => 'public',
+            'throw' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),
@@ -82,6 +90,7 @@ return [
 
     'links' => [
         public_path('storage') => storage_path('app/public'),
+        public_path('storage/audio') => storage_path('app/audio'),
     ],
 
 ];

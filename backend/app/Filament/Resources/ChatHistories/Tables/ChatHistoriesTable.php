@@ -26,7 +26,14 @@ class ChatHistoriesTable
                 TextColumn::make('user_message')
                     ->label('Сообщение пользователя')
                     ->limit(50)
-                    ->searchable(),
+                    ->searchable()
+                    ->formatStateUsing(function ($state, $record) {
+                        if ($record->message_type === ChatMessageType::VOICE->value) {
+                            $duration = $record->metadata['duration'] ?? 0;
+                            return "🎤 Голосовое ({$duration} сек.)";
+                        }
+                        return $state;
+                    }),
                 TextColumn::make('bot_response')
                     ->label('Ответ бота')
                     ->limit(50)

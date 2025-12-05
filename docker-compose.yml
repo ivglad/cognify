@@ -93,6 +93,7 @@ services:
       - backend_vendor:/var/www/backend/vendor
       - backend_bootstrap_cache:/var/www/backend/bootstrap/cache
       - ./backend/storage/app/documents:/var/www/backend/storage/app/documents
+      - shared_audio:/var/www/backend/storage/app/audio
     env_file:
       - ./.env
       - ./backend/.env
@@ -246,6 +247,8 @@ services:
     restart: unless-stopped
     env_file:
       - ./integrations/telegram/.env
+    volumes:
+      - shared_audio:/app/audio
     networks:
       - default-network
     depends_on:
@@ -275,3 +278,4 @@ volumes:
   rag_data:
   rag_uploads:
   models_cache:
+  shared_audio:

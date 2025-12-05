@@ -9,6 +9,7 @@ class APIClient:
         self.base_url = settings.backend_api_url
         self.telegram_url = f"{self.base_url}/telegram"
         self.chat_url = f"{self.base_url}/chat"
+        self.audio_url = f"{self.base_url}/audio"
         self.timeout = 30.0
 
     async def health_check(self) -> bool:
@@ -72,6 +73,31 @@ class APIClient:
                 response = await client.get(
                     f"{self.base_url}/documents",
                     params={"telegram_id": telegram_id},
+                )
+                response.raise_for_status()
+                return response.json()
+        except httpx.RequestError as e:
+            return {"success": False, "error": f"Ошибка соединения: {e}"}
+
+    async def store_audio(
+        self,
+        telegram_id: str,
+        audio_path: str,
+        duration: int | None = None,
+        file_size: int | None = None,
+        mime_type: str = "audio/ogg",
+    ) -> dict[str, Any]:
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                response = await client.post(
+                    self.audio_url,
+                    json={
+                        "telegram_id": telegram_id,
+                        "audio_path": audio_path,
+                        "duration": duration,
+                        "file_size": file_size,
+                        "mime_type": mime_type,
+                    },
                 )
                 response.raise_for_status()
                 return response.json()

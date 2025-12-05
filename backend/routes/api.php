@@ -12,6 +12,7 @@ Route::get('/health', function () {
 });
 
 Route::prefix('auth')->group(base_path('routes/api/auth.php'));
+Route::prefix('audio')->group(base_path('routes/api/audio.php'));
 Route::prefix('chat')->group(base_path('routes/api/chat.php'));
 Route::prefix('telegram')->group(base_path('routes/api/telegram.php'));
 Route::prefix('documents')->group(base_path('routes/api/documents.php'));

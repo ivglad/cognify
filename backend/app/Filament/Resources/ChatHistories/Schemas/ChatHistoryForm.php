@@ -2,10 +2,13 @@
 
 namespace App\Filament\Resources\ChatHistories\Schemas;
 
+use App\Enums\ChatMessageType;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Schemas\Schema;
+use Illuminate\Support\HtmlString;
 
 class ChatHistoryForm
 {
@@ -23,7 +26,35 @@ class ChatHistoryForm
                     ->required()
                     ->rows(3)
                     ->disabled()
-                    ->columnSpanFull(),
+                    ->columnSpanFull()
+                    ->hidden(fn ($record) => $record?->message_type === ChatMessageType::VOICE->value),
+                Placeholder::make('audio_player')
+                    ->label('Аудио')
+                    ->content(function ($record) {
+                        if ($record?->message_type !== ChatMessageType::VOICE->value) {
+                            return null;
+                        }
+
+                        $audioPath = $record->metadata['audio_path'] ?? null;
+                        if (!$audioPath) {
+                            return 'Аудио файл не найден';
+                        }
+
+                        $audioUrl = asset("storage/audio/{$audioPath}");
+                        $duration = $record->metadata['duration'] ?? 0;
+
+                        return new HtmlString("
+                            <div class='space-y-2'>
+                                <audio controls class='w-full'>
+                                    <source src='{$audioUrl}' type='audio/ogg'>
+                                    Ваш браузер не поддерживает аудио.
+                                </audio>
+                                <p class='text-sm text-gray-500'>Длительность: {$duration} сек.</p>
+                            </div>
+                        ");
+                    })
+                    ->columnSpanFull()
+                    ->visible(fn ($record) => $record?->message_type === ChatMessageType::VOICE->value),
                 Textarea::make('bot_response')
                     ->label('Ответ')
                     ->required()
