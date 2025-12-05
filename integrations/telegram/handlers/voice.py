@@ -40,7 +40,9 @@ async def handle_voice(message: Message):
             mime_type=message.voice.mime_type or "audio/ogg",
         )
 
-        if not result.get("success", False):
+        # Laravel Resource оборачивает в data
+        data = result.get("data", result)
+        if not data.get("success", False):
             await message.answer(
                 f"❌ *Ошибка*: {result.get('message', 'Не удалось сохранить аудио')}",
                 parse_mode="Markdown",
@@ -87,7 +89,9 @@ async def handle_audio(message: Message):
             mime_type=message.audio.mime_type or "audio/mpeg",
         )
 
-        if not result.get("success", False):
+        # Laravel Resource оборачивает в data
+        data = result.get("data", result)
+        if not data.get("success", False):
             await message.answer(
                 f"❌ *Ошибка*: {result.get('message', 'Не удалось сохранить аудио')}",
                 parse_mode="Markdown",

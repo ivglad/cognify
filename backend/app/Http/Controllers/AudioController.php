@@ -8,6 +8,8 @@ use App\Http\Resources\Users\ChatHistoryResource;
 use App\Http\Responses\NotExistsResponse;
 use App\Repositories\ChatHistoryRepository;
 use App\Repositories\UserRepository;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AudioController extends Controller
 {
@@ -38,5 +40,24 @@ class AudioController extends Controller
         );
 
         return new ChatHistoryResource($chatHistory);
+    }
+
+    public function stream(string $path): StreamedResponse|NotExistsResponse
+    {
+        $fullPath = storage_path("app/audio/{$path}");
+
+        if (!file_exists($fullPath)) {
+            return new NotExistsResponse('Аудио файл не найден');
+        }
+
+        $mimeType = mime_content_type($fullPath) ?: 'audio/ogg';
+
+        return response()->stream(function () use ($fullPath) {
+            readfile($fullPath);
+        }, 200, [
+            'Content-Type' => $mimeType,
+            'Content-Length' => filesize($fullPath),
+            'Accept-Ranges' => 'bytes',
+        ]);
     }
 }

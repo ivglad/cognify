@@ -40,7 +40,7 @@ class ChatHistoryForm
                             return 'Аудио файл не найден';
                         }
 
-                        $audioUrl = asset("storage/audio/{$audioPath}");
+                        $audioUrl = url("/api/audio/{$audioPath}");
                         $duration = $record->metadata['duration'] ?? 0;
 
                         return new HtmlString("
