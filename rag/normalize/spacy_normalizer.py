@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import re
+import sys
+import json
+from pathlib import Path
 from functools import lru_cache
 from typing import Any, Mapping
 
@@ -43,6 +46,8 @@ class SpacyNormalizer(Normalizer):
         self._min_token_length = opts.get('min_token_length', 2)
         self._default_language = opts.get('default_language', 'ru')
         self._eager_load = opts.get('eager_load', True)
+        models_dir_raw = opts.get('models_dir')
+        self._models_dir = Path(models_dir_raw).expanduser() if models_dir_raw else None
         
         # Пользовательские модели переопределяют дефолтные
         custom_models = opts.get('models', {})
@@ -66,11 +71,12 @@ class SpacyNormalizer(Normalizer):
         if not self._is_spacy_available():
             return
         
-        logger.info("Предзагрузка моделей spaCy...")
+        # Пропускаем если модели уже загружены
+        if self._loaded_models:
+            return
+        
         for lang in self._models_config.keys():
-            model = self._get_model(lang)
-            if model:
-                logger.info(f"  Модель для '{lang}' загружена")
+            self._get_model(lang)
 
     def _is_spacy_available(self) -> bool:
         """Проверяет доступность spaCy."""
@@ -108,14 +114,38 @@ class SpacyNormalizer(Normalizer):
         
         try:
             import spacy
+            # Добавляем каталог моделей в sys.path ДО загрузки, чтобы spaCy видел зависимости (pymorphy3)
+            if self._models_dir:
+                sys_path = str(self._models_dir)
+                if sys_path not in sys.path:
+                    sys.path.insert(0, sys_path)
+            # Если модель есть в каталоге (volume), пробуем загрузить из директории
+            if self._models_dir:
+                candidate_paths: list[Path] = []
+                base = self._models_dir / model_name
+                if base.exists():
+                    candidate_paths.append(base)
+                    # Если есть вложенная версия (ru_core_news_md-3.8.0), добавим
+                    candidate_paths.extend(sorted(base.glob(f"{model_name}-*")))
+                for path in candidate_paths:
+                    config_path = path / "config.cfg"
+                    if not config_path.exists():
+                        continue
+                    try:
+                        nlp = spacy.util.load_model_from_path(path, exclude=['parser', 'ner'])
+                        self._loaded_models[lang_key] = nlp
+                        return nlp
+                    except Exception as e:  # noqa: BLE001
+                        logger.warning(f"Не удалось загрузить spaCy-модель из {path}: {e}")
             # Отключаем ненужные компоненты для ускорения
             nlp = spacy.load(model_name, disable=['parser', 'ner'])
             self._loaded_models[lang_key] = nlp
-            logger.info(f"Загружена модель spaCy: {model_name}")
             return nlp
         except OSError:
-            logger.error(f"Модель spaCy '{model_name}' не найдена. "
-                        f"Установите: python -m spacy download {model_name}")
+            hint = f"Убедитесь, что prefetch скачал модель spaCy '{model_name}'"
+            if self._models_dir:
+                hint += f" в {self._models_dir}"
+            logger.error(f"Модель spaCy '{model_name}' не найдена. {hint}")
             return None
 
     def detect_language(self, text: str) -> str | None:

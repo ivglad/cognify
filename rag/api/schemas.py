@@ -34,7 +34,12 @@ class SearchRequest(BaseModel):
     """Запрос на поиск документов."""
     tenant_id: str = Field(default="default", min_length=1, json_schema_extra={"example": "default"})
     query: str = Field(min_length=1)
-    context_limit: int = Field(default=10, ge=1)
+    # Количество результатов, которое нужно вернуть (для /search).
+    # Если не указано — используется default_limit из конфигурации (app.yaml → search).
+    limit: Optional[int] = Field(default=None, ge=1, le=128, example=20)
+    # Количество чанков для контекста (для /answer).
+    # Если не указано — используется context_limit из конфигурации (app.yaml → answer).
+    context_limit: Optional[int] = Field(default=None, ge=1, le=128, example=5)
     document_ids: List[str] = Field(default_factory=list)
 
 

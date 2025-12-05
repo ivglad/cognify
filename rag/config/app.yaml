@@ -65,13 +65,13 @@ vector_db:
   dense_dim: ${oc.env:VECTOR_DENSE_DIMENSIONS,1024} # 1024 для BGE-M3
   use_sparse: true
   dense_weight: 1.0 # 0.1–2.0; вес dense-векторов
-  sparse_weight: 2.0 # 0.1–2.0; вес sparse-векторов
+  sparse_weight: 1.0 # 0.1–2.0; вес sparse-векторов
   fusion:
     type: rrf # rrf | rrf_scaled | relative_score_fusion
     k: 60 # 30–100; параметр RRF
   boosts:
     - key: text
-      weight: 2.0
+      weight: 1.0
       match: text
     - key: metadata.page_name
       weight: 0.5
@@ -84,13 +84,13 @@ normalizer:
     min_token_length: 2 # Минимальная длина значимого токена
     default_language: ru # Язык по умолчанию (ru | en)
     eager_load: true # Предзагрузка моделей при старте
+    models_dir: ${oc.env:SPACY_MODELS_DIR,/cache/spacy}
     models:
-      ru: ru_core_news_md # Русская модель (sm | md | lg)
-      en: en_core_web_md # Английская модель (sm | md | lg)
+      ru: ${oc.env:SPACY_MODEL_RU,ru_core_news_md} # Русская модель (sm | md | lg)
+      en: ${oc.env:SPACY_MODEL_EN,en_core_web_md} # Английская модель (sm | md | lg)
 
 reranker:
-  name: passthrough # passthrough | bge_onnx
-  # Каталог с моделью в смонтированном volume
+  name: bge_onnx # passthrough | bge_onnx
   model_dir: ${oc.env:RAG_RERANKER_MODEL_DIR,/cache/reranker/bge_onnx}
   model_filename: ${oc.env:RAG_RERANKER_MODEL_FILE,model_fp16.onnx}
   repo_id: ${oc.env:RAG_RERANKER_REPO_ID,onnx-community/bge-reranker-v2-m3-ONNX}
@@ -98,14 +98,14 @@ reranker:
   hub_cache_dir: ${oc.env:RAG_RERANKER_HUB_CACHE_DIR,/cache/huggingface}
   tokenizer_dir: ${oc.env:RAG_RERANKER_TOKENIZER_DIR,/cache/reranker/bge_tokenizer}
   tokenizer_filename: ${oc.env:RAG_RERANKER_TOKENIZER_FILE,tokenizer.json}
-  runtime: ${oc.env:RAG_RUNTIME,cuda} # cpu | cuda; определяет провайдер onnxruntime
-  batch_size: ${oc.env:int:RAG_RERANKER_BATCH_SIZE,32}
-  max_length: ${oc.env:int:RAG_RERANKER_MAX_LENGTH,512}
-  candidate_pool: ${oc.env:int:RAG_RERANKER_CANDIDATE_POOL,64}
+  runtime: ${oc.env:RAG_RUNTIME,cuda}
+  batch_size: ${oc.env:RAG_RERANKER_BATCH_SIZE,16}
+  max_length: ${oc.env:RAG_RERANKER_MAX_LENGTH,1024}
+  candidate_pool: ${oc.env:RAG_RERANKER_CANDIDATE_POOL,100}
   normalize: true
-  timeout_ms: ${oc.env:int:RAG_RERANKER_TIMEOUT_MS,3000}
-  intra_op_threads: ${oc.env:int:RAG_RERANKER_INTRA_THREADS,1}
-  inter_op_threads: ${oc.env:int:RAG_RERANKER_INTER_THREADS,1}
+  timeout_ms: ${oc.env:RAG_RERANKER_TIMEOUT_MS,3000}
+  intra_op_threads: ${oc.env:RAG_RERANKER_INTRA_THREADS,1}
+  inter_op_threads: ${oc.env:RAG_RERANKER_INTER_THREADS,1}
 
 llm_provider:
   name: yandex
@@ -114,6 +114,14 @@ llm_provider:
   base_url: https://llm.api.cloud.yandex.net/v1
   temperature: 0.1 # 0.0–1.0; ниже для детерминизма
   reasoning_effort: medium # low | medium | high
+
+search:
+  default_limit: 20 # Количество результатов по умолчанию для /search
+  max_limit: 100 # Жёсткий верхний порог для лимита /search
+  retrieval_factor: 4.0 # Во сколько раз retrieval-ширина больше search_limit (для passthrough-реранкера)
+
+answer:
+  context_limit: 5 # Количество чанков контекста для /answer по умолчанию
 
 workers:
   convert:

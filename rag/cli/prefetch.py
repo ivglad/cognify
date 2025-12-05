@@ -11,6 +11,9 @@ import os
 import shutil
 from pathlib import Path
 from typing import Any, Mapping
+import importlib.util
+import subprocess
+import sys
 
 from huggingface_hub import hf_hub_download, snapshot_download
 from loguru import logger
@@ -20,7 +23,25 @@ from api.deps import get_app_config
 from docling.utils.model_downloader import download_models
 
 
-def _ensure_model_snapshot(repo_id: str) -> None:
+def _log_prefetch(task: str, action: str, level: str = "info", **kwargs) -> None:
+    """Единообразное логирование prefetch-задач."""
+    log_fn = getattr(logger, level, logger.info)
+    task_label = task
+    model_name = kwargs.get("model")
+    extras: list[str] = []
+    # Для spaCy включаем имя модели в сам task, без лишних суффиксов
+    if task == "spacy" and model_name:
+        task_label = f"{task} {model_name}"
+    else:
+        for key in ("model",):
+            if key in kwargs and kwargs.get(key) is not None:
+                extras.append(f"{key}={kwargs[key]}")
+    suffix = f" | {'; '.join(extras)}" if extras else ""
+    message = f"Prefetch {task_label}: {action}{suffix}"
+    log_fn(message, task=task, **kwargs)
+
+
+def _ensure_model_snapshot(repo_id: str, task: str) -> None:
     """
     Гарантирует наличие снапшота модели.
     
@@ -29,12 +50,12 @@ def _ensure_model_snapshot(repo_id: str) -> None:
     """
     try:
         snapshot_download(repo_id=repo_id, local_files_only=True)
-        logger.info(f"Модель {repo_id} найдена в кэше.")
+        _log_prefetch(task, "cached", repo_id=repo_id)
         return
     except Exception:
         pass  # Не найдено локально
 
-    logger.info(f"Загрузка {repo_id}...")
+    _log_prefetch(task, "download", repo_id=repo_id)
     try:
         snapshot_download(repo_id=repo_id, local_files_only=False)
     except Exception:
@@ -49,6 +70,7 @@ def _ensure_file_download(
     target_path: Path,
     subfolder: str | None = None,
     cache_dir: str | None = None,
+    task: str | None = None,
 ) -> None:
     """
     Гарантирует наличие конкретного файла.
@@ -56,7 +78,6 @@ def _ensure_file_download(
     Если файла нет по target_path:
     1. Ищет в кэше HF.
     2. Если нет в кэше — скачивает.
-    3. Копирует из кэша в target_path.
     """
     if target_path.exists():
         return
@@ -79,7 +100,6 @@ def _ensure_file_download(
 
     # 2. Если не нашли — скачиваем
     if not downloaded_path:
-        logger.info(f"Скачивание файла {filename} из {repo_id}...")
         try:
             downloaded_path = hf_hub_download(
                 repo_id=repo_id,
@@ -113,7 +133,102 @@ def prefetch_bge_m3() -> None:
         return
 
     model_id = str(emb.get("model_id", "BAAI/bge-m3"))
-    _ensure_model_snapshot(model_id)
+    _ensure_model_snapshot(model_id, task="bge_m3")
+    _log_prefetch("bge_m3", "done", repo_id=model_id)
+
+
+def _has_spacy_model(model_name: str, models_dir: Path | None) -> bool:
+    """Проверяет наличие spaCy-модели по каталогу с meta.json.
+    
+    Проверяем только целевой volume, чтобы не было ложноположительных результатов.
+    """
+    if not models_dir:
+        return False
+    model_path = models_dir / model_name
+    meta_path = model_path / "meta.json"
+    return meta_path.exists()
+
+
+def _install_spacy_model(model_name: str, models_dir: Path, model_url: str | None = None) -> None:
+    """Ставит spaCy-модель в целевой каталог через pip.
+    
+    model_url позволяет ставить wheel по прямой ссылке, если пакет недоступен в публичном индексе.
+    """
+    models_dir.mkdir(parents=True, exist_ok=True)
+    target = model_url or model_name
+    cmd = [
+        sys.executable,
+        "-m",
+        "pip",
+        "install",
+        "--no-cache-dir",
+        "--target",
+        str(models_dir),
+        target,
+    ]
+    _log_prefetch(
+        "spacy",
+        "install",
+        model=model_name,
+        target=str(models_dir),
+        source=target,
+    )
+    try:
+        subprocess.run(cmd, check=True)
+        _log_prefetch(
+            "spacy",
+            "installed",
+            model=model_name,
+            target=str(models_dir),
+            source=target,
+        )
+    except subprocess.CalledProcessError as e:
+        _log_prefetch("spacy", "install error", level="warning", model=model_name, error=str(e))
+        raise
+
+
+def prefetch_spacy_models() -> None:
+    """Скачивает модели spaCy в выделенный volume без сети при последующих стартах."""
+    cfg: Mapping[str, Any] = dict(get_app_config())
+    normalizer = dict(cfg.get("normalizer") or {})
+    options = dict(normalizer.get("options") or normalizer)
+
+    models_cfg = dict(options.get("models") or {})
+    models_dir_raw = options.get("models_dir") or os.environ.get("SPACY_MODELS_DIR", "/cache/spacy")
+    models_dir = Path(models_dir_raw).expanduser()
+    models_urls = {
+        "ru": os.environ.get("SPACY_MODEL_RU_URL"),
+        "en": os.environ.get("SPACY_MODEL_EN_URL"),
+    }
+
+    # Дефолтные модели, если в конфиге пусто
+    if not models_cfg:
+        env_ru = os.environ.get("SPACY_MODEL_RU", "ru_core_news_md")
+        env_en = os.environ.get("SPACY_MODEL_EN", "en_core_web_md")
+        models_cfg = {"ru": env_ru, "en": env_en}
+
+    if not models_dir:
+        _log_prefetch("spacy", "no target dir", level="warning")
+        return
+
+    for lang_key, model_name in models_cfg.items():
+        if not isinstance(model_name, str) or not model_name.strip():
+            continue
+        model_name = model_name.strip()
+        model_path = models_dir / model_name
+        if _has_spacy_model(model_name, models_dir):
+            _log_prefetch("spacy", "cached", model=model_name, path=str(model_path), lang=str(lang_key))
+            continue
+        model_url = models_urls.get(str(lang_key).lower())
+        # Если в модели передана прямая ссылка, используем её
+        if not model_url and model_name.startswith(("http://", "https://")):
+            model_url = model_name
+        try:
+            _install_spacy_model(model_name, models_dir, model_url=model_url)
+        except Exception:
+            # Ошибка уже залогирована; продолжаем к следующей модели
+            continue
+    _log_prefetch("spacy", "done", models_dir=str(models_dir))
 
 
 def prefetch_reranker() -> None:
@@ -143,10 +258,14 @@ def prefetch_reranker() -> None:
     tokenizer_path = Path(tokenizer_dir, tokenizer_filename) if tokenizer_dir else Path(tokenizer_filename)
 
     if model_path.exists() and tokenizer_path.exists():
-        logger.info(f"Реранкер {repo_id} найден в кэше.")
+        _log_prefetch(
+            "reranker",
+            "cached",
+            repo_id=repo_id,
+            model=str(model_path),
+            tokenizer=str(tokenizer_path),
+        )
         return
-
-    logger.info("Prefetch реранкера", repo_id=repo_id)
 
     # Обеспечиваем наличие модели
     _ensure_file_download(
@@ -155,6 +274,7 @@ def prefetch_reranker() -> None:
         target_path=model_path,
         subfolder=str(subfolder) if subfolder else None,
         cache_dir=hub_cache,
+        task="reranker",
     )
 
     # Обеспечиваем наличие токенизатора
@@ -164,7 +284,9 @@ def prefetch_reranker() -> None:
         target_path=tokenizer_path,
         subfolder=str(tokenizer_subfolder) if tokenizer_subfolder else None,
         cache_dir=hub_cache,
+        task="reranker",
     )
+    _log_prefetch("reranker", "done", repo_id=repo_id)
 
 
 def prefetch_tokenizer() -> None:
@@ -178,14 +300,14 @@ def prefetch_tokenizer() -> None:
         return
 
     # Скачиваем/проверяем снапшот
-    _ensure_model_snapshot(str(model_id))
+    _ensure_model_snapshot(str(model_id), task="tokenizer")
 
     # Прогрев токенизатора (загрузка в память CPU)
     try:
         tok = AutoTokenizer.from_pretrained(str(model_id), local_files_only=True)
         tok.encode("warmup", add_special_tokens=False)
     except Exception as e:
-        logger.warning(f"Не удалось прогреть токенизатор {model_id}: {e}")
+        _log_prefetch("tokenizer", "warmup error", level="warning", model_id=str(model_id), error=str(e))
 
 
 def prefetch_rapidocr() -> None:
@@ -206,8 +328,6 @@ def prefetch_rapidocr() -> None:
 
     if not repo_id or not repo_files:
         return
-
-    logger.info("Prefetch RapidOCR", repo_id=repo_id)
 
     target_fields = {
         field: ocr.get(field)
@@ -244,7 +364,9 @@ def prefetch_rapidocr() -> None:
             target_path=local_path,
             # RapidOCR не использует subfolder в явном виде, но если он есть в конфиге - можно передать
             # В текущей реализации subfolder=None, так как он зашит в filename
+            task="rapidocr",
         )
+    _log_prefetch("rapidocr", "done", repo_id=repo_id)
 
 
 def prefetch_docling_models() -> None:
@@ -258,10 +380,8 @@ def prefetch_docling_models() -> None:
     # Проверяем наличие ключевой модели (layout)
     layout_model = out_dir / "model_artifacts" / "layout" / "config.json"
     if layout_model.exists():
-        logger.info("Docling модели найдены в кэше.")
+        _log_prefetch("docling", "cached", path=str(out_dir))
         return
-
-    logger.info("Prefetch Docling models", path=artifacts_dir)
 
     try:
         download_models(
@@ -276,7 +396,9 @@ def prefetch_docling_models() -> None:
             with_easyocr=False,
         )
     except Exception as e:
-        logger.warning("Ошибка prefetch Docling models", error=str(e))
+        _log_prefetch("docling", "error", level="warning", error=str(e))
+        return
+    _log_prefetch("docling", "done", path=str(out_dir))
 
 
 def main() -> None:
@@ -285,8 +407,6 @@ def main() -> None:
     
     Выполняется при старте контейнера через entrypoint.sh.
     """
-    logger.info("Запуск prefetch моделей...")
-
     tasks_env = (os.environ.get("PREFETCH_TASKS") or "").strip()
     tasks = {t.strip() for t in tasks_env.split(",") if t.strip()} if tasks_env else set()
 
@@ -296,6 +416,7 @@ def main() -> None:
         "tokenizer": prefetch_tokenizer,
         "rapidocr": prefetch_rapidocr,
         "docling": prefetch_docling_models,
+        "spacy": prefetch_spacy_models,
     }
 
     # Если задачи не заданы — выполняем все
@@ -307,9 +428,9 @@ def main() -> None:
             try:
                 func()
             except Exception as e:
-                logger.warning(f"Ошибка prefetch {name}", error=str(e))
+                _log_prefetch(name, "error", level="warning", error=str(e))
 
-    logger.info("Prefetch завершён")
+    _log_prefetch("main", "done")
 
 
 if __name__ == "__main__":

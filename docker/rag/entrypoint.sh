@@ -1,12 +1,14 @@
-set -euo pipefail
+#!/bin/sh
+set -eu
 
 PREFETCH_ENABLED=${PREFETCH_ENABLED:-1}
 PREFETCH_TASKS=${PREFETCH_TASKS:-}
 SPACY_MODELS_ENABLED=${SPACY_MODELS_ENABLED:-1}
 
 normalize_flag() {
-  local raw_value="${1:-true}"
-  case "${raw_value,,}" in
+  raw_value=${1:-true}
+  raw_value=$(printf '%s' "$raw_value" | tr '[:upper:]' '[:lower:]')
+  case "$raw_value" in
     1|true|yes|on)
       echo "true"
       ;;
@@ -25,30 +27,8 @@ export ENABLE_CHUNK="$(normalize_flag "${ENABLE_CHUNK:-true}")"
 export ENABLE_EMBED="$(normalize_flag "${ENABLE_EMBED:-true}")"
 export ENABLE_INDEX="$(normalize_flag "${ENABLE_INDEX:-true}")"
 
-# Загрузка моделей spaCy для NLP-нормализации
-case "${SPACY_MODELS_ENABLED,,}" in
-  1|true|yes|on)
-    echo "[entrypoint] Проверка/загрузка моделей spaCy..."
-    python -c "
-import spacy
-models = ['ru_core_news_md', 'en_core_web_md']
-for model in models:
-    try:
-        spacy.load(model)
-        print(f'  {model}: OK (уже загружена)')
-    except OSError:
-        print(f'  {model}: загрузка...')
-        spacy.cli.download(model)
-        print(f'  {model}: OK')
-" || echo "[entrypoint] Ошибка загрузки моделей spaCy, продолжаем..."
-    ;;
-  *)
-    echo "[entrypoint] Загрузка моделей spaCy отключена"
-    ;;
-esac
-
 # Prefetch — скачивание моделей в кэш до запуска сервисов
-case "${PREFETCH_ENABLED,,}" in
+case "$(printf '%s' "${PREFETCH_ENABLED:-1}" | tr '[:upper:]' '[:lower:]')" in
   1|true|yes|on)
     echo "[entrypoint] Prefetch enabled (tasks='${PREFETCH_TASKS}')"
     if ! python -m cli.prefetch; then
@@ -71,7 +51,7 @@ esac
 #   online  — разрешаем сетевые запросы во время работы приложения
 RAG_HF_MODE=${RAG_HF_MODE:-offline}
 
-case "${RAG_HF_MODE,,}" in
+case "$(printf '%s' "${RAG_HF_MODE}" | tr '[:upper:]' '[:lower:]')" in
   offline)
     export HF_HUB_OFFLINE=1
     ;;

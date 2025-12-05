@@ -52,9 +52,8 @@ libs/**/.mypy_cache/
 libs/**/.pytest_cache/
 
 # Laravel storage (runtime artifacts)
-backend/storage/framework/cache/**
-backend/storage/framework/sessions/**
-backend/storage/framework/views/**
+backend/storage/app/**
+backend/storage/framework/**
 backend/storage/logs/**
 backend/storage/debugbar/**
 backend/.phpunit.cache/

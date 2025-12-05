@@ -7,14 +7,84 @@ from api import schemas
 from core.types import RetrievalResult
 
 
+from math import ceil
+
+from api import deps
+
+def _get_candidate_pool(reranker) -> int:
+    """Возвращает размер пула кандидатов реранкера (если доступен)."""
+    pool = getattr(reranker, "_candidate_pool", None)
+    try:
+        value = int(pool)
+    except (TypeError, ValueError):
+        return 0
+    return value if value > 0 else 0
+
+
+def _get_search_config() -> tuple[dict, dict]:
+    """Возвращает конфигурацию search/answer из app.yaml с учётом значений по умолчанию."""
+    app_config = deps.get_app_config()
+    search_cfg = dict((app_config.get("search") or {}))
+    answer_cfg = dict((app_config.get("answer") or {}))
+    return search_cfg, answer_cfg
+
+
+def resolve_limits_for_search(request: schemas.SearchRequest, settings, reranker) -> tuple[int, int]:
+    """Возвращает (search_limit, retrieval_limit) для /search."""
+    search_cfg, _ = _get_search_config()
+
+    default_limit = int(search_cfg.get("default_limit", settings.search_default_limit))
+    max_limit = int(search_cfg.get("max_limit", settings.search_max_limit))
+    retrieval_factor = float(search_cfg.get("retrieval_factor", settings.search_retrieval_factor))
+
+    search_limit_raw = request.limit or request.context_limit or default_limit
+    search_limit = max(1, min(int(search_limit_raw), max_limit))
+
+    factor_limit = ceil(search_limit * retrieval_factor)
+    candidate_pool = _get_candidate_pool(reranker)
+
+    retrieval_limit = max(search_limit, factor_limit, candidate_pool)
+    # Не режем ниже candidate_pool, даже если max_limit меньше
+    retrieval_ceiling = max(max_limit, candidate_pool)
+    retrieval_limit = min(retrieval_limit, retrieval_ceiling)
+    return search_limit, retrieval_limit
+
+
+def resolve_limits_for_answer(
+    request: schemas.SearchRequest,
+    settings,
+    reranker,
+) -> tuple[int, int, int]:
+    """Возвращает (search_limit, context_limit, retrieval_limit) для /answer."""
+    search_cfg, answer_cfg = _get_search_config()
+
+    default_limit = int(search_cfg.get("default_limit", settings.search_default_limit))
+    max_limit = int(search_cfg.get("max_limit", settings.search_max_limit))
+    retrieval_factor = float(search_cfg.get("retrieval_factor", settings.search_retrieval_factor))
+    default_context_limit = int(answer_cfg.get("context_limit", settings.answer_context_limit))
+
+    context_limit_raw = request.context_limit or default_context_limit
+    context_limit = max(1, int(context_limit_raw))
+
+    search_limit_raw = request.limit or default_limit
+    search_limit = max(1, min(int(search_limit_raw), max_limit))
+
+    factor_limit = ceil(search_limit * retrieval_factor)
+    candidate_pool = _get_candidate_pool(reranker)
+
+    retrieval_limit = max(search_limit, factor_limit, context_limit, candidate_pool)
+    retrieval_ceiling = max(max_limit, candidate_pool, context_limit)
+    retrieval_limit = min(retrieval_limit, retrieval_ceiling)
+    return search_limit, context_limit, retrieval_limit
+
+
 def prepare_plan(
     request: schemas.SearchRequest,
-    default_limit: int,
+    retrieval_limit: int,
     vector_db_config: dict | None = None,
 ) -> tuple[int, dict]:
     """Готовит план поиска и определяет лимит результатов."""
-    desired = request.context_limit or 0
-    limit = max(default_limit, desired)
+    limit = retrieval_limit
     plan: dict = {}
 
     # Если передан список document_ids, добавляем его в план для фильтрации
@@ -101,10 +171,16 @@ async def ensure_sparse_vector_async(plan: dict, embedding_provider, normalized_
 
 
 def serialize_results(results: Sequence[RetrievalResult]) -> list[schemas.SearchResultChunk]:
-    """Сериализует результаты поиска в формат ответа API."""
+    """Сериализует результаты поиска в формат ответа API.
+    
+    Возвращает rerank_score если он был рассчитан реранкером,
+    иначе исходный score из retrieval.
+    """
     payload: list[schemas.SearchResultChunk] = []
     for result in results:
         chunk = result.chunk
+        # Приоритет: rerank_score (после реранка) > score (из retrieval)
+        final_score = result.rerank_score if result.rerank_score is not None else result.score
         payload.append(
             schemas.SearchResultChunk(
                 chunk_id=chunk.chunk_id,
@@ -113,7 +189,7 @@ def serialize_results(results: Sequence[RetrievalResult]) -> list[schemas.Search
                 text=chunk.text,
                 modality=chunk.modality,
                 metadata=dict(chunk.metadata),
-                score=result.score,
+                score=final_score,
             )
         )
     return payload
@@ -127,14 +203,14 @@ def build_search_response(results: Sequence[RetrievalResult]) -> schemas.SearchR
 
 def execute_search(
     request: schemas.SearchRequest,
-    default_limit: int,
+    retrieval_limit: int,
     normalizer,
     embedding_provider,
     vector_db,
     vector_db_config: dict | None = None,
 ):
     """Выполняет синхронный поиск по векторной базе данных."""
-    limit, plan = prepare_plan(request, default_limit, vector_db_config)
+    limit, plan = prepare_plan(request, retrieval_limit, vector_db_config)
     normalized_query = normalize_query(normalizer, request.query)
     ensure_dense_vector(plan, embedding_provider, normalized_query)
     sparse_vector = ensure_sparse_vector(plan, embedding_provider, normalized_query)
@@ -151,14 +227,14 @@ def execute_search(
 
 async def execute_search_async(
     request: schemas.SearchRequest,
-    default_limit: int,
+    retrieval_limit: int,
     normalizer,
     embedding_provider,
     vector_db,
     vector_db_config: dict | None = None,
 ):
     """Выполняет асинхронный поиск по векторной базе данных."""
-    limit, plan = prepare_plan(request, default_limit, vector_db_config)
+    limit, plan = prepare_plan(request, retrieval_limit, vector_db_config)
     normalized_query = normalize_query(normalizer, request.query)
     await ensure_dense_vector_async(plan, embedding_provider, normalized_query)
     sparse_vector = await ensure_sparse_vector_async(plan, embedding_provider, normalized_query)

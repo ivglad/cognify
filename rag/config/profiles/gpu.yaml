@@ -22,8 +22,6 @@ worker_embedding_provider:
 
 reranker:
   runtime: cuda
-  batch_size: 24  # GPU: можно увеличить батч для лучшей производительности
-  candidate_pool: 64
 
 workers:
   convert:

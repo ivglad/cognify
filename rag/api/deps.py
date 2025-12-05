@@ -29,6 +29,8 @@ class AppSettings(BaseSettings):
 
     config_path: str | None = None
     search_default_limit: int = 10
+    search_max_limit: int = 50
+    search_retrieval_factor: float = 2.0
     answer_context_limit: int = 10
     redis_url: str = "redis://redis:6379/0"
     redis_ingest_stream: str = "ingest:documents"

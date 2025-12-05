@@ -30,11 +30,12 @@ async def answer(
     """Генерирует ответ на вопрос на основе найденных документов."""
     app_config = deps.get_app_config()
     vector_db_config = app_config.get("vector_db", {}) if isinstance(app_config, dict) else {}
+    search_limit, context_limit, retrieval_limit = search_service.resolve_limits_for_answer(request, settings, reranker)
 
     with timed(timings, "search"):
         results, normalized_query, _limit = await search_service.execute_search_async(
             request=request,
-            default_limit=settings.search_default_limit,
+            retrieval_limit=retrieval_limit,
             normalizer=normalizer,
             embedding_provider=embedding_provider,
             vector_db=vector_db,
@@ -42,7 +43,6 @@ async def answer(
         )
     _log_stage("search", timings, documents=len(results))
 
-    context_limit = request.context_limit or settings.answer_context_limit
     # Переупорядочиваем результаты для улучшения релевантности
     with timed(timings, "rerank"):
         import asyncio
