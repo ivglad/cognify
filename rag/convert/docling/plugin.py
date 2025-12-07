@@ -22,7 +22,7 @@ from docling.datamodel.pipeline_options import (
 )
 from docling_core.types.doc import PictureItem, TableItem
 
-from convert.excel_enhancer import enhance_excel_tables
+from .excel_enhancer import enhance_excel_tables
 from core.interfaces import Converter
 from utils.page_size import extract_page_size
 from core.types import DocumentSource, NormalizedDocument

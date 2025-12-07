@@ -6,7 +6,7 @@ from typing import Any, Mapping, Tuple
 from core.interfaces import Converter
 
 _PLUGIN_REGISTRY: Mapping[str, str] = {
-    "docling": "convert.docling:DoclingConverterPlugin",
+    "docling": "convert.docling.plugin:DoclingConverterPlugin",
 }
 
 

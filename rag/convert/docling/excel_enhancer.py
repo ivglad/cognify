@@ -65,6 +65,9 @@ def enhance_excel_tables(document: DoclingDocument, source_uri: str) -> dict[str
             continue
         sheet = workbook[sheet_names[region.sheet_index]]
         
+        # Подставляем гиперссылки в текст таблицы до сериализации Docling
+        _apply_hyperlinks_to_table(region, sheet)
+        
         # Индексируем merged cells для текущего листа (оптимизация O(1) доступа)
         # Строим индекс только один раз для листа (можно кэшировать, но sheets меняются в цикле)
         # Так как мы идем по таблицам, а не листам, индекс придется строить для каждой таблицы или кэшировать.
@@ -399,6 +402,72 @@ def _normalize_cell_value(value: object) -> str:
     if value is None:
         return ""
     return str(value).strip()
+
+
+def _extract_cell_hyperlink_url(cell: Any) -> str | None:
+    """Возвращает URL гиперссылки из ячейки, если она задана."""
+    hyperlink = getattr(cell, "hyperlink", None)
+    if hyperlink is None:
+        return None
+    
+    # openpyxl.Hyperlink хранит target для внешних ссылок, location/ref — для внутренних.
+    if isinstance(hyperlink, str):
+        candidate = hyperlink.strip()
+        return candidate or None
+    
+    for attr in ("target", "location", "ref"):
+        value = getattr(hyperlink, attr, None)
+        if isinstance(value, str):
+            candidate = value.strip()
+            if candidate:
+                return candidate
+    return None
+
+
+def _build_hyperlink_display_text(display_text: str, url: str) -> str:
+    """Формирует итоговый текст ячейки с подстановкой ссылки."""
+    safe_text = (display_text or "").strip()
+    safe_url = (url or "").strip()
+    if not safe_url:
+        return safe_text
+    if not safe_text:
+        return safe_url
+    
+    # Избегаем дублирования, если ссылка уже присутствует в тексте.
+    if safe_url in safe_text:
+        return safe_text
+    
+    return f"{safe_text} ({safe_url})"
+
+
+def _apply_hyperlinks_to_table(region: TableRegion, sheet: Worksheet) -> None:
+    """Инлайнит гиперссылки Excel в текст ячеек Docling-таблицы."""
+    table = region.table
+    data = getattr(table, "data", None)
+    grid = getattr(data, "grid", None)
+    if not grid or not isinstance(grid, list):
+        return
+    
+    for row_idx, row in enumerate(grid):
+        if not isinstance(row, list):
+            continue
+        
+        excel_row = region.top + row_idx + 1  # openpyxl использует 1-based индексы
+        for col_idx, cell in enumerate(row):
+            excel_col = region.left + col_idx + 1
+            try:
+                excel_cell = sheet.cell(excel_row, excel_col)
+            except Exception:
+                continue
+            
+            url = _extract_cell_hyperlink_url(excel_cell)
+            if not url:
+                continue
+            
+            original_text = getattr(cell, "text", "") or ""
+            final_text = _build_hyperlink_display_text(original_text, url)
+            if final_text != original_text:
+                cell.text = final_text
 
 
 def _extract_table_header_smart(
