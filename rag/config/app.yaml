@@ -112,7 +112,7 @@ llm_provider:
   model: gpt-oss-120b # gpt-oss-120b | yandexgpt
   compat: openai # openai (или удалить для нативного API)
   base_url: https://llm.api.cloud.yandex.net/v1
-  temperature: 0.1 # 0.0–1.0; ниже для детерминизма
+  temperature: 0.0 # 0.0–1.0; ниже для детерминизма
   reasoning_effort: medium # low | medium | high
 
 search:

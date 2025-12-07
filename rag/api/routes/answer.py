@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends
 
 from api import deps, schemas
 from api.services import search as search_service
+from api.services.context_builder import get_context_planner
 from utils.timing import timed
 
 
@@ -50,16 +51,26 @@ async def answer(
     contexts = search_service.serialize_results(reranked)
     _log_stage("rerank", timings, candidates=len(results), selected=len(reranked))
 
+    # Оптимизируем контекст: объединяем табличные чанки, удаляем дублирующиеся шапки
+    context_planner = get_context_planner()
+    optimized_contexts = context_planner.optimize(contexts)
+
     # Формируем контекстный текст для LLM с богатой метаинформацией
-    context_text = "\n\n".join(_format_context_entry(item) for item in contexts)
+    context_text = "\n\n".join(_format_context_entry(item) for item in optimized_contexts)
     
+    logger.info(
+        f"Оптимизированных чанков в контексе: {len(contexts) - len(optimized_contexts)}",
+        before=len(contexts),
+        after=len(optimized_contexts),
+    )
+    logger.info(f"Контекст: {context_text}")
+
     # Создаём промпт для LLM с инструкциями и контекстом
     prompt = (
         "Ты — умный помощник по поиску по документам. Рассуждай шаг за шагом для ответа на вопрос. "
         "Контекст может содержать как обычный текст так и сложные структуры: параграфы, списки, таблицы в формате Markdown. "
-        "Если контекст содержит таблицы (в том числе в формате Markdown), анализируй их и используй для ответа. "
         "В контексте содержится список чанков с основным текстом и информацией о документе и странице. "
-        "Ответы должны быть короткими и точными - без примеров и пояснений, но допускаются короткие ссылки к источнику (контексту) в формате [Источник: <ссылка>]. "
+        "Ответы должны быть краткими, но с указанием источника в формате [Источник: <документ, место>]. "
         "ВАЖНО - если ответа в контексте нет, явно сообщи об этом, не выдумывай ответ.\n\n"
         f"Вопрос: {request.query}\n\nКонтекст:\n{context_text}"
     )
