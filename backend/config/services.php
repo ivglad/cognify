@@ -47,4 +47,9 @@ return [
         'shared_path' => env('RAG_SHARED_PATH', '/app/shared_documents'),
         'local_documents_path' => env('RAG_LOCAL_DOCUMENTS_PATH', 'app/documents'),
     ],
+
+    'speechkit' => [
+        'url' => env('SPEECHKIT_URL', 'http://speechkit:8000'),
+        'timeout' => env('SPEECHKIT_TIMEOUT', 30),
+    ],
 ];

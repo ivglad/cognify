@@ -13,7 +13,7 @@ AUDIO_DIR = Path("/app/audio")
 
 @router.message(F.voice)
 async def handle_voice(message: Message):
-    """Обработка голосовых сообщений — сохранение на backend"""
+    """Обработка голосовых сообщений — транскрибация и ответ от AI"""
     try:
         if not await api_client.health_check():
             await message.answer("❌ *Сервис временно недоступен*.", parse_mode="Markdown")
@@ -32,6 +32,7 @@ async def handle_voice(message: Message):
         file = await message.bot.get_file(message.voice.file_id)
         await message.bot.download_file(file.file_path, file_path)
 
+        # Увеличиваем таймаут для транскрибации + RAG
         result = await api_client.store_audio(
             telegram_id=telegram_id,
             audio_path=relative_path,
@@ -44,12 +45,20 @@ async def handle_voice(message: Message):
         data = result.get("data", result)
         if not data.get("success", False):
             await message.answer(
-                f"❌ *Ошибка*: {result.get('message', 'Не удалось сохранить аудио')}",
+                f"❌ *Ошибка*: {result.get('message', 'Не удалось обработать аудио')}",
                 parse_mode="Markdown",
             )
             return
 
-        await message.answer("🎤 Голосовое сообщение получено и сохранено.", parse_mode="Markdown")
+        bot_response = data.get("bot_response", "")
+        if bot_response:
+            await message.answer(bot_response, parse_mode="Markdown")
+        else:
+            user_message = data.get("user_message", "")
+            if user_message:
+                await message.answer(f"🎤 _{user_message}_\n\nНе удалось получить ответ.", parse_mode="Markdown")
+            else:
+                await message.answer("🎤 Не удалось распознать голосовое сообщение.", parse_mode="Markdown")
 
     except Exception as e:
         await message.answer(f"❌ *Ошибка обработки голосового*: {e}", parse_mode="Markdown")

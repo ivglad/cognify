@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\Document;
 use App\Services\RAGService;
+use App\Services\YandexService;
 use App\Observers\DocumentObserver;
 use Illuminate\Support\ServiceProvider;
 
@@ -16,6 +17,10 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->singleton('rag.service', function ($app) {
             return new RAGService();
+        });
+
+        $this->app->singleton('yandex.service', function ($app) {
+            return new YandexService();
         });
     }
 
