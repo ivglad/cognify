@@ -42,6 +42,11 @@ class ChatHistoryForm
 
                         $audioUrl = url("/api/audio/{$audioPath}");
                         $duration = $record->metadata['duration'] ?? 0;
+                        $transcription = $record->user_message ?: ($record->metadata['transcription'] ?? '');
+
+                        $transcriptionHtml = $transcription
+                            ? "<p class='text-sm mt-2'><strong>Транскрипция:</strong> {$transcription}</p>"
+                            : "<p class='text-sm text-gray-400 mt-2'>Транскрипция в обработке...</p>";
 
                         return new HtmlString("
                             <div class='space-y-2'>
@@ -50,6 +55,7 @@ class ChatHistoryForm
                                     Ваш браузер не поддерживает аудио.
                                 </audio>
                                 <p class='text-sm text-gray-500'>Длительность: {$duration} сек.</p>
+                                {$transcriptionHtml}
                             </div>
                         ");
                     })

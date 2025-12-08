@@ -30,6 +30,10 @@ class ChatHistoriesTable
                     ->formatStateUsing(function ($state, $record) {
                         if ($record->message_type === ChatMessageType::VOICE->value) {
                             $duration = $record->metadata['duration'] ?? 0;
+                            $transcription = $state ?: ($record->metadata['transcription'] ?? '');
+                            if ($transcription) {
+                                return "🎤 {$transcription}";
+                            }
                             return "🎤 Голосовое ({$duration} сек.)";
                         }
                         return $state;

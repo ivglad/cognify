@@ -11,12 +11,16 @@ class YandexService
     private string $apiKey;
     private string $folderId;
     private string $url;
+    private string $speechKitUrl;
+    private int $speechKitTimeout;
 
     public function __construct()
     {
         $this->apiKey = config('services.yandex.api_key');
         $this->folderId = config('services.yandex.folder_id');
         $this->url = config('services.yandex.url');
+        $this->speechKitUrl = config('services.speechkit.url', 'http://speechkit:8000');
+        $this->speechKitTimeout = config('services.speechkit.timeout', 30);
     }
 
     public function generateResponse(string $context, string $question): ?string
@@ -62,14 +66,14 @@ class YandexService
             }
 
             $data = $response->json();
-            
+
             if (!isset($data['result']['alternatives'][0]['message']['text'])) {
                 Log::error('YandexGPT completion response invalid', ['response' => $data]);
                 return null;
             }
-            
+
             $responseText = $data['result']['alternatives'][0]['message']['text'];
-            
+
             return $responseText;
         } catch (Exception $e) {
             Log::error('YandexGPT completion error: ' . $e->getMessage(), [
@@ -77,6 +81,52 @@ class YandexService
                 'question_length' => mb_strlen($question),
             ]);
             return null;
+        }
+    }
+
+    public function transcribe(string $filePath, string $language = 'ru-RU'): array
+    {
+        try {
+            $response = Http::timeout($this->speechKitTimeout)
+                ->post("{$this->speechKitUrl}/transcribe", [
+                    'file_path' => $filePath,
+                    'language' => $language,
+                ]);
+
+            if ($response->successful()) {
+                return $response->json();
+            }
+
+            Log::error('SpeechKit transcribe error', [
+                'status' => $response->status(),
+                'body' => $response->body(),
+            ]);
+
+            return [
+                'success' => false,
+                'text' => '',
+                'error' => "HTTP {$response->status()}: {$response->body()}",
+            ];
+        } catch (Exception $e) {
+            Log::error('SpeechKit service error', [
+                'message' => $e->getMessage(),
+            ]);
+
+            return [
+                'success' => false,
+                'text' => '',
+                'error' => $e->getMessage(),
+            ];
+        }
+    }
+
+    public function speechKitHealth(): bool
+    {
+        try {
+            $response = Http::timeout(5)->get("{$this->speechKitUrl}/health");
+            return $response->successful();
+        } catch (Exception $e) {
+            return false;
         }
     }
 }

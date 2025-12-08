@@ -88,7 +88,7 @@ class APIClient:
         mime_type: str = "audio/ogg",
     ) -> dict[str, Any]:
         try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
+            async with httpx.AsyncClient(timeout=120.0) as client:
                 response = await client.post(
                     self.audio_url,
                     json={

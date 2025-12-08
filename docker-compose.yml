@@ -239,6 +239,35 @@ services:
     depends_on:
       - db
 
+  speechkit:
+    build:
+      context: .
+      dockerfile: docker/yandex/speechkit/Dockerfile
+    container_name: speechkit-${DOCKER_PROJECT_NAME:-default}
+    restart: unless-stopped
+    env_file:
+      - ./integrations/yandex/speechkit/.env
+    volumes:
+      - ./integrations/yandex/speechkit:/app
+      - ./backend/storage/app/audio:/app/audio:ro
+    networks:
+      - default-network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
   telegram-bot:
     build:
       context: .
@@ -273,6 +302,8 @@ services:
 networks:
   default-network:
     driver: bridge
+    driver_opts:
+      com.docker.network.driver.mtu: 1400
 
 volumes:
   frontend_node_modules:
