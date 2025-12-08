@@ -36,7 +36,7 @@ class DocumentObserver
      */
     public function deleted(Document $document): void
     {
-        //
+        RAG::delete($document);
     }
 
     /**

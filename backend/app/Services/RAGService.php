@@ -28,38 +28,64 @@ class RAGService
         GenerateAnswerInRAG::dispatch($query, $tenantId, $contextLimit);
     }
 
+    public function delete(Document $document): bool
+    {
+        if (!$document->rag_document_id) return true;
+
+        $payload = [
+            'tenant_id' => 'default',
+            'document_ids' => [$document->rag_document_id],
+        ];
+
+        $this->call('delete', 'documents', $payload);
+
+        return false;
+    }
+
+
     /**
      * TODO: Временный вариант, заменить на async - answer
      */
     public function answerSync(string $query, string $tenantId = 'default', ?int $contextLimit = null): ?array
     {
-        $url = config('services.rag.url') . '/answer';
-        $timeout = config('services.rag.timeout', 60);
-
         $payload = [
             'tenant_id' => $tenantId,
             'query' => $query,
         ];
 
-        if ($contextLimit !== null) {
+        if ($contextLimit) {
             $payload['context_limit'] = $contextLimit;
         }
 
-        try {
-            $response = Http::timeout($timeout)->post($url, $payload);
+        $response = $this->call('post', 'answer', $payload);
 
-            if (!$response->successful()) {
-                Log::error('RAG API answer failed', [
+        return $response?->successful() ? $response->json() : null;
+    }
+
+
+    private function call(string $method, string $endpoint, array $payload = [])
+    {
+        $url = rtrim(config('services.rag.url'), '/') . '/' . ltrim($endpoint, '/');
+        $timeout = config('services.rag.timeout', 60);
+
+        try {
+            $response = Http::timeout($timeout)->{$method}($url, $payload);
+
+            if (!$response->successful() && $response->status() !== 204) {
+                Log::error("RAG API {$method} failed", [
+                    'url' => $url,
                     'status' => $response->status(),
                     'body' => $response->body(),
                 ]);
-                return null;
             }
 
-            return $response->json();
+            return $response;
         } catch (Exception $e) {
-            Log::error('RAG API error: ' . $e->getMessage());
+            Log::error("RAG API {$method} error: " . $e->getMessage(), [
+                'url' => $url,
+            ]);
             return null;
         }
     }
+
 }
