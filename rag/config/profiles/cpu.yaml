@@ -2,7 +2,7 @@
 
 converter:
   accelerator:
-    device: auto
+    device: cpu
   ocr:
     backend: onnxruntime
     use_det: true
@@ -21,10 +21,14 @@ worker_embedding_provider:
   timeout: 120
 
 reranker:
-  batch_size: 16  # CPU: уменьшаем батч, чтобы снизить нагрузку на память
-  candidate_pool: 48  # CPU: чуть меньше кандидатов для экономии времени
-  intra_op_threads: 1
+  model_filename: ${oc.env:RAG_RERANKER_CPU_MODEL_FILE,model_int8.onnx}
+  batch_size: 1  # CPU: минимальный батч для снижения задержки
+  candidate_pool: 24  # CPU: обрабатываем меньше кандидатов, чтобы ускорить ответ
+  max_length: 768  # CPU: укорачиваем последовательность для снижения времени инференса
+  timeout_ms: 120000  # CPU: даём до 60 c на реранк сложных запросов
+  intra_op_threads: 4  # CPU: немного параллелим, но без перегрева
   inter_op_threads: 1
+  graph_optimization: ORT_DISABLE_ALL  # Отключаем агрессивные оптимизации ORT, чтобы избежать падений на CPU
 
 workers:
   convert:
