@@ -116,7 +116,7 @@ services:
     build:
       context: .
       dockerfile: docker/rag/Dockerfile.${RAG_RUNTIME:-gpu}
-    gpus: "${RAG_RUNTIME_GPUS:-all}"
+    gpus: all
     env_file:
       - ./.env
       - ./rag/.env
@@ -197,20 +197,6 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # infinity:
-  #   image: infiniflow/infinity:nightly
-  #   container_name: infinity-${DOCKER_PROJECT_NAME:-default}
-  #   restart: unless-stopped
-  #   volumes:
-  #     - infinity_data:/var/infinity
-  #   networks:
-  #     - default-network
-  #   logging:
-  #     driver: "json-file"
-  #     options:
-  #       max-size: "10m"
-  #       max-file: "3"
-
   redis:
     image: redis:7-alpine
     container_name: redis-${DOCKER_PROJECT_NAME:-default}
@@ -238,16 +224,16 @@ services:
     depends_on:
       - db
 
-  speechkit:
+  speech:
     build:
       context: .
-      dockerfile: docker/yandex/speechkit/Dockerfile
-    container_name: speechkit-${DOCKER_PROJECT_NAME:-default}
+      dockerfile: docker/speech/Dockerfile
+    container_name: speech-${DOCKER_PROJECT_NAME:-default}
     restart: unless-stopped
     env_file:
-      - ./integrations/yandex/speechkit/.env
+      - ./integrations/speech/yandex/.env
     volumes:
-      - ./integrations/yandex/speechkit:/app
+      - ./integrations/speech/yandex:/app
       - ./backend/storage/app/audio:/app/audio:ro
     networks:
       - default-network

@@ -9,11 +9,11 @@ RUN apt-get update && apt-get install -y \
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
 
-COPY integrations/yandex/speechkit/pyproject.toml ./
+COPY integrations/speech/yandex/pyproject.toml ./
 
 RUN uv sync --no-dev
 
-COPY integrations/yandex/speechkit/app ./app
+COPY integrations/speech/yandex/app ./app
 
 EXPOSE 8000
 

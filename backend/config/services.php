@@ -49,7 +49,7 @@ return [
     ],
 
     'speechkit' => [
-        'url' => env('SPEECHKIT_URL', 'http://speechkit:8000'),
+        'url' => env('SPEECHKIT_URL', 'http://speech:8000'),
         'timeout' => env('SPEECHKIT_TIMEOUT', 30),
     ],
 ];
