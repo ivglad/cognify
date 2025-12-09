@@ -9,33 +9,70 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Exception;
+use Throwable;
 
 class PublishDocumentToRAG implements ShouldQueue
 {
     use Queueable;
 
+    /**
+     * Количество попыток выполнения задания.
+     */
     public $tries = 100;
+
+    /**
+     * Максимальное время выполнения задания в секундах.
+     */
     public $timeout = 300;
 
+    /**
+     * Максимальное количество исключений, которые можно проигнорировать
+     * перед тем как пометить задание неудачным.
+     */
+    public $maxExceptions = 3;
+
     public function __construct(
-        private Document $document,
-        private bool $isFirstAttempt = true,
-        private ?string $ragJobId = null
+        private Document $document
     ) {}
+
+    /**
+     * Стратегия повторных попыток (exponential backoff).
+     * [2, 5, 10, 20, 30, 30...] секунд.
+     */
+    public function backoff(): array
+    {
+        return [2, 5, 10, 20, 30];
+    }
 
     public function handle(): void
     {
         try {
-            $this->isFirstAttempt ? $this->ingest() : $this->check();
+            // 1. Если job_id еще нет — отправляем на RAG (Ingest)
+            if (!$this->document->rag_job_id) {
+                $this->ingest();
+                // Проверка статуса через паузу
+                $this->release(2);
+                return;
+            }
+
+            // 2. Если job_id есть — проверяем статус
+            $this->check();
+
         } catch (Exception $e) {
-            $this->release(10);
+            Log::warning("RAG job warning for doc {$this->document->id}: " . $e->getMessage());
+
+            // При ошибке выбрасываем исключение
+            throw $e;
         }
     }
 
     private function ingest(): void
     {
         $media = $this->document->getFirstMedia('documents');
-        if (!$media) throw new Exception("Media file not found");
+        if (!$media) {
+            $this->fail(new Exception("Медиафайл не найден"));
+            return;
+        }
 
         $this->document->update(['rag_status' => DocumentStatus::QUEUED]);
 
@@ -43,38 +80,70 @@ class PublishDocumentToRAG implements ShouldQueue
         $filePath = "{$sharedPath}/{$this->document->id}/{$media->file_name}";
         $url = config('services.rag.url').'/ingest';
 
+        // Формируем метаданные с информацией об оригинальном названии документа
+        // $media->name содержит оригинальное имя файла (без расширения) в Spatie Media Library
+        $extension = pathinfo($media->file_name, PATHINFO_EXTENSION);
+        $originalFilename = $extension ? "{$media->name}.{$extension}" : $media->name;
+        $metadata = [
+            'original_filename' => $originalFilename,
+            'original_basename' => $media->name,
+        ];
+        // Пользовательское название файла из формы
+        if (!empty($this->document->name)) {
+            $metadata['user_filename'] = $this->document->name;
+        }
+
         $res = Http::timeout(60)->post($url, [
             'tenant_id'   => config('services.rag.tenant_id', 'default'),
             'document_id' => (string)$this->document->id,
-            'uri'         => $filePath
+            'uri'         => $filePath,
+            'metadata'    => $metadata,
         ]);
 
-        if (!$res->successful()) throw new Exception($res->body());
+        if (!$res->successful()) {
+            throw new Exception("RAG Ingest Error: " . $res->body());
+        }
 
         $data = $res->json();
-        Log::info("RAG ingest", $data);
+        Log::info("RAG ingest success", ['doc_id' => $this->document->id, 'data' => $data]);
 
         $jobId = $data['job_id'] ?? null;
-        $this->document->update(['rag_job_id' => $jobId]);
+        if (!$jobId) {
+            throw new Exception("RAG не вернул job_id");
+        }
 
-        self::dispatch($this->document, false, $jobId)->delay(5);
+        $this->document->update(['rag_job_id' => $jobId]);
     }
 
     private function check(): void
     {
-        if (!$this->ragJobId) throw new Exception("No job ID");
+        $jobId = $this->document->rag_job_id;
+        $url = config('services.rag.url')."/jobs/{$jobId}";
 
-        $url = config('services.rag.url')."/jobs/{$this->ragJobId}";
         $res = Http::timeout(30)->get($url);
 
-        if (!$res->successful()) throw new Exception($res->body());
+        if (!$res->successful()) {
+            if ($res->status() === 404) {
+                 $this->fail(new Exception("RAG Job ID {$jobId} не найден (404)"));
+                 return;
+            }
+            throw new Exception("RAG Check Error: " . $res->body());
+        }
 
         $data = $res->json();
-        $status = DocumentStatus::fromString($data['status'] ?? null);
+        $statusStr = $data['status'] ?? null;
 
-        Log::info("RAG status", [
+        // Мапим статус RAG на наш Enum
+        $status = DocumentStatus::tryFrom($statusStr);
+        if (!$status) {
+             Log::warning("Неизвестный статус RAG: {$statusStr}", ['doc_id' => $this->document->id]);
+             $this->release(10);
+             return;
+        }
+
+        Log::info("RAG check status", [
             'doc' => $this->document->id,
-            'job' => $this->ragJobId,
+            'job' => $jobId,
             'status' => $status->value
         ]);
 
@@ -88,31 +157,33 @@ class PublishDocumentToRAG implements ShouldQueue
         }
 
         if ($status->isError()) {
-            $error = $data['error'] ?? 'Unknown error';
+            $error = $data['error'] ?? 'Unknown RAG error';
             $this->document->update([
                 'rag_status' => DocumentStatus::ERROR,
                 'rag_error'  => $error
             ]);
-            throw new Exception($error);
-        }
-
-        if ($status->isProcessing()) {
-            self::dispatch($this->document, false, $this->ragJobId)->delay(10);
+            $this->fail(new Exception("RAG processing failed: {$error}"));
             return;
         }
 
-        throw new Exception("Unsupported DocumentStatus: ".$status->value);
+        // Если все еще Processing или Queued — возвращаем в очередь с задержкой
+        if ($status->isProcessing() || $status === DocumentStatus::QUEUED) {
+             $this->release(5);
+             return;
+        }
+
+        $this->release(10);
     }
 
-    public function failed(Exception $e): void
+    public function failed(?Throwable $exception): void
     {
         if ($this->document->rag_status !== DocumentStatus::ERROR) {
             $this->document->update([
                 'rag_status' => DocumentStatus::ERROR,
-                'rag_error' => $e->getMessage(),
+                'rag_error' => $exception?->getMessage() ?? 'Job failed',
             ]);
         }
 
-        Log::error("RAG failed for doc {$this->document->id}: ".$e->getMessage());
+        Log::error("RAG Job failed final for doc {$this->document->id}: " . $exception?->getMessage());
     }
 }

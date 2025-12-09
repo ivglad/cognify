@@ -44,7 +44,7 @@ return [
     'rag' => [
         'url' => env('RAG_URL', 'http://rag:8000'),
         'timeout' => env('RAG_TIMEOUT', 60),
-        'shared_path' => env('RAG_SHARED_PATH', '/app/shared_documents'),
+        'shared_path' => env('RAG_SHARED_PATH', '/app/uploads/documents'),
         'local_documents_path' => env('RAG_LOCAL_DOCUMENTS_PATH', 'app/documents'),
     ],
 

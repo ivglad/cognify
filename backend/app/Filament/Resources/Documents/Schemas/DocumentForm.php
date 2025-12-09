@@ -7,6 +7,9 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Select;
 use Filament\Schemas\Schema;
 use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
+use Filament\Forms\Set;
+use Filament\Forms\Get;
+use Illuminate\Support\Facades\Storage;
 
 
 class DocumentForm
@@ -17,7 +20,9 @@ class DocumentForm
             ->components([
                 TextInput::make('name')
                     ->label('Название документа')
-                    ->required(),
+                    ->required()
+                    ->disabled(fn ($get) => empty($get('file')))
+                    ->dehydrated(),
 
                 SpatieMediaLibraryFileUpload::make('file')
                     ->label('Файл документа')
@@ -26,7 +31,22 @@ class DocumentForm
                     ->collection('documents')
                     ->rules(['file', 'mimes:pdf,doc,docx,xls,xlsx,ppt,pptx,txt,md,csv', 'max:51200'])
                     ->maxSize(51200)
-                    ->helperText('Поддерживаемые форматы: PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, TXT, MD, CSV (макс. 50 МБ)'),
+                    ->helperText('Поддерживаемые форматы: PDF, DOCX, XLSX, PPT, PPTX, TXT, MD, CSV (макс. 50 МБ)')
+                    ->live()
+                    ->afterStateUpdated(function ($state, $set, $get) {
+                        // Автозаполнение названия документа при загрузке файла
+                        if (empty($get('name')) && !empty($state)) {
+                            // Если загружено несколько файлов, берем первый
+                            $file = is_array($state) ? (array_values($state)[0] ?? null) : $state;
+
+                            if ($file && method_exists($file, 'getClientOriginalName')) {
+                                $basename = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
+                                if ($basename) {
+                                    $set('name', $basename);
+                                }
+                            }
+                        }
+                    }),
 
                 Select::make('roles')
                     ->relationship('roles', 'name')

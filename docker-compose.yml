@@ -128,7 +128,7 @@ services:
       ENABLE_EMBED: "true"
       ENABLE_INDEX: "true"
     volumes:
-      - ./rag:/app:delegated
+      - ./rag:/app
       - rag_data:/app/data
       - rag_uploads:/app/uploads
       - models_cache:/cache
@@ -161,7 +161,7 @@ services:
     container_name: db-${DOCKER_PROJECT_NAME:-default}
     restart: unless-stopped
     volumes:
-      - ./docker/db/data:/var/lib/postgresql/data
+      - db_data:/var/lib/postgresql/data
     environment:
       POSTGRES_DB: ${DB_DATABASE:-docwise}
       POSTGRES_USER: ${DB_USERNAME:-docwise}
@@ -291,11 +291,12 @@ networks:
       com.docker.network.driver.mtu: 1400
 
 volumes:
-  frontend_node_modules:
+  models_cache:
   backend_vendor:
   backend_bootstrap_cache:
+  frontend_node_modules:
+  db_data:
   qdrant_data:
   redis_data:
   rag_data:
   rag_uploads:
-  models_cache:
