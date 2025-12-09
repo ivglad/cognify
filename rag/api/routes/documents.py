@@ -1,10 +1,15 @@
 from __future__ import annotations
 
+import asyncio
+import json
+from pathlib import Path
 from typing import Annotated, List
+from urllib.parse import unquote, urlparse
 
-from fastapi import APIRouter, Depends, Body, HTTPException, status
+from fastapi import APIRouter, Body, Depends, HTTPException, status
+from loguru import logger
 
-from api import deps, schemas
+from api import deps
 from utils.timing import timed
 
 
@@ -13,18 +18,88 @@ router = APIRouter(prefix="/documents", tags=["documents"])
 Timings = Annotated[dict[str, float], Depends(deps.get_pipeline_timings)]
 
 
+def _extract_file_path(uri: str) -> Path | None:
+    """Извлекает путь к файлу из URI."""
+    if not uri:
+        return None
+    parsed = urlparse(uri)
+    if parsed.scheme == "file":
+        return Path(unquote(parsed.path))
+    if parsed.scheme == "" and uri.startswith("/"):
+        return Path(uri)
+    return None
+
+
+def _cleanup_redis_keys(
+    redis_client,
+    tenant_id: str,
+    document_ids: List[str],
+) -> list[str]:
+    """Удаляет все ключи дедупликации и возвращает список URI для удаления файлов."""
+    uris: list[str] = []
+    
+    for doc_id in document_ids:
+        hash_key = f"doc_hash:{tenant_id}:{doc_id}"
+        content_hash = redis_client.get(hash_key)
+        
+        ingest_key = f"doc_ingest:{tenant_id}:{doc_id}"
+        ingest_data = redis_client.get(ingest_key)
+        
+        if ingest_data:
+            try:
+                data = json.loads(ingest_data)
+                uri = data.get("uri")
+                if uri:
+                    uris.append(uri)
+            except Exception:
+                pass
+        
+        if content_hash:
+            upload_key = f"doc_upload:{tenant_id}:{content_hash}"
+            upload_data = redis_client.get(upload_key)
+            if upload_data:
+                try:
+                    data = json.loads(upload_data)
+                    uri = data.get("uri")
+                    if uri and uri not in uris:
+                        uris.append(uri)
+                except Exception:
+                    pass
+            redis_client.delete(upload_key)
+        
+        redis_client.delete(hash_key, ingest_key)
+    
+    return uris
+
+
+def _cleanup_files(uris: list[str]) -> int:
+    """Удаляет файлы по указанным URI. Возвращает количество удалённых файлов."""
+    deleted = 0
+    for uri in uris:
+        path = _extract_file_path(uri)
+        if path and path.exists() and path.is_file():
+            try:
+                path.unlink()
+                deleted += 1
+                logger.info(f"Удалён файл: {path}")
+            except OSError as e:
+                logger.warning(f"Не удалось удалить файл {path}: {e}")
+    return deleted
+
+
 @router.delete("", status_code=status.HTTP_204_NO_CONTENT, summary="Удаление документов")
 async def delete_documents(
     timings: Timings,
     tenant_id: str = Body(..., embed=True, example="default"),
     document_ids: List[str] | None = Body(None, embed=True),
     vector_db=Depends(deps.get_vector_db_adapter),
+    redis_client=Depends(deps.get_redis),
 ) -> None:
     """
-    Удаляет документы из векторной базы данных.
+    Удаляет документы полностью: векторная БД, Redis ключи, файлы на диске.
     
-    - Если передан **document_ids**, удаляются только указанные документы в рамках тенанта.
-    - Если **document_ids** не передан или пуст, удаляются ВСЕ документы указанного тенанта.
+    - Если передан **document_ids**, удаляются только указанные документы.
+    - Если **document_ids** не передан, удаляются ВСЕ документы тенанта.
     """
     if not tenant_id:
         raise HTTPException(
@@ -33,8 +108,15 @@ async def delete_documents(
         )
 
     with timed(timings, "delete"):
-        # vector_db.delete может быть синхронным или требовать выполнения в треде, 
-        # но обычно операции удаления в клиентах БД достаточно быстры или асинхронны сами по себе.
-        # Для безопасности и единообразия с search запустим в треде, если адаптер блокирующий.
-        import asyncio
         await asyncio.to_thread(vector_db.delete, tenant_id, document_ids)
+    
+    if document_ids:
+        with timed(timings, "cleanup_redis"):
+            uris = await asyncio.to_thread(
+                _cleanup_redis_keys, redis_client, tenant_id, document_ids
+            )
+        
+        with timed(timings, "cleanup_files"):
+            deleted_count = await asyncio.to_thread(_cleanup_files, uris)
+            logger.info(f"Удалено файлов: {deleted_count} для tenant={tenant_id}")
+

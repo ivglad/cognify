@@ -146,21 +146,15 @@ def upload_documents(
         dedup_key = f"doc_upload:{tenant_id}:{sha}"
         existing = redis_client.get(dedup_key)
         if existing:
+            tmp_path.unlink(missing_ok=True)
             try:
                 ex = json.loads(existing)
-                info = schemas.DocumentUploadInfo(
-                    document_id=ex.get("document_id", ""),
-                    job_id=ex.get("job_id", ""),
-                    tenant_id=tenant_id,
-                    content_hash=sha,
-                    uri=ex.get("uri", ""),
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"Документ уже загружен: content_hash={sha}, document_id={ex.get('document_id', 'unknown')}"
                 )
-                results.append(info)
-                tmp_path.unlink(missing_ok=True)
-                continue
-            except Exception:  # noqa: BLE001
-                tmp_path.unlink(missing_ok=True)
-                # продлить выполнение как новое сохранение
+            except json.JSONDecodeError:
+                pass
 
         document_id = str(uuid.uuid4())
         uri = _commit_tmp_to_final(tmp_path, sha, sanitized, settings)
@@ -188,10 +182,13 @@ def upload_documents(
             uri=uri,
         )
         results.append(info)
-        # Кэшируем информацию о загруженном документе для дедупликации
-        mapping = {"document_id": document_id, "job_id": job_id, "uri": uri}
         ttl = int(settings.redis_job_ttl_seconds)
+        # Кэшируем для дедупликации
+        mapping = {"document_id": document_id, "job_id": job_id, "uri": uri}
         redis_client.set(dedup_key, json.dumps(mapping, ensure_ascii=False), ex=ttl)
+        # Маппинг document_id -> content_hash для очистки при удалении
+        hash_map_key = f"doc_hash:{tenant_id}:{document_id}"
+        redis_client.set(hash_map_key, sha, ex=ttl)
 
     response = schemas.IngestUploadResponse(batch_id=batch_id, status="uploaded", documents=results)
     if idempotency_key:

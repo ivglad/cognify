@@ -109,13 +109,3 @@ class IngestError(BaseModel):
     document_id: str
     error: str
 
-
-class IngestBatchRequest(BaseModel):
-    """Запрос на пакетную индексацию документов."""
-    documents: List[IngestRequest]
-
-
-class IngestBatchResponse(BaseModel):
-    """Ответ на запрос пакетной индексации."""
-    documents: List[IngestResponse]
-    errors: List[IngestError] = Field(default_factory=list)

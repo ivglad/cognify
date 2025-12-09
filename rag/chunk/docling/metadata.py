@@ -125,6 +125,7 @@ class ChunkMetadataBuilder:
         metadata = normalized.metadata or {}
         original_filename: str | None = None
         original_basename: str | None = None
+        user_filename: str | None = None
         fallback_title = None
         if isinstance(metadata, dict):
             metadata_dict = dict(metadata)
@@ -135,6 +136,10 @@ class ChunkMetadataBuilder:
             raw_original_basename = metadata_dict.get("original_basename")
             if isinstance(raw_original_basename, str) and raw_original_basename.strip():
                 original_basename = raw_original_basename.strip()
+            # Название документа, введённое пользователем в форме
+            raw_user_filename = metadata_dict.get("user_filename")
+            if isinstance(raw_user_filename, str) and raw_user_filename.strip():
+                user_filename = raw_user_filename.strip()
 
         doc_fields: dict[str, Any] = {}
         if origin is not None:
@@ -167,14 +172,18 @@ class ChunkMetadataBuilder:
             except Exception:  # noqa: BLE001
                 original_basename = None
 
+        # Приоритет имён: user_filename > original_basename > doc_name > filename
         preferred_name = (
-            original_basename
+            user_filename
+            or original_basename
             or doc_name
             or (doc_fields.get("filename") if doc_fields else None)
         )
         if not preferred_name:
             preferred_name = fallback_title or normalized.document_id
 
+        if user_filename:
+            doc_fields["user_filename"] = user_filename
         if original_filename:
             doc_fields["original_filename"] = original_filename
         if original_basename:

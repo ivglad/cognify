@@ -22,10 +22,9 @@ ARTISAN = $(DOCKER_COMPOSE) exec --user app:app backend php artisan
 
 ENV_TEMPLATE_PAIRS = \
   .env:.env.example \
-  .env.prod:.env.prod.example \
+  rag/.env:rag/.env.example \
   backend/.env:backend/.env.example \
   frontend/.env:frontend/.env.example \
-  rag/.env:rag/.env.example \
 	integrations/telegram/.env:integrations/telegram/.env.example
 
 # Цвета для вывода

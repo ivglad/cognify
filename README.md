@@ -92,7 +92,7 @@ git remote add docling https://github.com/ivglad/docling.git
 - **[обновить_форк]** Подтяните свежие изменения из форка и объедините их с рабочим деревом проекта:
 ```bash
 git fetch docling
-git subtree pull --prefix=libs/docling docling main --squash -m "chore(docling): pull updates from fork"
+git subtree pull --prefix=libs/docling docling main --squash -m "chore(docling): обновление docling"
 ```
 
 - **[отправить_изменения]** Чтобы передать свои правки обратно в форк:
