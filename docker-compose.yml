@@ -19,9 +19,7 @@ services:
     depends_on:
       frontend:
         condition: service_started
-      backend:
-        condition: service_started
-      rag:
+      qdrant:
         condition: service_started
     logging:
       driver: "json-file"
@@ -111,13 +109,14 @@ services:
         limits:
           cpus: "2"
           memory: 3G
+
   rag:
-    image: docwise-rag:${DOCKER_PROJECT_NAME:-default}
+    image: docwise-rag:${RAG_RUNTIME:-gpu}
     restart: unless-stopped
     build:
       context: .
       dockerfile: docker/rag/Dockerfile.${RAG_RUNTIME:-gpu}
-    gpus: ${RAG_RUNTIME_GPUS:-all}
+    gpus: "${RAG_RUNTIME_GPUS:-all}"
     env_file:
       - ./.env
       - ./rag/.env

@@ -1,5 +1,5 @@
-# Базовый слой с общими системными зависимостями
-FROM python:3.11-slim AS base
+# Builder
+FROM python:3.11-slim AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -12,35 +12,23 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-RUN --mount=type=cache,target=/var/cache/apt --mount=type=cache,target=/var/lib/apt/lists \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
       build-essential \
-      curl \
-      libgl1 \
-      libglib2.0-0 \
-      libgomp1 \
-      libsm6 \
-      libxext6 \
-      libxrender1 \
+      git \
     && rm -rf /var/lib/apt/lists/*
 
-# Устанавливаем uv из официального образа
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
 
-# Сборка окружения и зависимостей для CPU
-FROM base AS builder
+RUN uv venv "$VENV_PATH"
 
 ARG TORCH_CPU_INDEX_URL=https://download.pytorch.org/whl/cpu
 ARG TORCH_VERSION=2.9.0
 ARG TORCHVISION_VERSION=0.24.0
-
-RUN uv venv "$VENV_PATH"
+ARG UV_CACHE_DIR=/root/.cache/uv
 
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --python "$VENV_PATH/bin/python" pip
-
-# Ставим PyTorch CPU-версии и остальные зависимости проекта
-RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip install --python "$VENV_PATH/bin/python" pip && \
     uv pip install --no-cache --index-url "${TORCH_CPU_INDEX_URL}" \
       "torch==${TORCH_VERSION}" \
       "torchvision==${TORCHVISION_VERSION}"
@@ -54,25 +42,45 @@ RUN --mount=type=cache,target=/root/.cache/uv \
       uv pip install ./libs/docling; \
     fi
 
-COPY rag ./
-RUN --mount=type=cache,target=/root/.cache/uv uv pip install ".[runtime-cpu]"
+COPY rag ./rag
+RUN --mount=type=cache,target=/root/.cache/uv uv pip install "./rag[runtime-cpu]"
 
-# Финальный образ выполнения для CPU
-FROM base AS runtime
 
-ENV HF_HOME=/cache/hf_cache \
+# Runtime
+FROM python:3.11-slim AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    HF_HOME=/cache/hf_cache \
     HF_HUB_ENABLE_HF_TRANSFER=1
 
-RUN --mount=type=cache,target=/var/cache/apt --mount=type=cache,target=/var/lib/apt/lists \
-    apt-get update && apt-get install -y --no-install-recommends supervisor \
+WORKDIR /app
+
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends \
+      curl \
+      libgl1 \
+      libglib2.0-0 \
+      libgomp1 \
+      libsm6 \
+      libxext6 \
+      libxrender1 \
+      supervisor \
     && rm -rf /var/lib/apt/lists/*
+
+ENV VENV_PATH=/opt/venv \
+    VIRTUAL_ENV=/opt/venv \
+    PATH="/opt/venv/bin:${PATH}"
+
+COPY --from=builder "$VENV_PATH" "$VENV_PATH"
 
 COPY docker/rag/entrypoint.sh /usr/local/bin/docwise-rag-entrypoint
 RUN chmod +x /usr/local/bin/docwise-rag-entrypoint
 COPY docker/rag/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 
-COPY --from=builder "$VENV_PATH" "$VENV_PATH"
 COPY rag/config ./rag/config
+COPY rag ./rag
+
 RUN mkdir -p /app/data /app/uploads
 
 EXPOSE 8000

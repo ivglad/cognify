@@ -190,6 +190,18 @@ up-prod: ## Создание и запуск контейнеров в прод-
 	@echo "Создание и запуск контейнеров (prod)..."
 	@$(DOCKER_COMPOSE) -f docker-compose.prod.yml up -d --build || (echo "$(COLOR_ERROR)❌ Ошибка при запуске контейнеров (prod)$(COLOR_RESET)" && exit 1)
 
+
+
+.PHONY: build-rag-cpu
+build-rag-cpu: ## Сборка CPU образа RAG
+	@echo "Сборка CPU образа RAG..."
+	@RAG_RUNTIME=cpu $(DOCKER_COMPOSE) build rag
+
+.PHONY: build-rag-gpu
+build-rag-gpu: ## Сборка GPU образа RAG
+	@echo "Сборка GPU образа RAG..."
+	@RAG_RUNTIME=gpu $(DOCKER_COMPOSE) build rag
+
 ##############################################################################
 # ФРОНТЕНД
 ##############################################################################
