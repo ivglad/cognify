@@ -78,8 +78,7 @@ COPY docker/rag/entrypoint.sh /usr/local/bin/docwise-rag-entrypoint
 RUN chmod +x /usr/local/bin/docwise-rag-entrypoint
 COPY docker/rag/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 
-COPY rag/config ./rag/config
-COPY rag ./rag
+COPY rag ./
 
 RUN mkdir -p /app/data /app/uploads
 

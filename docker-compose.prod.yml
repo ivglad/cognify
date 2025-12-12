@@ -1,14 +1,20 @@
+# Конфигурация Docker Compose для продакшен-окружения
+# Использует готовые образы или собирает их через docker compose build
+
 services:
   nginx:
-    build:
-      context: ./docker/nginx
-      dockerfile: Dockerfile
+    image: docwise-nginx:prod
     container_name: nginx-${DOCKER_PROJECT_NAME:-prod}
+    build:
+      context: .
+      dockerfile: docker/nginx/Dockerfile
+      args:
+        NGINX_ENV: prod
     restart: always
     ports:
       - "${HOST_FRONTEND_PORT:-80}:80"
     env_file:
-      - ./.env.prod
+      - ./.env
     networks:
       - default-network
     depends_on:
@@ -19,7 +25,6 @@ services:
       rag:
         condition: service_started
     volumes:
-      - ./docker/nginx/includes/frontend.prod.conf:/etc/nginx/includes/frontend.conf:ro
       - backend_public:/var/www/backend/public:ro
       - backend_storage:/var/www/backend/storage:ro
     logging:
@@ -29,12 +34,15 @@ services:
         max-file: "3"
 
   frontend:
+    image: docwise-frontend:prod
+    container_name: frontend-${DOCKER_PROJECT_NAME:-prod}
     build:
       context: .
-      dockerfile: ./docker/frontend/Dockerfile
+      dockerfile: docker/frontend/Dockerfile
       target: production
-    container_name: frontend-${DOCKER_PROJECT_NAME:-prod}
     restart: always
+    env_file:
+      - ./frontend/.env
     networks:
       - default-network
     logging:
@@ -44,20 +52,21 @@ services:
         max-file: "3"
 
   backend:
+    image: docwise-backend:prod
+    container_name: backend-${DOCKER_PROJECT_NAME:-prod}
     build:
       context: .
-      dockerfile: ./docker/backend/Dockerfile
-      args:
-        APP_UID: ${HOST_UID:-1000}
-        APP_GID: ${HOST_GID:-1000}
-    container_name: backend-${DOCKER_PROJECT_NAME:-prod}
+      dockerfile: docker/backend/Dockerfile
     restart: always
     volumes:
       - backend_storage:/var/www/backend/storage
       - backend_public:/var/www/backend/public
-      - ./backend/storage/app/documents:/var/www/backend/storage/app/documents
+      - documents_data:/var/www/backend/storage/app/documents
     env_file:
-      - ./.env.prod
+      - ./.env
+      - ./backend/.env
+    environment:
+      TELESCOPE_ENABLED: "false"
     networks:
       - default-network
     depends_on:
@@ -75,22 +84,24 @@ services:
       retries: 3
 
   rag:
-    image: docwise-rag:${DOCKER_PROJECT_NAME:-prod}
-    restart: always
+    image: docwise-rag:${RAG_RUNTIME:-gpu}-prod
     build:
       context: .
       dockerfile: docker/rag/Dockerfile.${RAG_RUNTIME:-gpu}
-    gpus: ${RAG_RUNTIME_GPUS:-all}
-    env_file:
-      - ./.env.prod
-    environment:
-      RAG_RUNTIME: ${RAG_RUNTIME:-gpu}
-      PREFETCH_ENABLED: "true"
+    restart: always
+    gpus: all
     volumes:
       - rag_data:/app/data
       - rag_uploads:/app/uploads
       - models_cache:/cache
-      - ./backend/storage/app/documents:/app/uploads/documents:ro
+      - documents_data:/app/uploads/documents:ro
+    env_file:
+      - ./.env
+      - ./rag/.env
+    environment:
+      RAG_ENV: production
+      RAG_RUNTIME: ${RAG_RUNTIME:-gpu}
+      PREFETCH_ENABLED: "true"
     depends_on:
       redis:
         condition: service_started
@@ -113,15 +124,21 @@ services:
         max-file: "3"
 
   db:
+    image: docwise-db:prod
+    container_name: db-${DOCKER_PROJECT_NAME:-prod}
     build:
       context: .
       dockerfile: docker/db/Dockerfile
-    container_name: db-${DOCKER_PROJECT_NAME:-prod}
     restart: always
     volumes:
       - db_data:/var/lib/postgresql/data
     env_file:
-      - ./.env.prod
+      - ./.env
+      - ./backend/.env
+    environment:
+      POSTGRES_DB: ${DB_DATABASE}
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
     networks:
       - default-network
     logging:
@@ -130,7 +147,11 @@ services:
         max-size: "50m"
         max-file: "3"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-docwise} -d ${DB_DATABASE:-docwise}"]
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${DB_USERNAME:-docwise} -d ${DB_DATABASE:-docwise}",
+        ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -158,9 +179,34 @@ services:
     image: redis:7-alpine
     container_name: redis-${DOCKER_PROJECT_NAME:-prod}
     restart: always
-    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    command:
+      ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
     volumes:
       - redis_data:/data
+    networks:
+      - default-network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  speech:
+    image: docwise-speech:prod
+    container_name: speech-${DOCKER_PROJECT_NAME:-prod}
+    build:
+      context: .
+      dockerfile: docker/speech/Dockerfile
+    restart: always
+    env_file:
+      - ./integrations/speech/yandex/.env
+    volumes:
+      - audio_data:/app/audio:ro
     networks:
       - default-network
     logging:
@@ -169,10 +215,32 @@ services:
         max-size: "10m"
         max-file: "3"
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 10s
       timeout: 5s
       retries: 3
+
+  telegram-bot:
+    image: docwise-telegram-bot:prod
+    container_name: telegram-bot-${DOCKER_PROJECT_NAME:-prod}
+    build:
+      context: .
+      dockerfile: docker/telegram/Dockerfile
+    restart: always
+    env_file:
+      - ./integrations/telegram/.env
+    volumes:
+      - audio_data:/app/audio
+    networks:
+      - default-network
+    depends_on:
+      backend:
+        condition: service_started
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 networks:
   default-network:
@@ -187,3 +255,5 @@ volumes:
   rag_data:
   rag_uploads:
   models_cache:
+  documents_data:
+  audio_data:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
@@ -14,6 +15,10 @@ from api.routes import create_router
 from core.logging import setup_logging
 
 setup_logging()
+
+
+_RAG_ENV = os.getenv("RAG_ENV", "development").lower()
+_IS_PRODUCTION = _RAG_ENV == "production"
 
 
 @asynccontextmanager
@@ -42,9 +47,9 @@ def create_app() -> FastAPI:
         title="Docwise RAG API",
         version="0.1.0",
         root_path="/api/rag",
-        docs_url="/docs",
-        redoc_url="/redoc",
-        openapi_url="/openapi.json",
+        docs_url=None if _IS_PRODUCTION else "/docs",
+        redoc_url=None if _IS_PRODUCTION else "/redoc",
+        openapi_url=None if _IS_PRODUCTION else "/openapi.json",
         lifespan=lifespan,
     )
 

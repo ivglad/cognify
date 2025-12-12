@@ -1,9 +1,9 @@
 FROM python:3.11-slim
 
-WORKDIR /app
-
 ARG APP_UID=1000
 ARG APP_GID=1000
+
+WORKDIR /app
 
 RUN apt-get update && apt-get install -y \
     curl \

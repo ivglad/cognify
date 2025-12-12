@@ -1,8 +1,11 @@
 services:
   nginx:
+    image: docwise-nginx:dev
     build:
-      context: ./docker/nginx
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: docker/nginx/Dockerfile
+      args:
+        NGINX_ENV: dev
     container_name: nginx-${DOCKER_PROJECT_NAME:-default}
     restart: always
     tty: true
@@ -51,19 +54,20 @@ services:
              nginx -g 'daemon off;'"
 
   frontend:
+    image: docwise-frontend:dev
     build:
       context: .
       dockerfile: ./docker/frontend/Dockerfile
     container_name: frontend-${DOCKER_PROJECT_NAME:-default}
     restart: unless-stopped
-    environment:
-      PUID: "${HOST_UID:-1000}"
-      PGID: "${HOST_GID:-1000}"
     volumes:
       - ./frontend:/var/www/frontend
       - frontend_node_modules:/var/www/frontend/node_modules
     env_file:
       - ./frontend/.env
+    environment:
+      PUID: "${HOST_UID:-1000}"
+      PGID: "${HOST_GID:-1000}"
     networks:
       - default-network
     logging:
@@ -78,6 +82,7 @@ services:
           memory: 2G
 
   backend:
+    image: docwise-backend:dev
     build:
       context: .
       dockerfile: ./docker/backend/Dockerfile
@@ -117,6 +122,12 @@ services:
       context: .
       dockerfile: docker/rag/Dockerfile.${RAG_RUNTIME:-gpu}
     gpus: all
+    volumes:
+      - ./rag:/app
+      - rag_data:/app/data
+      - rag_uploads:/app/uploads
+      - models_cache:/cache
+      - ./backend/storage/app/documents:/app/uploads/documents:ro
     env_file:
       - ./.env
       - ./rag/.env
@@ -127,12 +138,6 @@ services:
       ENABLE_CHUNK: "true"
       ENABLE_EMBED: "true"
       ENABLE_INDEX: "true"
-    volumes:
-      - ./rag:/app
-      - rag_data:/app/data
-      - rag_uploads:/app/uploads
-      - models_cache:/cache
-      - ./backend/storage/app/documents:/app/uploads/documents:ro
     depends_on:
       redis:
         condition: service_started
@@ -155,6 +160,7 @@ services:
         max-file: "3"
 
   db:
+    image: docwise-db:dev
     build:
       context: .
       dockerfile: docker/db/Dockerfile
@@ -162,12 +168,13 @@ services:
     restart: unless-stopped
     volumes:
       - db_data:/var/lib/postgresql/data
-    environment:
-      POSTGRES_DB: ${DB_DATABASE:-docwise}
-      POSTGRES_USER: ${DB_USERNAME:-docwise}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-password}
     env_file:
+      - ./.env
       - ./backend/.env
+    environment:
+      POSTGRES_DB: ${DB_DATABASE}
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
     networks:
       - default-network
     logging:
@@ -225,16 +232,20 @@ services:
       - db
 
   speech:
+    image: docwise-speech:dev
     build:
       context: .
       dockerfile: docker/speech/Dockerfile
+      args:
+        APP_UID: ${HOST_UID:-1000}
+        APP_GID: ${HOST_GID:-1000}
     container_name: speech-${DOCKER_PROJECT_NAME:-default}
     restart: unless-stopped
-    env_file:
-      - ./integrations/speech/yandex/.env
     volumes:
       - ./integrations/speech/yandex:/app
       - ./backend/storage/app/audio:/app/audio:ro
+    env_file:
+      - ./integrations/speech/yandex/.env
     networks:
       - default-network
     logging:
@@ -254,6 +265,7 @@ services:
       retries: 3
 
   telegram-bot:
+    image: docwise-telegram-bot:dev
     build:
       context: .
       dockerfile: docker/telegram/Dockerfile
@@ -262,12 +274,11 @@ services:
         APP_GID: ${HOST_GID:-1000}
     container_name: telegram-bot-${DOCKER_PROJECT_NAME:-default}
     restart: unless-stopped
-    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
-    env_file:
-      - ./integrations/telegram/.env
     volumes:
       - ./integrations/telegram:/app
       - ./backend/storage/app/audio:/app/audio
+    env_file:
+      - ./integrations/telegram/.env
     networks:
       - default-network
     depends_on:
