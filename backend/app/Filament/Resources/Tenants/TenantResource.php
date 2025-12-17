@@ -27,6 +27,11 @@ class TenantResource extends Resource
 
     protected static ?int $navigationSort = 0;
 
+    public static function canViewAny(): bool
+    {
+        return auth()->user()?->is_super_admin ?? false;
+    }
+
     public static function form(Schema $schema): Schema
     {
         return TenantForm::configure($schema);

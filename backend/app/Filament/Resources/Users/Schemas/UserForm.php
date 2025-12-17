@@ -39,7 +39,9 @@ class UserForm
                 Toggle::make('is_super_admin')
                     ->label('Супер-админ')
                     ->helperText('Супер-админ видит данные всех организаций')
-                    ->default(false),
+                    ->default(false)
+                    ->visible(fn () => auth()->user()?->is_super_admin ?? false)
+                    ->dehydrated(fn () => auth()->user()?->is_super_admin ?? false),
                 Select::make('roles')
                     ->relationship('roles', 'name')
                     ->multiple()

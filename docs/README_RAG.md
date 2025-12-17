@@ -44,53 +44,50 @@ flowchart TB
 
 Ключевые секции:
 
-- `converter`: имя плагина конвертации. По умолчанию `docling` (`rag/convert/docling.py`).
-- `chunker`: имя плагина чанкинга. По умолчанию `docling` (`rag/chunk/docling.py`).
-  - `tokenizer.model_id`: `google/embeddinggemma-300m` (динамически синхронизируется с лимитом `tokenizer.max_tokens`).
-  - `context_limit`: 2048 — верхний лимит текста, включая запас под подсказки.
-  - `chunk_tokens`: 512 — целевой размер чанка (регулируется под TEI-лимиты токенов).
-  - `token_headroom`: 200 — запас на промпты и служебные токены.
-  - `serializer`: Docling-опции постобработки, например `image_placeholder`.
-- `embedding_provider`: провайдер эмбеддингов. Используется `bge_m3` (`rag/embed/bge_m3.py`) — модель BAAI/bge-m3, поддерживает dense и sparse (лексические веса) эмбеддинги. Размерность dense-вектора 1024.
-- `worker_embedding_provider`: HTTP-клиент для воркеров (`rag/embed/http_client.py`). Воркеры не загружают модель — отправляют запросы к API.
-- `vector_db`: адаптер векторной БД (`qdrant`/`infinity`), параметры коллекции/размерности/весов и `fusion` (RRF).
-- `normalizer`: нормализация текста (по умолчанию `default`).
-- `reranker`: реранк результатов (по умолчанию `passthrough`).
-- `llm_provider`: поставщик LLM (по умолчанию `yandex`).
+- `converter`: имя плагина конвертации. По умолчанию `docling` (`rag/convert/docling/plugin.py`).
+- `chunker`: имя плагина чанкинга. По умолчанию `docling` (`rag/chunk/docling/plugin.py`).
+  - `tokenizer.model_id`: берётся из `EMBED_MODEL_ID` (по умолчанию `BAAI/bge-m3`).
+  - `tokenizer.max_tokens`: 512.
+  - `context_limit`: 768 — общий лимит контекста для Docling-чанкера (см. `rag/config/app.yaml`).
+  - `chunk_tokens`: 512 — верхний лимит токенов на объединённый чанк при кастомном мерже.
+  - `token_headroom`: 200 — запас для промптов.
+  - `serializer`: настройка сериализации Docling-чанков (Markdown-параметры, placeholder картинок и т.д.).
+- `embedding_provider`: провайдер эмбеддингов для **API**. По умолчанию `bge_m3` (`rag/embed/bge_m3.py`) — локальная модель `BAAI/bge-m3`, умеет dense и sparse (лексические веса). Размерность dense-вектора задаётся через `VECTOR_DENSE_DIMENSIONS` (по умолчанию `1024`).
+- `worker_embedding_provider`: провайдер эмбеддингов для **воркеров**. По умолчанию `http` (`rag/embed/http_client.py`) — воркеры не загружают модель, а вызывают API-эндпоинт `POST /embed`.
+- `vector_db`: адаптер векторной БД (`qdrant`/`infinity`) и параметры коллекции/размерности/весов и `fusion`.
+- `normalizer`: нормализация текста (по умолчанию `spacy`, см. `rag/normalize/spacy_normalizer.py`).
+- `reranker`: реранк результатов (по умолчанию `bge_onnx`, см. `rag/rerank/bge_onnx.py`).
+- `llm_provider`: поставщик LLM (в текущем коде зарегистрирован `yandex`, см. `rag/llm/yandex.py`).
 
-Переменные окружения для кэша моделей (`rag/.env`):
+Переменные окружения (см. `rag/.env.example`):
 - `HF_HOME=/cache/huggingface`, `HUGGINGFACE_HUB_CACHE=/cache/huggingface` — единый каталог кэша, примонтирован как volume `models_cache`.
 - `HF_HUB_ENABLE_HF_TRANSFER=0` — отключает rust-переносчик Hugging Face при проблемах с TLS/прокси.
 - `EMBED_MODEL_ID` — идентификатор модели BGE-M3 (по умолчанию `BAAI/bge-m3`).
 - `VECTOR_DENSE_DIMENSIONS=1024` — размерность dense-вектора.
 
-Загрузка и кэш конфигурации выполняет `get_config()` в `rag/config/__init__.py`.
+Загрузка конфигурации выполняется `get_config()` из `rag/config/__init__.py` (импортируется как `from config import get_config`). Профиль подхватывается по переменной `RAG_RUNTIME` (`cpu`/`gpu`) из `rag/config/profiles/`.
 
 ### Прогрев моделей
 
-- Скрипт `rag/cli/warmup.py` скачивает модели в кэш (prefetch) при старте контейнера через `entrypoint.sh`.
-- Прогрев модели BGE-M3 выполняется при старте API через lifespan-хук.
+- **Prefetch (скачивание в кэш до старта сервисов)**: выполняется в `docker/rag/entrypoint.sh` через `python -m cli.prefetch` (модуль `rag/cli/prefetch.py`). Управляется переменными `PREFETCH_ENABLED` и `PREFETCH_TASKS`.
+- **Warmup (загрузка в память/VRAM)**: выполняется при старте API в lifespan-хуке (`rag/api/__init__.py` вызывает `api.warmup.warmup_all()` из `rag/api/warmup.py`).
 
 ## Ограничения текущей версии
 
-- **Векторные адаптеры** — Qdrant и Infinity.
-- **Провайдеры эмбеддингов** — BGE-M3 (dense + sparse лексические веса).
-- **LLM провайдеры** — только Yandex.
-- **Конвертеры** — только Docling.
-- **Чанкеры** — только Docling Hybrid.
-- **Нормализаторы** — только `default` (нижний регистр, очистка пунктуации и стемминг RU/EN).
-- **Реранкеры** — только Passthrough (без ML-реранкера).
-- **Языки** — В основном русский и английский.
-- **Форматы документов** — Ограниченный набор форматов (PDF, DOCX, PPTX, XLSX, HTML, Markdown, AsciiDoc, CSV, VTT, XML, изображения, аудио).
-- **Масштабирование** — Ограничено возможностями Docker Compose.
-- **Безопасность** — Нет аутентификации и авторизации в API.
-- **Мониторинг** — Только базовые метрики Prometheus.
-- **Хранение** — Только файловая система для артефактов.
+- **Векторные адаптеры** — `qdrant` и `infinity` (реестр в `rag/index/__init__.py`).
+- **Эмбеддинги** — `bge_m3` локально в API + `http` в воркерах (реестр в `rag/embed/__init__.py`).
+- **LLM провайдеры** — в текущем коде зарегистрирован `yandex`.
+- **Конвертеры** — `docling` (реестр в `rag/convert/__init__.py`).
+- **Чанкеры** — `docling` (HybridChunker + кастомный merge, реестр в `rag/chunk/__init__.py`).
+- **Нормализаторы** — `default` и `spacy` (реестр в `rag/normalize/__init__.py`).
+- **Реранкеры** — `passthrough` и `bge_onnx` (реестр в `rag/rerank/__init__.py`).
+- **Безопасность** — в RAG API нет аутентификации/авторизации.
+- **Масштабирование** — по умолчанию в рамках Docker Compose; воркеры можно отключать/включать через env (`RUN_API`, `ENABLE_*`).
 
 ## API-слой (`rag/api/`)
 
-- Приложение: `rag/api/__init__.py` — `create_app()` поднимает FastAPI с `root_path` `/api/rag`, `/health` и метрики Prometheus на `/metrics`.
-- Маршрутизатор: `rag/api/routes/__init__.py` подключает модули `upload`, `jobs`, `search`, `answer`.
+- Приложение: `rag/api/__init__.py` — `create_app()` поднимает FastAPI с `root_path` `/api/rag`, liveness `/health`, readiness `/ready` и метрики Prometheus на `/metrics`.
+- Маршрутизатор: `rag/api/routes/__init__.py` подключает модули `upload`, `ingest`, `jobs`, `search`, `answer`, `embed`, `documents`.
 - Схемы: `rag/api/schemas.py` — Pydantic-модели для запросов/ответов.
 - Зависимости: `rag/api/deps.py` — настройки, Redis, загрузчики провайдеров/адаптеров через конфиг.
 
@@ -111,6 +108,14 @@ flowchart TB
 - `POST /answer` (`rag/api/routes/answer.py`)
   - Выполняет `search`, реранк (`Reranker`), собирает контекст и вызывает `LLMProvider`.
 
+- `POST /ingest` (`rag/api/routes/ingest.py`)
+  - Ставит в очередь **уже существующий файл** по `uri` (поддерживается `file://...` или абсолютный путь).
+  - Валидация ограничивает путь разрешёнными директориями (`/app/uploads/documents`, `/app/uploads`).
+- `POST /embed` (`rag/api/routes/embed.py`)
+  - Внутренний эндпоинт эмбеддингов для воркеров (`worker_embedding_provider`), возвращает dense и опционально sparse.
+- `DELETE /documents` (`rag/api/routes/documents.py`)
+  - Удаление документов из векторной БД и очистка связанных ключей в Redis; при наличии `document_ids` также удаляет файлы по URI.
+
 Важные зависимости (`rag/api/deps.py`):
 
 - `AppSettings`: настройки потоков Redis (имена стримов, TTL), лимиты поиска.
@@ -120,13 +125,13 @@ flowchart TB
 
 ## Пайплайн инжеста (воркеры)
 
-Реализация: `rag/workers/`
+Реализация: `rag/workers/` (воркеры стадий) и `rag/worker/process.py` (runner на Trio + Redis Streams).
 
 - Базовые типы и интерфейсы находятся в `rag/core/types.py` и `rag/core/interfaces.py`: `DocumentSource`, `NormalizedDocument`, `Chunk`, `EmbeddedChunk`, `RetrievalResult`, а также SPI `Converter`, `Chunker`, `EmbeddingProvider`, `VectorDBAdapter`, `Normalizer`, `Reranker`, `LLMProvider`.
 - Потоковая обработка (`rag/workers/stream.py`):
   - Базовый класс `RedisStreamWorker` реализует обработку Redis Streams через Consumer Groups, публикацию в следующий поток, ретраи и отправку в DLQ.
   - Конкретные воркеры (`ConvertorStreamWorker`, `ChunkerStreamWorker`, `EmbedderStreamWorker`, `IndexerStreamWorker`) наследуются от `RedisStreamWorker` и используют соответствующие классы из `rag/workers/*.py`.
-  - В `rag/worker/process.py` есть runner на Trio, запускающий отдельные процессы для стадий `convert`, `chunk`, `embed`, `index` с учётом настроек `workers.concurrency` и управления батчами для эмбеддинга.
+  - В `rag/worker/process.py` реализован runner на Trio, запускаемый в контейнере через supervisord (см. `docker/rag/supervisord.conf`): `python -m worker.process --stage=...`.
 
 ### Воркеры
 
@@ -137,13 +142,13 @@ flowchart TB
   - Разбивает `NormalizedDocument` → `Chunk` через `load_chunker()`.
   - По умолчанию: `docling`.
 - `EmbedderWorker` (`rag/workers/embedder.py`):
-  - Создаёт эмбеддинги `Chunk` → `EmbeddedChunk` через `load_embedding_provider()`.
-  - По умолчанию: `sentence-transformers`.
+  - Создаёт эмбеддинги `Chunk` → `EmbeddedChunk` через `worker_embedding_provider`.
+  - По умолчанию: `http` (вызов `POST /embed` локального API).
 - `IndexerWorker` (`rag/workers/indexer.py`):
   - Индексирует `EmbeddedChunk` → векторная БД через `load_vector_db_adapter()`.
   - По умолчанию: `qdrant`.
 
-В `docker-compose.yml` поднимается один контейнер `rag` с supervisord, который управляет всеми воркерами:
+В `docker-compose.yml` поднимается контейнер `rag` с `supervisord`, который управляет API и всеми стадиями воркеров (см. `docker/rag/supervisord.conf`).
 
 ### Конфигурация воркеров
 
@@ -163,8 +168,8 @@ flowchart TB
 
 Все реестры реализованы через модули верхнего уровня:
 
-- Конвертеры — `rag/convert/__init__.py` (по умолчанию `DoclingConverterPlugin` из `rag/convert/docling.py`).
-- Чанкеры — `rag/chunk/__init__.py` (по умолчанию `DoclingHybridChunkerPlugin` из `rag/chunk/docling.py`).
+- Конвертеры — `rag/convert/__init__.py` (по умолчанию `DoclingConverterPlugin` из `rag/convert/docling/plugin.py`).
+- Чанкеры — `rag/chunk/__init__.py` (по умолчанию `DoclingHybridChunkerPlugin` из `rag/chunk/docling/plugin.py`).
 - Провайдер эмбеддингов — `rag/embed/__init__.py` (BGE-M3 в `rag/embed/bge_m3.py`, HTTP-клиент в `rag/embed/http_client.py`).
 - Нормализатор — `rag/normalize/__init__.py` (реализация `DefaultNormalizer` в `rag/normalize/default.py`).
 - Реранкер — `rag/rerank/__init__.py` (реализация `PassthroughReranker` в `rag/rerank/passthrough.py`).
@@ -172,9 +177,9 @@ flowchart TB
 
 Выбор конкретной реализации и её параметров выполняется через секции `converter`, `chunker`, `embedding_provider`, `normalizer`, `reranker`, `llm_provider` в `rag/config/app.yaml`. Реестры ожидают имя (`name`) или путь к классу; дополнительные опции передаются в конструктор. Все реализации обязаны следовать интерфейсам из `rag/core/interfaces.py`.
 
-## Векторные адаптеры (`rag/adapters/`)
+## Векторные адаптеры (`rag/index/`)
 
-Регистратор: `rag/adapters/__init__.py`.
+Регистратор: `rag/index/__init__.py`.
 
 - `qdrant` → `QdrantVectorDBAdapter` (`rag/index/qdrant.py`)
   - Поддержка dense и опционально sparse-векторов, фильтры по `tenant_id` и метаданным.
@@ -228,20 +233,31 @@ flowchart TB
 
 ## Разворачивание (Docker)
 
-Сервисы см. `docker-compose.yml`:
+Сервисы см. `docker-compose.yml` (dev) и `docker-compose.prod.yml` (prod):
 
-- `rag` — единый контейнер с HTTP API и всеми воркерами пайплайна (convert, chunk, embed, index).
-- `tei` — обёртка над Hugging Face Text Embeddings Inference (может требовать GPU), отдаёт dense-эмбеддинги через HTTP.
-- `qdrant` и/или `infinity` — векторная БД.
-- `redis` — стримы событий.
+- `rag` — контейнер с HTTP API (FastAPI) и воркерами пайплайна (convert, chunk, embed, index).
+- `qdrant` — векторная БД (по умолчанию).
+- `redis` — Redis Streams.
 - `nginx` — публичная точка входа.
+
+Дополнительно в dev-compose присутствуют `frontend`, `backend`, `db`, `adminer`, а также интеграции (`speech`, `telegram-bot`).
+
+Важно: адаптер `infinity` поддержан кодом, но сервис Infinity **не поднимается** в текущем `docker-compose.yml` по умолчанию.
 
 Тома: `rag_data` для артефактов, `rag_uploads` для оригиналов загрузок, `qdrant_data` для хранения коллекций, `hf_cache` для кэша моделей.
 
 ### Запуск
 
+Рекомендуемый способ для dev:
+
 ```bash
-docker compose up -d
+make init
+```
+
+Повторный запуск без полной инициализации:
+
+```bash
+make up
 ```
 
 ### Конфигурация
@@ -277,19 +293,23 @@ workers:
 docker compose run -d --name rag-embedder-2 \
   -e RUN_API=false -e ENABLE_CONVERT=false -e ENABLE_CHUNK=false \
   -e ENABLE_EMBED=true -e ENABLE_INDEX=false \
-  rag python -m rag.worker.process --stage=embed
+  rag python -m worker.process --stage=embed
 
 # Дополнительные экземпляры для индексации
 docker compose run -d --name rag-indexer-2 \
   -e RUN_API=false -e ENABLE_CONVERT=false -e ENABLE_CHUNK=false \
   -e ENABLE_EMBED=false -e ENABLE_INDEX=true \
-  rag python -m rag.worker.process --stage=index
+  rag python -m worker.process --stage=index
 ```
 
 ### Мониторинг
 
-- Метрики Prometheus: `http://localhost:8001/metrics`.
-- Health check: `http://localhost:8001/health`.
+- При доступе через nginx (dev):
+  - `GET /api/rag/health`
+  - `GET /api/rag/ready`
+  - `GET /api/rag/metrics`
+
+FastAPI Swagger доступен только вне production: `GET /api/rag/docs`.
 
 ### Логи
 
@@ -305,7 +325,8 @@ docker compose logs -f rag
 - `RAG_UPLOAD_MAX_SIZE_MB` — лимит размера загружаемого файла (по умолчанию `512`).
 - `RAG_UPLOAD_ALLOWED_TYPES` — список разрешённых расширений (через запятую), например:
   `pdf,docx,pptx,xlsx,html,htm,md,asciidoc,adoc,csv,vtt,xml,png,jpg,jpeg,tiff,tif,wav,mp3`.
-- `TEI_BASE_URL`, `TEI_MODEL_ID`, `TEI_ENDPOINT`, `TEI_VERIFY_SSL`, `TEI_NORMALIZE` — настройки сервиса Text Embeddings Inference; `VECTOR_DENSE_DIMENSIONS` должно совпадать с размерностью выбранной модели.
+
+Примечание: в текущей архитектуре эмбеддинги формируются внутри `rag` (локальная модель в API + HTTP-доступ для воркеров через `/embed`), отдельный сервис TEI в этом репозитории не используется.
 
 Laravel-сервис (`backend/`) — административная/доменных данных часть, интегрируется через HTTP с `rag` и хранит бизнес-данные. На горячем пути поискового запроса не участвует (по текущей архитектуре), что позволяет масштабировать RAG независимо.
 
@@ -315,8 +336,8 @@ Laravel-сервис (`backend/`) — административная/доме�
 
 - **Уровни абстракции и реестры**
 
-  - Реестры загрузки: `rag/plugins/__init__.py` (конвертер/чанкер), `rag/providers/__init__.py` (эмбеддинги/нормализатор/реранкер/LLM), `rag/adapters/__init__.py` (VectorDB).
-  - Контракты SPI: интерфейсы в `rag/workers/common.py` и модели `DocumentSource`, `NormalizedDocument`, `Chunk`, `EmbeddedChunk`, `RetrievalResult`.
+  - Реестры загрузки: `rag/convert/__init__.py` (конвертер), `rag/chunk/__init__.py` (чанкер), `rag/embed/__init__.py` (эмбеддинги), `rag/normalize/__init__.py` (нормализатор), `rag/rerank/__init__.py` (реранкер), `rag/llm/__init__.py` (LLM), `rag/index/__init__.py` (VectorDB).
+  - Контракты SPI: интерфейсы в `rag/core/interfaces.py`, типы данных — в `rag/core/types.py`.
   - Выбор реализации: секции `converter`, `chunker`, `embedding_provider`, `vector_db`, `normalizer`, `reranker`, `llm_provider` в `app.yaml`.
 
 - **Замена конвертера документов (Converter)**
@@ -380,30 +401,20 @@ Laravel-сервис (`backend/`) — административная/доме�
 - Логи: структурированные логи воркеров в stdout (`logging` в `rag/workers/stream.py`).
 - Ретраи и DLQ: управление повторными попытками и очередью мёртвых сообщений в `RedisStreamWorker`.
 
-## Ограничения текущей версии
-
-- **Векторные адаптеры** — Только Qdrant и Infinity.
-- **Провайдеры эмбеддингов** — Только BGE-M3.
-- **LLM провайдеры** — Только Yandex и Stub.
-- **Конвертеры** — Только Docling.
-- **Чанкеры** — Только Docling Hybrid.
-- **Нормализаторы** — Только lowercase.
-- **Реранкеры** — Только Cross-Encoder.
-- **Языки** — В основном русский и английский.
-- **Форматы документов** — Ограниченный набор форматов (PDF, DOCX, PPTX, XLSX, HTML, Markdown, AsciiDoc, CSV, VTT, XML, изображения, аудио).
-- **Масштабирование** — Ограничено возможностями Docker Compose.
-- **Безопасность** — Нет аутентификации и авторизации в API.
-- **Мониторинг** — Только базовые метрики Prometheus.
-- **Хранение** — Только файловая система для артефактов.
-
 ## Полезные ссылки в репозитории
 
 - Конфиг: `rag/config/app.yaml`
 - API-приложение: `rag/api/__init__.py`
 - Схемы API: `rag/api/schemas.py`
 - Поиск: `rag/api/services/search.py`
-- Пайплайн (воркеры/стримы): `rag/workers/stream.py`
-- Плагины Docling: `rag/plugins/convert_docling.py`, `rag/plugins/chunk_docling.py`
-- Провайдеры: `rag/providers/*`
-- Адаптеры VectorDB: `rag/adapters/*`
+- Пайплайн (runner): `rag/worker/process.py` (используется в Docker через supervisord)
+- Пайплайн (альтернативная реализация stream worker): `rag/workers/stream.py`
+- Плагины Docling: `rag/convert/docling/plugin.py`, `rag/chunk/docling/plugin.py`
+- Реестры провайдеров: `rag/embed/__init__.py`, `rag/normalize/__init__.py`, `rag/rerank/__init__.py`, `rag/llm/__init__.py`
+- Реестр VectorDB: `rag/index/__init__.py`
 - Docker Compose: `docker-compose.yml`
+
+## Примечание про публикацию RAG в prod
+
+В dev nginx подключает `docker/nginx/includes/rag.conf`, который проксирует `/api/rag/` на `rag:8000`.
+В текущем prod-конфиге nginx (`docker/nginx/default.prod.conf`) этот include отсутствует, поэтому внешний доступ к `/api/rag/` в prod **не настроен**. Если он нужен, это место требует явной настройки nginx.
