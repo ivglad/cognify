@@ -14,6 +14,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class PermissionResource extends Resource
 {
@@ -27,6 +28,23 @@ class PermissionResource extends Resource
     protected static ?string $navigationLabel = 'Разрешения';
     protected static ?string $pluralLabel = 'Разрешения';
     protected static ?string $label = 'Разрешение';
+
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+        $user = auth()->user();
+
+        // Супер-админ видит все разрешения
+        if ($user?->is_super_admin) {
+            return $query;
+        }
+
+        // Обычный админ видит только разрешения своего tenant'а или глобальные
+        return $query->where(function ($q) use ($user) {
+            $q->where('tenant_id', $user?->tenant_id)
+              ->orWhereNull('tenant_id');
+        });
+    }
 
     public static function form(Schema $schema): Schema
     {
