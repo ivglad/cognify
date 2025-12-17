@@ -2,14 +2,36 @@
 
 namespace App\Services;
 
-use Spatie\Permission\Contracts\TeamResolver;
+use Spatie\Permission\PermissionRegistrar;
 
-class TenantTeamResolver implements TeamResolver
+class TenantTeamResolver
 {
     /**
-     * Возвращает tenant_id текущего пользователя для фильтрации ролей/разрешений
+     * Устанавливает tenant_id для фильтрации ролей/разрешений
      */
-    public function getTeamId(): ?int
+    public static function setCurrentTenant(): void
+    {
+        if (!auth()->check()) {
+            return;
+        }
+
+        $user = auth()->user();
+
+        // Супер-админ работает без ограничений по tenant
+        if ($user->is_super_admin) {
+            app(PermissionRegistrar::class)->setPermissionsTeamId(null);
+            return;
+        }
+
+        if ($user->tenant_id) {
+            app(PermissionRegistrar::class)->setPermissionsTeamId($user->tenant_id);
+        }
+    }
+
+    /**
+     * Получить текущий tenant_id
+     */
+    public static function getCurrentTenantId(): ?int
     {
         if (!auth()->check()) {
             return null;
