@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\DocumentStatus;
+use App\Traits\BelongsToTenant;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -14,11 +15,12 @@ use Spatie\Permission\Traits\HasRoles;
 
 class Document extends Model implements HasMedia
 {
-    use HasFactory, InteractsWithMedia, HasRoles;
+    use HasFactory, InteractsWithMedia, HasRoles, BelongsToTenant;
 
     protected $fillable = [
         'name',
         'user_id',
+        'tenant_id',
         'content_hash',
         'rag_document_id',
         'rag_job_id',

@@ -33,13 +33,22 @@ class RAGService
         if (!$document->rag_document_id) return true;
 
         $payload = [
-            'tenant_id' => 'default',
+            'tenant_id' => $document->getTenantIdForRag(),
             'document_ids' => [$document->rag_document_id],
         ];
 
         $this->call('delete', 'documents', $payload);
 
         return false;
+    }
+
+    public function getCurrentTenantId(): string
+    {
+        if (auth()->check() && auth()->user()->tenant_id) {
+            return (string) auth()->user()->tenant_id;
+        }
+
+        return 'default';
     }
 
 
