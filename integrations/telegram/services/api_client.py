@@ -1,5 +1,5 @@
 import httpx
-from typing import Any
+from typing import Any, Optional
 
 from config import settings
 
@@ -20,7 +20,44 @@ class APIClient:
         except httpx.RequestError:
             return False
 
-    async def register_user(self, telegram_user) -> dict[str, Any]:
+    async def get_telegram_bots(self) -> dict[str, Any]:
+        """Получить список активных ботов"""
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                response = await client.get(f"{self.telegram_url}/bots/active")
+                response.raise_for_status()
+                return response.json()
+        except httpx.RequestError as e:
+            return {"success": False, "error": f"Ошибка соединения: {e}"}
+
+    async def update_bot_status(
+        self,
+        bot_id: int,
+        is_active: Optional[bool] = None,
+        bot_username: Optional[str] = None,
+        error_message: Optional[str] = None,
+    ) -> dict[str, Any]:
+        """Обновить статус бота"""
+        payload = {}
+        if is_active is not None:
+            payload["is_active"] = is_active
+        if bot_username is not None:
+            payload["bot_username"] = bot_username
+        if error_message is not None:
+            payload["error_message"] = error_message
+
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                response = await client.patch(
+                    f"{self.telegram_url}/bots/{bot_id}/status",
+                    json=payload,
+                )
+                response.raise_for_status()
+                return response.json()
+        except httpx.RequestError as e:
+            return {"success": False, "error": f"Ошибка соединения: {e}"}
+
+    async def register_user(self, telegram_user, tenant_id: Optional[int] = None) -> dict[str, Any]:
         telegram_data = {
             "id": telegram_user.id,
             "is_bot": telegram_user.is_bot,
@@ -31,11 +68,15 @@ class APIClient:
         }
         telegram_data = {k: v for k, v in telegram_data.items() if v is not None}
 
+        payload = {"telegram_data": telegram_data}
+        if tenant_id:
+            payload["tenant_id"] = tenant_id
+
         try:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
                 response = await client.post(
                     f"{self.telegram_url}/register",
-                    json={"telegram_data": telegram_data},
+                    json=payload,
                 )
                 response.raise_for_status()
                 return response.json()
@@ -55,12 +96,16 @@ class APIClient:
             return {"success": False, "message": f"Ошибка соединения: {e}"}
 
 
-    async def send_message(self, telegram_id: str, message: str) -> dict[str, Any]:
+    async def send_message(self, telegram_id: str, message: str, tenant_id: Optional[int] = None) -> dict[str, Any]:
+        payload = {"telegram_id": telegram_id, "message": message}
+        if tenant_id:
+            payload["tenant_id"] = tenant_id
+
         try:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
                 response = await client.post(
                     f"{self.chat_url}/send-message",
-                    json={"telegram_id": telegram_id, "message": message},
+                    json=payload,
                 )
                 response.raise_for_status()
                 return response.json()

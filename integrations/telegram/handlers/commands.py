@@ -8,13 +8,13 @@ router = Router()
 
 
 @router.message(Command("start"))
-async def cmd_start(message: Message):
+async def cmd_start(message: Message, tenant_id: int = None):
     """Регистрация пользователя"""
     if not await api_client.health_check():
         await message.answer("❌ *Сервис временно недоступен*. Попробуйте позже.", parse_mode="Markdown")
         return
 
-    result = await api_client.register_user(message.from_user)
+    result = await api_client.register_user(message.from_user, tenant_id=tenant_id)
 
     if not result.get("data", {}).get("success"):
         await message.answer(

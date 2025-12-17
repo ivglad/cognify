@@ -1,10 +1,7 @@
 import asyncio
 import logging
 
-from aiogram import Bot, Dispatcher
-
-from config import settings
-from handlers import setup_routers
+from services.bot_manager import bot_manager
 
 logging.basicConfig(
     level=logging.INFO,
@@ -14,19 +11,15 @@ logger = logging.getLogger(__name__)
 
 
 async def main():
-    logger.info("🤖 Запускаю Telegram бота...")
-
-    bot = Bot(token=settings.telegram_bot_token)
-    dp = Dispatcher()
-
-    dp.include_router(setup_routers())
-
-    logger.info("✅ Бот запущен и готов к работе!")
+    logger.info("🚀 Запускаю Multi-Tenant Telegram Bot Manager...")
 
     try:
-        await dp.start_polling(bot)
-    finally:
-        await bot.session.close()
+        await bot_manager.run()
+    except KeyboardInterrupt:
+        logger.info("🛑 Получен сигнал остановки")
+    except Exception as e:
+        logger.error(f"❌ Критическая ошибка: {e}")
+        raise
 
 
 if __name__ == "__main__":

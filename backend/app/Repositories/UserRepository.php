@@ -36,7 +36,7 @@ class UserRepository
         return $user;
     }
 
-    public function createFromTelegram(array $telegramData): User
+    public function createFromTelegram(array $telegramData, ?int $tenantId = null): User
     {
         $telegramId = (string) $telegramData['id'];
 
@@ -48,6 +48,7 @@ class UserRepository
             'password' => Hash::make(Str::random(32)),
             'telegram_id' => $telegramId,
             'telegram_data' => $telegramData,
+            'tenant_id' => $tenantId,
         ]);
 
         $user->assignRole('пользователь');

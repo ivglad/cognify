@@ -7,7 +7,7 @@ router = Router()
 
 
 @router.message(F.text)
-async def handle_text_message(message: Message):
+async def handle_text_message(message: Message, tenant_id: int = None):
     """Обработка текстовых сообщений — запрос к AI"""
     if not await api_client.health_check():
         await message.answer("❌ *Сервис временно недоступен*. Попробуйте позже.", parse_mode="Markdown")
@@ -15,7 +15,7 @@ async def handle_text_message(message: Message):
 
     await message.bot.send_chat_action(chat_id=message.chat.id, action="typing")
 
-    result = await api_client.send_message(str(message.from_user.id), message.text)
+    result = await api_client.send_message(str(message.from_user.id), message.text, tenant_id=tenant_id)
 
     if not result.get("data", {}).get("success"):
         await message.answer(

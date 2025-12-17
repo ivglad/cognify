@@ -18,11 +18,12 @@ class TelegramController extends Controller
     {
         $telegramData = $request->getTelegramData();
         $telegramId = (string) $telegramData['id'];
+        $tenantId = $request->input('tenant_id');
         
         $user = $this->userRepository->findByTelegramId($telegramId);
         
         if (!$user) {
-            $user = $this->userRepository->createFromTelegram($telegramData);
+            $user = $this->userRepository->createFromTelegram($telegramData, $tenantId);
         }
 
         return new TelegramUserResource($user);
