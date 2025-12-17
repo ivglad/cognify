@@ -43,7 +43,11 @@ class UserForm
                     ->visible(fn () => auth()->user()?->is_super_admin ?? false)
                     ->dehydrated(fn () => auth()->user()?->is_super_admin ?? false),
                 Select::make('roles')
-                    ->relationship('roles', 'name')
+                    ->relationship(
+                        'roles',
+                        'name',
+                        fn ($query) => self::filterByTenant($query)
+                    )
                     ->multiple()
                     ->preload()
                     ->searchable()
@@ -55,5 +59,19 @@ class UserForm
                     ->searchable()
                     ->label('Разрешения'),
             ]);
+    }
+
+    private static function filterByTenant($query)
+    {
+        $user = auth()->user();
+
+        if ($user?->is_super_admin) {
+            return $query;
+        }
+
+        return $query->where(function ($q) use ($user) {
+            $q->where('tenant_id', $user?->tenant_id)
+              ->orWhereNull('tenant_id');
+        });
     }
 }
