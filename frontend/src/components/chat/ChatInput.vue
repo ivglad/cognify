@@ -25,10 +25,10 @@ const { data: documentsData } = useDocuments({
 
 const documents = computed(() => {
   return (
-    documentsData.value?.documents?.map((doc) => ({
+    documentsData.value?.map((doc) => ({
       id: doc.id,
-      title: doc.title,
-      label: doc.title, // для совместимости
+      title: doc.name,
+      label: doc.name,
     })) || []
   )
 })

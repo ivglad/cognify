@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { computed } from 'vue'
+import { useUserStore } from '@/stores/user/userStore'
 import {
   apiLoginUser,
   apiLogoutUser,
@@ -7,6 +9,20 @@ import {
   apiClearChatHistory,
   apiGetDocuments,
 } from './api'
+
+const getChatIdentityPayload = (user) => {
+  if (!user) return null
+
+  if (user.telegram_id) {
+    return { telegram_id: user.telegram_id }
+  }
+
+  if (user.id) {
+    return { user_id: user.id }
+  }
+
+  return null
+}
 
 /**
  * Mutation hook for logging in a user.
@@ -57,10 +73,16 @@ export const useLogoutUser = () => {
  * @returns {Object} Query result with chat history.
  */
 export const useChatHistory = (params = {}) => {
+  const userStore = useUserStore()
+
+  const identityPayload = computed(() => getChatIdentityPayload(userStore.user))
+  const queryParams = computed(() => ({ ...params, ...(identityPayload.value || {}) }))
+
   return useQuery({
-    queryKey: ['chatHistory', params],
-    queryFn: () => apiGetChatHistory(params),
-    select: (response) => response.data?.data || {},
+    queryKey: computed(() => ['chatHistory', queryParams.value]),
+    enabled: computed(() => Boolean(identityPayload.value)),
+    queryFn: () => apiGetChatHistory(queryParams.value),
+    select: (response) => response.data?.data,
     refetchOnWindowFocus: true,
   })
 }
@@ -78,11 +100,17 @@ export const useChatHistory = (params = {}) => {
  * @returns {Promise} Promise of the mutation result.
  */
 export const useSendChatMessage = () => {
+  const userStore = useUserStore()
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: (data) => {
-      return apiSendChatMessage(data)
+      const identityPayload = getChatIdentityPayload(userStore.user)
+      if (!identityPayload) {
+        return Promise.reject(new Error('Не удалось определить пользователя для отправки сообщения'))
+      }
+
+      return apiSendChatMessage({ ...data, ...identityPayload })
     },
     onSuccess: () => {
       // Обновляем историю чата после отправки сообщения
@@ -101,11 +129,17 @@ export const useSendChatMessage = () => {
  * @returns {Promise} Promise of the mutation result.
  */
 export const useClearChatHistory = () => {
+  const userStore = useUserStore()
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: () => {
-      return apiClearChatHistory()
+      const identityPayload = getChatIdentityPayload(userStore.user)
+      if (!identityPayload) {
+        return Promise.reject(new Error('Не удалось определить пользователя для очистки истории'))
+      }
+
+      return apiClearChatHistory(identityPayload)
     },
     onSuccess: () => {
       // Обновляем историю чата после очистки
@@ -129,6 +163,6 @@ export const useDocuments = (params = {}) => {
   return useQuery({
     queryKey: ['documents', params],
     queryFn: () => apiGetDocuments(params),
-    select: (response) => response.data?.data || {},
+    select: (response) => response.data?.data,
   })
 }

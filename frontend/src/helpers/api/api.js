@@ -15,7 +15,7 @@ export const apiLogoutUser = async () => {
 }
 
 export const apiRefreshUser = async () => {
-  return await api.get('/api/auth/user')
+  return await api.get('/api/auth/profile')
 }
 
 export const apiGetChatHistory = async (params) => {
@@ -23,11 +23,11 @@ export const apiGetChatHistory = async (params) => {
 }
 
 export const apiSendChatMessage = async (data) => {
-  return await api.post('/api/chat/send', data)
+  return await api.post('/api/chat/send-message', data)
 }
 
-export const apiClearChatHistory = async () => {
-  return await api.post('/api/chat/clear')
+export const apiClearChatHistory = async (data) => {
+  return await api.delete('/api/chat/history', { data })
 }
 
 export const apiGetDocuments = async (params) => {

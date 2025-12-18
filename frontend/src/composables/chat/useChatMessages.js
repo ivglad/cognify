@@ -11,6 +11,32 @@ export function useChatMessages() {
   const chatStore = useChatStore()
   const { showError } = useChatErrorHandler()
 
+  const mapHistoryRecordsToStoreMessages = (records) => {
+    return records.map((record) => {
+      const message = {
+        id: record.id,
+        message: record.user_message,
+        type: 'user',
+        created_at: record.created_at,
+        replies: [],
+      }
+
+      if (record.bot_response) {
+        message.replies = [
+          {
+            id: `bot_${record.id}`,
+            message: record.bot_response,
+            type: 'bot',
+            parentId: record.id,
+            created_at: record.created_at,
+          },
+        ]
+      }
+
+      return message
+    })
+  }
+
   // ============================================================================
   // API Queries
   // ============================================================================
@@ -53,7 +79,9 @@ export function useChatMessages() {
   watch(
     historyData,
     (newData) => {
-      if (newData?.messages) {
+      if (Array.isArray(newData)) {
+        const historyMessages = mapHistoryRecordsToStoreMessages(newData)
+
         // НЕ заменяем все сообщения, если есть локальные сообщения
         const currentMessages = chatStore.messages
         const hasLocalMessages = currentMessages.some(
@@ -67,7 +95,7 @@ export function useChatMessages() {
 
         // Если есть локальные сообщения, не перезаписываем историю
         if (!hasLocalMessages) {
-          chatStore.setMessages(newData.messages)
+          chatStore.setMessages(historyMessages)
         }
       }
     },
@@ -121,35 +149,24 @@ export function useChatMessages() {
         })
       })
 
-      if (
-        response?.data?.data?.user_message &&
-        response?.data?.data?.bot_response
-      ) {
+      const record = response?.data?.data
+
+      if (record?.id && record.user_message && record.bot_response) {
         // 4. Обновляем статус пользовательского сообщения на "отправлено"
         chatStore.updateMessageStatus(userMessage.id, 'sent')
 
         // 5. Заменяем загрузочное сообщение на реальный ответ бота
         chatStore.replaceLoadingMessage(
           loadingMessage.id,
-          response.data.data.bot_response,
+          {
+            id: `bot_${record.id}`,
+            message: record.bot_response,
+            context_documents: record.metadata.contexts,
+          },
         )
 
         // 6. Обновляем статус пользовательского сообщения на "получен ответ"
         chatStore.updateMessageStatus(userMessage.id, 'replied')
-
-        // 7. Обновляем документы в сообщении пользователя, если они не были прикреплены
-        const serverUserMessage = response.data.data.user_message
-        if (
-          serverUserMessage &&
-          serverUserMessage.context_documents &&
-          (!userMessage.context_documents ||
-            userMessage.context_documents.length === 0)
-        ) {
-          chatStore.updateMessageDocuments(
-            userMessage.id,
-            serverUserMessage.context_documents,
-          )
-        }
       }
 
       return response
