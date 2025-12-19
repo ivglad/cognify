@@ -55,7 +55,7 @@ class RAGService
     /**
      * TODO: Временный вариант, заменить на async - answer
      */
-    public function answerSync(string $query, string $tenantId = 'default', ?int $contextLimit = null): ?array
+    public function answerSync(string $query, string $tenantId = 'default', ?int $contextLimit = null, array $documentIds = []): ?array
     {
         $payload = [
             'tenant_id' => $tenantId,
@@ -64,6 +64,10 @@ class RAGService
 
         if ($contextLimit) {
             $payload['context_limit'] = $contextLimit;
+        }
+
+        if (!empty($documentIds)) {
+            $payload['document_ids'] = array_map('strval', $documentIds);
         }
 
         $response = $this->call('post', 'answer', $payload);

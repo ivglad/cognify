@@ -34,8 +34,13 @@ class ChatHistoryController extends Controller
         if (!$user) {
             return new NotExistsResponse('Пользователь не найден');
         }
+
+        $documentIds = $request->input('document_ids', []);
         
-        $result = RAG::answerSync($request->message);
+        $result = RAG::answerSync(
+            query: $request->message,
+            documentIds: $documentIds
+        );
 
         if (!$result || !isset($result['answer'])) {
             return response()->json([

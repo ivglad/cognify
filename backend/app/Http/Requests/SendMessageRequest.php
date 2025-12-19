@@ -18,6 +18,8 @@ class SendMessageRequest extends FormRequest
             'user_id' => ['required_without:telegram_id', 'integer', 'exists:users,id'],
             'message' => ['required', 'string', 'max:4000'],
             'message_type' => ['sometimes', 'string', 'in:text,document,photo,voice'],
+            'document_ids' => ['sometimes', 'array'],
+            'document_ids.*' => ['integer'],
             'metadata' => ['sometimes', 'array'],
             'metadata.file_name' => ['sometimes', 'string', 'max:255'],
             'metadata.file_size' => ['sometimes', 'integer', 'min:0'],
