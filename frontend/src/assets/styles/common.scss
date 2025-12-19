@@ -25,7 +25,7 @@
   }
 
   ::selection {
-    background: #edeff6;
+    background: var(--p-surface-400);
   }
 
   [placeholder] {
