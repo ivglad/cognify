@@ -1,7 +1,7 @@
 <script setup>
 const messagesListRef = ref(null)
 
-const { messages, isLoading, hasMessages, sendMessage } = useChatMessages()
+const { messages, isLoading, hasMessages, sendMessage, sendVoiceMessage } = useChatMessages()
 
 // Отправка сообщения
 const handleSendMessage = async (messageData) => {
@@ -9,6 +9,16 @@ const handleSendMessage = async (messageData) => {
     await sendMessage(messageData)
   } catch (error) {
     console.error('Failed to send message:', error)
+  }
+}
+
+// Отправка голосового сообщения
+const handleSendVoice = async (voiceData) => {
+  try {
+    console.log('Voice data received:', voiceData)
+    await sendVoiceMessage(voiceData)
+  } catch (error) {
+    console.error('Failed to send voice message:', error)
   }
 }
 </script>
@@ -23,6 +33,9 @@ const handleSendMessage = async (messageData) => {
       :is-loading="isLoading"
       :has-messages="hasMessages" />
 
-    <ChatInput :disabled="isLoading" @send-message="handleSendMessage" />
+    <ChatInput 
+      :disabled="isLoading" 
+      @send-message="handleSendMessage"
+      @send-voice="handleSendVoice" />
   </div>
 </template>

@@ -8,6 +8,7 @@ import {
   apiSendChatMessage,
   apiClearChatHistory,
   apiGetDocuments,
+  apiUploadAudio,
 } from './api'
 
 const getChatIdentityPayload = (user) => {
@@ -164,5 +165,41 @@ export const useDocuments = (params = {}) => {
     queryKey: ['documents', params],
     queryFn: () => apiGetDocuments(params),
     select: (response) => response.data?.data,
+  })
+}
+
+/**
+ * Mutation hook for uploading audio message.
+ *
+ * @example
+ * const { mutate: uploadAudio } = useUploadAudio()
+ * uploadAudio(formData)
+ *
+ * @param {FormData} formData - Form data with audio file and metadata.
+ * @returns {Promise} Promise of the mutation result.
+ */
+export const useUploadAudio = () => {
+  const userStore = useUserStore()
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (formData) => {
+      const identityPayload = getChatIdentityPayload(userStore.user)
+      if (!identityPayload) {
+        return Promise.reject(new Error('Не удалось определить пользователя для загрузки аудио'))
+      }
+
+      // Добавляем identity в FormData
+      if (identityPayload.telegram_id) {
+        formData.append('telegram_id', identityPayload.telegram_id)
+      } else if (identityPayload.user_id) {
+        formData.append('user_id', identityPayload.user_id)
+      }
+
+      return apiUploadAudio(formData)
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['chatHistory'] })
+    },
   })
 }

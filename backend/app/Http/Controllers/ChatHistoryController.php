@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Facades\RAG;
+use App\Facades\Yandex;
 use App\Http\Requests\SendMessageRequest;
 use App\Http\Requests\ClearChatHistoryRequest;
 use App\Http\Requests\GetChatContextRequest;
@@ -15,6 +16,7 @@ use App\Repositories\ChatHistoryRepository;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 class ChatHistoryController extends Controller
 {
@@ -177,6 +179,108 @@ class ChatHistoryController extends Controller
                 'contexts' => $result['contexts'] ?? [],
             ]
         ]);
+    }
+
+    public function transcribe(int $id): ChatHistoryResource | NotExistsResponse | JsonResponse
+    {
+        $chatHistory = $this->chatHistoryRepository->getMessageById($id);
+
+        if (!$chatHistory) {
+            return new NotExistsResponse('Сообщение не найдено');
+        }
+
+        // Проверяем, что это голосовое сообщение
+        if ($chatHistory->message_type !== 'voice') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Это не голосовое сообщение'
+            ], 400);
+        }
+
+        // Получаем путь к аудио файлу из metadata
+        $audioPath = $chatHistory->metadata['audio_path'] ?? null;
+
+        if (!$audioPath) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Путь к аудио файлу не найден'
+            ], 400);
+        }
+
+        // Проверяем существование файла перед транскрибацией
+        // Используем диск 'audio', который настроен на storage/app/audio
+        $fullPath = Storage::disk('audio')->path($audioPath);
+        if (!file_exists($fullPath)) {
+            Log::error('Audio file not found before transcription', [
+                'chat_history_id' => $id,
+                'audio_path' => $audioPath,
+                'full_path' => $fullPath,
+                'exists' => file_exists($fullPath),
+            ]);
+            
+            return response()->json([
+                'success' => false,
+                'message' => "Аудио файл не найден: {$audioPath}"
+            ], 404);
+        }
+
+        Log::info('Starting transcription', [
+            'chat_history_id' => $id,
+            'audio_path' => $audioPath,
+            'full_path' => $fullPath,
+            'file_size' => filesize($fullPath),
+            'file_exists' => file_exists($fullPath),
+        ]);
+
+        // Выполняем транскрибацию
+        // audioPath должен быть в формате "userId/filename.webm" для Python-сервиса
+        $transcribeResult = Yandex::transcribe($audioPath);
+        
+        Log::info('Transcription service response', [
+            'chat_history_id' => $id,
+            'audio_path' => $audioPath,
+            'success' => $transcribeResult['success'] ?? false,
+            'error' => $transcribeResult['error'] ?? null,
+        ]);
+        $transcription = $transcribeResult['text'] ?? '';
+
+        Log::info('Manual audio transcription', [
+            'chat_history_id' => $id,
+            'audio_path' => $audioPath,
+            'success' => $transcribeResult['success'] ?? false,
+            'transcription' => $transcription,
+        ]);
+
+        // Обновляем metadata с результатами транскрибации
+        $metadata = $chatHistory->metadata ?? [];
+        $metadata['transcription'] = $transcription;
+        $metadata['transcription_success'] = $transcribeResult['success'] ?? false;
+        $metadata['transcription_error'] = $transcribeResult['error'] ?? null;
+
+        // Обновляем user_message если транскрибация успешна
+        if ($transcribeResult['success'] && $transcription) {
+            $chatHistory->update([
+                'user_message' => $transcription,
+                'metadata' => $metadata,
+            ]);
+        } else {
+            // Обновляем только metadata (но транскрипция все равно там есть)
+            $chatHistory->update([
+                'metadata' => $metadata,
+            ]);
+        }
+
+        // Обновляем модель из БД
+        $chatHistory->refresh();
+
+        Log::info('Transcription completed', [
+            'chat_history_id' => $id,
+            'user_message' => $chatHistory->user_message,
+            'metadata_transcription' => $chatHistory->metadata['transcription'] ?? null,
+            'transcription_success' => $transcribeResult['success'] ?? false,
+        ]);
+
+        return new ChatHistoryResource($chatHistory);
     }
 
 }

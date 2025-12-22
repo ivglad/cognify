@@ -1,7 +1,8 @@
 <script setup>
 import { AnimatePresence } from 'motion-v'
+import VoiceWave from './VoiceWave.vue'
 
-const emit = defineEmits(['send-message'])
+const emit = defineEmits(['send-message', 'send-voice'])
 
 const props = defineProps({
   disabled: {
@@ -16,6 +17,19 @@ const inputContainer = ref(null)
 const messageText = ref('')
 const selectedDocuments = ref([])
 const showDocumentsMenu = ref(false)
+
+// Voice recording
+const {
+  isRecording,
+  error: voiceError,
+  audioBlob,
+  formattedDuration,
+  analyser,
+  waveformData,
+  startRecording,
+  stopRecording,
+  cancelRecording,
+} = useVoiceRecorder()
 
 const { data: documentsData } = useDocuments({
   per_page: 100,
@@ -62,6 +76,35 @@ const handleSendMessage = () => {
   nextTick(() => {
     textareaRef.value?.$el?.focus()
   })
+}
+
+// Обработать начало голосовой записи
+const handleStartVoice = () => {
+  if (props.disabled) return
+  startRecording()
+}
+
+// Обработать отправку голосового сообщения
+const handleSendVoice = async () => {
+  // Сохраняем данные до остановки
+  const savedDuration = formattedDuration.value
+  const savedWaveform = [...waveformData.value]
+  
+  // Ждем пока audioBlob будет готов
+  await stopRecording()
+  
+  if (audioBlob.value) {
+    emit('send-voice', {
+      audio: audioBlob.value,
+      duration: savedDuration,
+      waveform: savedWaveform,
+    })
+  }
+}
+
+// Обработать отмену голосовой записи
+const handleCancelVoice = () => {
+  cancelRecording()
 }
 
 /**
@@ -179,7 +222,47 @@ watch(
         </AnimatedList>
       </AnimatePresence>
 
-      <div class="flex items-center">
+      <!-- Ошибка записи голоса -->
+      <div
+        v-if="voiceError"
+        class="mb-2 px-3 py-2 bg-red-50 text-red-600 text-sm rounded-xl">
+        {{ voiceError }}
+      </div>
+
+      <!-- Режим записи голоса -->
+      <div v-if="isRecording" class="flex items-center gap-2">
+        <Button
+          class="w-[38px] min-w-[38px] h-[38px] min-h-[38px] rounded-xl"
+          aria-label="cancel"
+          outlined
+          severity="secondary"
+          @click="handleCancelVoice">
+          <template #icon>
+            <i-custom-cross />
+          </template>
+        </Button>
+
+        <div class="flex-1 h-[38px] relative overflow-hidden rounded-xl bg-gradient-to-r from-purple-50 to-blue-50">
+          <VoiceWave :analyser="analyser" :is-listening="isRecording" />
+          <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+            <span class="text-sm font-medium text-slate-600 bg-white/70 px-2 py-0.5 rounded">
+              {{ formattedDuration }}
+            </span>
+          </div>
+        </div>
+
+        <Button
+          class="w-[38px] min-w-[38px] h-[38px] min-h-[38px]  transition-all"
+          aria-label="send voice"
+          @click="handleSendVoice">
+          <template #icon>
+            <i-custom-send />
+          </template>
+        </Button>
+      </div>
+
+      <!-- Обычный режим ввода -->
+      <div v-else class="flex items-center">
         <Button
           :disabled="disabled"
           class="w-[38px] min-w-[38px] h-[38px] min-h-[38px] rounded-xl"
@@ -203,6 +286,19 @@ watch(
           :disabled="disabled"
           :maxlength="5000"
           @keydown="handleKeydown" />
+
+        <!-- Кнопка голосовой записи -->
+        <Button
+          :disabled="disabled"
+          class="w-[38px] min-w-[38px] h-[38px] min-h-[38px]  mr-1"
+          aria-label="voice"
+          outlined
+          severity="secondary"
+          @click="handleStartVoice">
+          <template #icon>
+            <i-custom-voice />
+          </template>
+        </Button>
 
         <Button
           :disabled="!canSend"
