@@ -54,6 +54,10 @@ export function useChatMessages() {
               type: 'bot',
               parentId: record.id,
               created_at: record.created_at,
+              status: 'replied',
+              isLoading: false,
+              loadingText: 'Вот что я нашёл по этому вопросу', // Важно для ChatMessageSeparator
+              context_documents: record.metadata?.contexts || [],
             },
           ]
         }
@@ -382,6 +386,65 @@ export function useChatMessages() {
       
       // Освобождаем URL локального blob
       URL.revokeObjectURL(audioUrl)
+
+      // Автоматически транскрибируем голосовое сообщение после загрузки
+      // Это делается асинхронно, чтобы не блокировать UI
+      setTimeout(async () => {
+        let loadingMessage = null
+        try {
+          // Создаем загрузочное сообщение бота для индикации процесса
+          loadingMessage = chatStore.createLoadingBotMessage(record.id)
+          
+          const { apiTranscribeMessage } = await import('@/helpers/api/api')
+          const transcribeResponse = await apiTranscribeMessage(record.id)
+          
+          console.log('Auto-transcription response:', transcribeResponse)
+          
+          // Обрабатываем структуру ответа: response.data.data или response.data
+          const transcribeRecord = transcribeResponse?.data?.data || transcribeResponse?.data
+          
+          // Обновляем транскрипцию в сообщении
+          const transcriptionText = 
+            transcribeRecord?.user_message || 
+            transcribeRecord?.metadata?.transcription || 
+            ''
+          
+          if (transcriptionText && transcriptionText.trim()) {
+            chatStore.updateMessageTranscription(record.id, transcriptionText)
+          }
+          
+          // Обновляем ответ бота, если он есть
+          const botResponse = transcribeRecord?.bot_response || ''
+          if (botResponse && botResponse.trim()) {
+            // Заменяем загрузочное сообщение на реальный ответ бота
+            chatStore.replaceLoadingMessage(
+              loadingMessage.id,
+              {
+                id: `bot_${record.id}`,
+                message: botResponse,
+                context_documents: transcribeRecord?.metadata?.contexts || [],
+              }
+            )
+          } else {
+            // Если ответа нет, удаляем загрузочное сообщение
+            if (loadingMessage) {
+              chatStore.removeMessage(loadingMessage.id)
+            }
+          }
+          
+          // Обновляем историю сообщений для получения актуальных данных
+          setTimeout(() => {
+            refetchHistory()
+          }, 300)
+        } catch (error) {
+          console.error('Auto-transcription error:', error)
+          // Удаляем загрузочное сообщение при ошибке
+          if (loadingMessage) {
+            chatStore.removeMessage(loadingMessage.id)
+          }
+          // Не показываем ошибку пользователю, так как он может транскрибировать вручную
+        }
+      }, 1000) // Небольшая задержка, чтобы дать серверу время обработать файл
 
       return response
     } catch (error) {

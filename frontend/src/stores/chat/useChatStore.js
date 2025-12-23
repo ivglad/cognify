@@ -427,6 +427,65 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
+  /**
+   * Создать или обновить ответ бота для голосового сообщения
+   * Создает сообщение с правильными полями для отображения через ChatMessageSeparator
+   * @param {string|number} voiceMessageId - ID голосового сообщения
+   * @param {string} botResponse - ответ бота
+   * @param {Array} contextDocuments - документы из контекста
+   */
+  const createOrUpdateBotResponseForVoiceMessage = (voiceMessageId, botResponse, contextDocuments = []) => {
+    const voiceMessageIndex = messages.value.findIndex((m) => m.id === voiceMessageId)
+    if (voiceMessageIndex === -1) return
+
+    // Ищем существующий ответ бота после этого голосового сообщения
+    const existingBotMessageIndex = messages.value.findIndex(
+      (m, index) => index > voiceMessageIndex && m.type === 'bot'
+    )
+
+    if (existingBotMessageIndex !== -1) {
+      // Обновляем существующий ответ бота с правильными полями
+      const currentBotMessage = messages.value[existingBotMessageIndex]
+      const updatedBotMessage = {
+        ...currentBotMessage,
+        message: botResponse,
+        context_documents: contextDocuments,
+        status: 'replied',
+        isLoading: false,
+        loadingText: 'Вот что я нашёл по этому вопросу', // Важно для ChatMessageSeparator
+        isLocal: false,
+        isNew: true, // Помечаем как новое для анимации
+      }
+
+      messages.value = [
+        ...messages.value.slice(0, existingBotMessageIndex),
+        updatedBotMessage,
+        ...messages.value.slice(existingBotMessageIndex + 1),
+      ]
+    } else {
+      // Создаем новый ответ бота с правильными полями
+      const newBotMessage = {
+        id: `bot_${Date.now()}_${Math.random()}`,
+        type: 'bot',
+        message: botResponse,
+        context_documents: contextDocuments,
+        status: 'replied',
+        isLoading: false,
+        loadingText: 'Вот что я нашёл по этому вопросу', // Важно для ChatMessageSeparator
+        isLocal: false,
+        isNew: true,
+        created_at: new Date().toISOString(),
+      }
+
+      // Вставляем ответ бота после голосового сообщения
+      messages.value = [
+        ...messages.value.slice(0, voiceMessageIndex + 1),
+        newBotMessage,
+        ...messages.value.slice(voiceMessageIndex + 1),
+      ]
+    }
+  }
+
   // ============================================================================
   // Return
   // ============================================================================
@@ -464,5 +523,6 @@ export const useChatStore = defineStore('chat', () => {
     markMessageAsAnimated,
     updateMessageDocuments,
     updateMessageTranscription,
+    createOrUpdateBotResponseForVoiceMessage,
   }
 })

@@ -13,6 +13,7 @@ const props = defineProps({
 const emit = defineEmits(['transcribe'])
 
 const chatStore = useChatStore()
+const { refreshMessages } = useChatMessages()
 
 const handleTranscribe = () => {
   emit('transcribe', props.message.id)
@@ -20,6 +21,21 @@ const handleTranscribe = () => {
 
 const handleTranscriptionUpdated = (transcription) => {
   chatStore.updateMessageTranscription(props.message.id, transcription)
+}
+
+const handleBotResponseUpdated = async (data) => {
+  // Создаем/обновляем ответ бота в store
+  chatStore.createOrUpdateBotResponseForVoiceMessage(
+    props.message.id,
+    data.botResponse,
+    data.contextDocuments || []
+  )
+  
+  // Обновляем историю сообщений из API, чтобы получить актуальные данные
+  // Используем небольшой таймаут, чтобы дать серверу время обновить данные
+  setTimeout(() => {
+    refreshMessages()
+  }, 500)
 }
 </script>
 
@@ -54,7 +70,8 @@ const handleTranscriptionUpdated = (transcription) => {
         :transcription="message.transcription"
         :message-id="message.id"
         @transcribe="handleTranscribe"
-        @transcription-updated="handleTranscriptionUpdated" />
+        @transcription-updated="handleTranscriptionUpdated"
+        @bot-response-updated="handleBotResponseUpdated" />
     </div>
     
     <!-- Ответ бота -->

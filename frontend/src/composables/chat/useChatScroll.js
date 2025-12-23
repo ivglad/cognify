@@ -236,10 +236,10 @@ export function useChatScroll(scrollContainer, options = {}) {
   const findNewLocalUserMessage = (newMessages, oldMessages) => {
     if (!newMessages || !oldMessages) return null
 
-    // Ищем новые сообщения пользователя с isLocal: true
+    // Ищем новые сообщения пользователя (текстовые или голосовые) с isLocal: true
     const newUserMessages = newMessages.filter(
       (msg) =>
-        msg.type === 'user' &&
+        (msg.type === 'user' || msg.type === 'voice') &&
         msg.isLocal === true &&
         !oldMessages.find((oldMsg) => oldMsg.id === msg.id),
     )
@@ -305,10 +305,10 @@ export function useChatScroll(scrollContainer, options = {}) {
       const repliedMessage = findNewlyRepliedMessage(newMessages, oldMessages)
 
       if (repliedMessage) {
-        // Находим пользовательское сообщение, которое предшествует ответу бота
+        // Находим пользовательское сообщение (текстовое или голосовое), которое предшествует ответу бота
         // assistant-title находится МЕЖДУ пользовательским сообщением и ответом бота
         const userMessage = newMessages
-          .filter((msg) => msg.type === 'user')
+          .filter((msg) => msg.type === 'user' || msg.type === 'voice')
           .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0] // Последнее пользовательское сообщение
 
         if (userMessage) {

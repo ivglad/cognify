@@ -1,4 +1,7 @@
 <script setup>
+import transIcon from '@/assets/svg/icons/trans.png'
+import transActiveIcon from '@/assets/svg/icons/trans_active.png'
+
 const props = defineProps({
   audioUrl: {
     type: String,
@@ -30,11 +33,19 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['transcribe', 'transcription-updated'])
+const emit = defineEmits(['transcribe', 'transcription-updated', 'bot-response-updated'])
 
 const localTranscription = ref(props.transcription)
 
 const audioRef = ref(null)
+
+// Вычисляем путь к иконке транскрибации в зависимости от состояния
+const transcribeIconSrc = computed(() => {
+  if (showTranscription.value) {
+    return transActiveIcon
+  }
+  return transIcon
+})
 const isPlaying = ref(false)
 const currentTime = ref(0)
 const audioDuration = ref(0)
@@ -248,10 +259,22 @@ const handleTranscribe = async () => {
     
     console.log('Transcription text:', transcriptionText)
     
+    // Получаем ответ бота из ответа сервера
+    const botResponse = record?.bot_response || ''
+    
     if (transcriptionText && transcriptionText.trim()) {
       localTranscription.value = transcriptionText
       showTranscription.value = true
       emit('transcription-updated', transcriptionText)
+      
+      // Если есть ответ бота, отправляем событие для обновления
+      if (botResponse && botResponse.trim()) {
+        emit('bot-response-updated', {
+          messageId: props.messageId,
+          botResponse: botResponse,
+          contextDocuments: record?.metadata?.contexts || [],
+        })
+      }
     } else {
       // Проверяем, была ли ошибка транскрибации
       const transcriptionError = record?.metadata?.transcription_error
@@ -259,22 +282,23 @@ const handleTranscribe = async () => {
       
       if (transcriptionError) {
         console.error('Transcription error from server:', transcriptionError)
-        alert(`Ошибка транскрибации: ${transcriptionError}`)
+        localTranscription.value = 'Ошибка распознавания речи'
+        showTranscription.value = true
       } else if (transcriptionSuccess === false) {
         console.error('Transcription failed:', record?.metadata)
-        alert('Не удалось выполнить транскрибацию. Попробуйте еще раз.')
+        localTranscription.value = 'Не удалось выполнить транскрибацию'
+        showTranscription.value = true
       } else {
-        console.error('No transcription in response:', {
-          record,
-          user_message: record?.user_message,
-          metadata: record?.metadata,
-        })
-        alert('Транскрипция не найдена в ответе сервера')
+        // Транскрипция пустая или отсутствует (например, пользователь промолчал)
+        console.log('No transcription in response - likely silence or empty audio')
+        localTranscription.value = 'Не распознано'
+        showTranscription.value = true
       }
     }
   } catch (error) {
     console.error('Transcription error:', error)
-    alert('Ошибка при транскрибации. Попробуйте еще раз.')
+    localTranscription.value = 'Ошибка при транскрибации'
+    showTranscription.value = true
   } finally {
     isTranscribing.value = false
   }
@@ -282,8 +306,13 @@ const handleTranscribe = async () => {
 
 // Следим за появлением транскрипции из пропсов
 watch(() => props.transcription, (newVal) => {
-  if (newVal) {
+  if (newVal && newVal.trim()) {
     localTranscription.value = newVal
+    isTranscribing.value = false
+    showTranscription.value = true
+  } else if (newVal === '') {
+    // Если транскрипция пустая, показываем "Не распознано"
+    localTranscription.value = 'Не распознано'
     isTranscribing.value = false
     showTranscription.value = true
   }
@@ -338,10 +367,10 @@ watch(() => props.transcription, (newVal) => {
         class="transcribe-button" 
         @click="handleTranscribe"
         :disabled="isTranscribing || !canTranscribe"
-        :title="!canTranscribe ? 'Дождитесь загрузки сообщения' : 'Транскрибировать'">
+        :title="!canTranscribe ? 'Дождитесь загрузки сообщения' : (showTranscription ? 'Скрыть транскрипцию' : 'Показать транскрипцию')">
         <img 
           v-if="!isTranscribing"
-          src="@/assets/svg/icons/trans.png" 
+          :src="transcribeIconSrc" 
           alt="Transcribe" 
           class="transcribe-icon"
           :class="{ 'opacity-40': !canTranscribe }" />
@@ -355,7 +384,7 @@ watch(() => props.transcription, (newVal) => {
     </div>
     
     <!-- Транскрипция -->
-    <div v-if="showTranscription && localTranscription" class="transcription">
+    <div v-if="showTranscription && localTranscription" class="transcription" :class="{ 'transcription-empty': localTranscription === 'Не распознано' || localTranscription === 'Ошибка распознавания речи' || localTranscription === 'Не удалось выполнить транскрибацию' || localTranscription === 'Ошибка при транскрибации' }">
       {{ localTranscription }}
     </div>
   </div>
@@ -453,14 +482,7 @@ watch(() => props.transcription, (newVal) => {
   object-fit: contain;
 }
 
-.transcribe-button:hover {
-  opacity: 0.8;
-}
 
-.transcribe-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
 
 .transcribe-loading {
   display: flex;
@@ -472,12 +494,17 @@ watch(() => props.transcription, (newVal) => {
 }
 
 .transcription {
-  padding: 0.75rem;
-  background: #f8fafc;
-  border-radius: 0.75rem;
-  font-size: 0.875rem;
-  color: #475569;
+  padding: 0;
+  background: transparent;
+  border: none;
+  font-family: 'Inter', sans-serif;
+  font-weight: 400;
+  font-size: 14px;
+  color: rgba(45, 46, 47, 1);
   line-height: 1.5;
-  border: 1px solid #e2e8f0;
+}
+
+.transcription-empty {
+  color: rgba(45, 46, 47, 1);
 }
 </style>
