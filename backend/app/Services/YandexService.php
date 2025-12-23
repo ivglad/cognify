@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\AiUsage;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Exception;
@@ -14,8 +15,9 @@ class YandexService
     private string $speechKitUrl;
     private int $speechKitTimeout;
 
-    public function __construct()
-    {
+    public function __construct(
+        private AiUsageService $aiUsageService,
+    ) {
         $this->apiKey = config('services.yandex.api_key');
         $this->folderId = config('services.yandex.folder_id');
         $this->url = config('services.yandex.url');
@@ -73,6 +75,42 @@ class YandexService
             }
 
             $responseText = $data['result']['alternatives'][0]['message']['text'];
+
+            $user = auth()->user();
+            $tenantId = $user?->tenant_id;
+            $userId = $user?->id;
+            $usage = $data['result']['usage'] ?? $data['usage'] ?? null;
+            if (is_array($usage)) {
+                $this->aiUsageService->recordFromUsageArray(
+                    service: AiUsage::SERVICE_YANDEX_LLM,
+                    operation: AiUsage::OPERATION_COMPLETION,
+                    tenantId: $tenantId,
+                    userId: $userId,
+                    usage: $usage,
+                    metadata: [
+                        'model_uri' => "gpt://{$this->folderId}/yandexgpt-lite/latest",
+                        'input_chars' => mb_strlen($currentPrompt),
+                        'output_chars' => mb_strlen((string) $responseText),
+                    ],
+                );
+            } else {
+                $this->aiUsageService->record(
+                    service: AiUsage::SERVICE_YANDEX_LLM,
+                    operation: AiUsage::OPERATION_COMPLETION,
+                    tenantId: $tenantId,
+                    userId: $userId,
+                    requestsCount: 1,
+                    promptTokens: null,
+                    completionTokens: null,
+                    totalTokens: null,
+                    audioSeconds: null,
+                    metadata: [
+                        'model_uri' => "gpt://{$this->folderId}/yandexgpt-lite/latest",
+                        'input_chars' => mb_strlen($currentPrompt),
+                        'output_chars' => mb_strlen((string) $responseText),
+                    ],
+                );
+            }
 
             return $responseText;
         } catch (Exception $e) {

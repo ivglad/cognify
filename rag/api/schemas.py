@@ -86,6 +86,7 @@ class AnswerResponse(BaseModel):
     """Ответ сгенерированный LLM на основе найденных документов."""
     answer: str
     contexts: List[SearchResultChunk]
+    usage: Optional[Dict[str, Any]] = None
 
 # Ingest API schemas
 class IngestRequest(BaseModel):

@@ -13,6 +13,8 @@ use App\Http\Responses\NotExistsResponse;
 use App\Http\Responses\NoContentResponse;
 use App\Repositories\UserRepository;
 use App\Repositories\ChatHistoryRepository;
+use App\Services\AiUsageService;
+use App\Support\AiUsage;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Log;
@@ -22,6 +24,7 @@ class ChatHistoryController extends Controller
     public function __construct(
         private UserRepository $userRepository,
         private ChatHistoryRepository $chatHistoryRepository,
+        private AiUsageService $aiUsageService,
     ) {}
 
     public function sendMessage(SendMessageRequest $request): JsonResponse | NotExistsResponse
@@ -66,6 +69,31 @@ class ChatHistoryController extends Controller
                 'metadata' => $request->metadata
             ]
         );
+
+        $usage = $result['usage'] ?? null;
+        if (is_array($usage)) {
+            $this->aiUsageService->recordFromUsageArray(
+                service: AiUsage::SERVICE_RAG_LLM,
+                operation: AiUsage::OPERATION_ANSWER,
+                tenantId: $user->tenant_id,
+                userId: $user->id,
+                usage: $usage,
+                metadata: [
+                    'chat_history_id' => $chatRecord->id,
+                ],
+            );
+        } else {
+            $this->aiUsageService->record(
+                service: AiUsage::SERVICE_RAG_LLM,
+                operation: AiUsage::OPERATION_ANSWER,
+                tenantId: $user->tenant_id,
+                userId: $user->id,
+                requestsCount: 1,
+                metadata: [
+                    'chat_history_id' => $chatRecord->id,
+                ],
+            );
+        }
 
         Log::info('RAG answer info', [
             'answer' => $result['answer'],
@@ -195,6 +223,31 @@ class ChatHistoryController extends Controller
             'rag',
             ['contexts' => $result['contexts'] ?? []]
         );
+
+        $usage = $result['usage'] ?? null;
+        if (is_array($usage)) {
+            $this->aiUsageService->recordFromUsageArray(
+                service: AiUsage::SERVICE_RAG_LLM,
+                operation: AiUsage::OPERATION_ANSWER,
+                tenantId: $user->tenant_id,
+                userId: $user->id,
+                usage: $usage,
+                metadata: [
+                    'chat_history_id' => $chatRecord->id,
+                ],
+            );
+        } else {
+            $this->aiUsageService->record(
+                service: AiUsage::SERVICE_RAG_LLM,
+                operation: AiUsage::OPERATION_ANSWER,
+                tenantId: $user->tenant_id,
+                userId: $user->id,
+                requestsCount: 1,
+                metadata: [
+                    'chat_history_id' => $chatRecord->id,
+                ],
+            );
+        }
 
         return response()->json([
             'success' => true,

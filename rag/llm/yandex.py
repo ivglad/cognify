@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import os
-from typing import Any
+from typing import Any, Mapping
 
 from yandex_cloud_ml_sdk import YCloudML
 
@@ -40,6 +40,12 @@ class YandexLLMProvider(LLMProvider):
         if not self._compat_openai:
             self._sdk = YCloudML(folder_id=self._folder_id, auth=self._api_key)
 
+        self._last_usage: dict[str, int] | None = None
+
+    def get_last_usage(self) -> dict[str, int] | None:
+        """Возвращает usage последнего вызова LLM (если доступно)."""
+        return dict(self._last_usage) if self._last_usage else None
+
     async def complete(self, prompt: str, **options: Any) -> str:
         """Выполняет завершение промпта через Yandex Cloud."""
         runtime_options: dict[str, Any] = dict(options or {})
@@ -74,6 +80,7 @@ class YandexLLMProvider(LLMProvider):
             )
 
         response = await asyncio.to_thread(_call)
+        self._last_usage = self._extract_usage(response)
         if response and response.choices:
             message = response.choices[0].message
             if message and getattr(message, "content", None):
@@ -82,6 +89,7 @@ class YandexLLMProvider(LLMProvider):
 
     async def _complete_native(self, prompt: str, model_name: str, config: dict[str, Any]) -> str:
         """Выполняет запрос через нативный API Yandex Cloud."""
+        self._last_usage = None
         if self._sdk is None:
             self._sdk = YCloudML(folder_id=self._folder_id, auth=self._api_key)
         model = self._sdk.models.completions(model_name)
@@ -92,3 +100,32 @@ class YandexLLMProvider(LLMProvider):
                 return str(alternative.text)
             return str(alternative)
         return ""
+
+    def _extract_usage(self, response: Any) -> dict[str, int] | None:
+        """Нормализует usage из OpenAI-совместимого ответа."""
+        usage = getattr(response, "usage", None)
+        if usage is None:
+            return None
+
+        if isinstance(usage, Mapping):
+            return {
+                'prompt_tokens': int(usage.get('prompt_tokens', 0) or 0),
+                'completion_tokens': int(usage.get('completion_tokens', 0) or 0),
+                'total_tokens': int(usage.get('total_tokens', 0) or 0),
+            }
+
+        dumped = getattr(usage, 'model_dump', None)
+        if callable(dumped):
+            data = dumped()
+            if isinstance(data, Mapping):
+                return {
+                    'prompt_tokens': int(data.get('prompt_tokens', 0) or 0),
+                    'completion_tokens': int(data.get('completion_tokens', 0) or 0),
+                    'total_tokens': int(data.get('total_tokens', 0) or 0),
+                }
+
+        return {
+            'prompt_tokens': int(getattr(usage, 'prompt_tokens', 0) or 0),
+            'completion_tokens': int(getattr(usage, 'completion_tokens', 0) or 0),
+            'total_tokens': int(getattr(usage, 'total_tokens', 0) or 0),
+        }

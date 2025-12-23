@@ -4,6 +4,8 @@ namespace App\Jobs;
 
 use App\Models\ChatHistory;
 use App\Enums\ChatMessageType;
+use App\Services\AiUsageService;
+use App\Support\AiUsage;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Http;
@@ -31,7 +33,7 @@ class GenerateAnswerInRAG implements ShouldQueue
         public ?int $userId = null
     ) {}
 
-    public function handle(): array
+    public function handle(AiUsageService $aiUsageService): array
     {
         $url = config('services.rag.url') . '/answer';
         $timeout = config('services.rag.timeout', 60);
@@ -77,7 +79,7 @@ class GenerateAnswerInRAG implements ShouldQueue
 
         $data = $res->json();
 
-        $this->storeChatHistory(
+        $chatHistory = $this->storeChatHistory(
             messageType: ChatMessageType::TEXT,
             botResponse: $data['answer'] ?? '',
             metadata: [
@@ -85,6 +87,31 @@ class GenerateAnswerInRAG implements ShouldQueue
                 'tenant_id'  => $this->tenantId,
             ]
         );
+
+        $usage = $data['usage'] ?? null;
+        if (is_array($usage)) {
+            $aiUsageService->recordFromUsageArray(
+                service: AiUsage::SERVICE_RAG_LLM,
+                operation: AiUsage::OPERATION_ANSWER,
+                tenantId: ctype_digit((string) $this->tenantId) ? (int) $this->tenantId : null,
+                userId: $this->userId,
+                usage: $usage,
+                metadata: [
+                    'chat_history_id' => $chatHistory?->id,
+                ],
+            );
+        } else {
+            $aiUsageService->record(
+                service: AiUsage::SERVICE_RAG_LLM,
+                operation: AiUsage::OPERATION_ANSWER,
+                tenantId: ctype_digit((string) $this->tenantId) ? (int) $this->tenantId : null,
+                userId: $this->userId,
+                requestsCount: 1,
+                metadata: [
+                    'chat_history_id' => $chatHistory?->id,
+                ],
+            );
+        }
 
         Log::info('RAG answer generated', [
             'query' => $this->query,
@@ -95,10 +122,11 @@ class GenerateAnswerInRAG implements ShouldQueue
         return $data;
     }
 
-    private function storeChatHistory(ChatMessageType $messageType, string $botResponse, array $metadata): void
+    private function storeChatHistory(ChatMessageType $messageType, string $botResponse, array $metadata): ?ChatHistory
     {
-        ChatHistory::create([
+        return ChatHistory::create([
             'user_id'      => $this->userId,
+            'tenant_id'    => ctype_digit((string) $this->tenantId) ? (int) $this->tenantId : null,
             'user_message' => $this->query,
             'bot_response' => $botResponse,
             'message_type' => $messageType->value,

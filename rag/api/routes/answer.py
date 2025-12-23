@@ -80,7 +80,12 @@ async def answer(
         answer_text = await llm.complete(prompt, **llm_runtime_options)
     _log_stage("llm", timings)
 
-    return schemas.AnswerResponse(answer=answer_text, contexts=contexts)
+    usage = None
+    get_usage = getattr(llm, 'get_last_usage', None)
+    if callable(get_usage):
+        usage = get_usage()
+
+    return schemas.AnswerResponse(answer=answer_text, contexts=contexts, usage=usage)
 
 
 def _log_stage(stage: str, timings: Mapping[str, float], **fields: object) -> None:

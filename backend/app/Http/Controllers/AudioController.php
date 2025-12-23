@@ -10,6 +10,8 @@ use App\Http\Resources\Users\ChatHistoryResource;
 use App\Http\Responses\NotExistsResponse;
 use App\Repositories\ChatHistoryRepository;
 use App\Repositories\UserRepository;
+use App\Services\AiUsageService;
+use App\Support\AiUsage;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -18,6 +20,7 @@ class AudioController extends Controller
     public function __construct(
         private UserRepository $userRepository,
         private ChatHistoryRepository $chatHistoryRepository,
+        private AiUsageService $aiUsageService,
     ) {}
 
     public function store(StoreAudioRequest $request): ChatHistoryResource|NotExistsResponse
@@ -38,6 +41,7 @@ class AudioController extends Controller
         ]);
 
         $botResponse = '';
+        $ragResult = null;
         if ($transcription) {
             $tenantId = $user->getTenantIdForRag();
             $ragResult = RAG::answerSync($transcription, $tenantId);
@@ -58,6 +62,52 @@ class AudioController extends Controller
                 'transcription_error' => $transcribeResult['error'] ?? null,
             ],
         );
+
+        $durationSeconds = is_int($request->duration) && $request->duration >= 0 ? $request->duration : null;
+        $this->aiUsageService->record(
+            service: AiUsage::SERVICE_YANDEX_STT,
+            operation: AiUsage::OPERATION_TRANSCRIBE,
+            tenantId: $user->tenant_id,
+            userId: $user->id,
+            requestsCount: 1,
+            audioSeconds: $durationSeconds,
+            metadata: [
+                'chat_history_id' => $chatHistory->id,
+                'audio_path' => $request->audio_path,
+                'file_size' => $request->file_size,
+                'mime_type' => $request->mime_type ?? 'audio/ogg',
+                'success' => (bool) ($transcribeResult['success'] ?? false),
+            ],
+        );
+
+        if (is_array($ragResult)) {
+            $usage = $ragResult['usage'] ?? null;
+            if (is_array($usage)) {
+                $this->aiUsageService->recordFromUsageArray(
+                    service: AiUsage::SERVICE_RAG_LLM,
+                    operation: AiUsage::OPERATION_ANSWER,
+                    tenantId: $user->tenant_id,
+                    userId: $user->id,
+                    usage: $usage,
+                    metadata: [
+                        'chat_history_id' => $chatHistory->id,
+                        'message_type' => ChatMessageType::VOICE->value,
+                    ],
+                );
+            } else {
+                $this->aiUsageService->record(
+                    service: AiUsage::SERVICE_RAG_LLM,
+                    operation: AiUsage::OPERATION_ANSWER,
+                    tenantId: $user->tenant_id,
+                    userId: $user->id,
+                    requestsCount: 1,
+                    metadata: [
+                        'chat_history_id' => $chatHistory->id,
+                        'message_type' => ChatMessageType::VOICE->value,
+                    ],
+                );
+            }
+        }
 
         return new ChatHistoryResource($chatHistory);
     }
