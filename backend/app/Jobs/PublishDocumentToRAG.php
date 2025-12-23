@@ -76,8 +76,10 @@ class PublishDocumentToRAG implements ShouldQueue
 
         $this->document->update(['rag_status' => DocumentStatus::QUEUED]);
 
+        // Путь соответствует TenantPathGenerator: {tenant_id}/{collection}/{media_id}/
+        $tenantId = $this->document->getTenantIdForRag();
         $sharedPath = config('services.rag.shared_path');
-        $filePath = "{$sharedPath}/{$this->document->id}/{$media->file_name}";
+        $filePath = "{$sharedPath}/{$tenantId}/documents/{$media->id}/{$media->file_name}";
         $url = config('services.rag.url').'/ingest';
 
         // Формируем метаданные с информацией об оригинальном названии документа
@@ -93,8 +95,15 @@ class PublishDocumentToRAG implements ShouldQueue
             $metadata['user_filename'] = $this->document->name;
         }
 
-        $res = Http::timeout(60)->post($url, [
-            'tenant_id'   => config('services.rag.tenant_id', 'default'),
+        // tenant_id берём из документа (строка), согласно multi-tenant плану
+        $http = Http::timeout(60);
+        $apiKey = config('services.rag.api_key');
+        if ($apiKey) {
+            $http = $http->withHeaders(['X-API-Key' => $apiKey]);
+        }
+        
+        $res = $http->post($url, [
+            'tenant_id'   => $this->document->getTenantIdForRag(),
             'document_id' => (string)$this->document->id,
             'uri'         => $filePath,
             'metadata'    => $metadata,
@@ -120,7 +129,13 @@ class PublishDocumentToRAG implements ShouldQueue
         $jobId = $this->document->rag_job_id;
         $url = config('services.rag.url')."/jobs/{$jobId}";
 
-        $res = Http::timeout(30)->get($url);
+        $http = Http::timeout(30);
+        $apiKey = config('services.rag.api_key');
+        if ($apiKey) {
+            $http = $http->withHeaders(['X-API-Key' => $apiKey]);
+        }
+        
+        $res = $http->get($url);
 
         if (!$res->successful()) {
             if ($res->status() === 404) {

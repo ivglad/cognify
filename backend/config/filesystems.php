@@ -47,18 +47,35 @@ return [
             'report' => false,
         ],
 
-        'documents' => [
+        /*
+         * Диск для per-tenant хранения (documents, audio, exports).
+         * Структура: tenants/{tenant_id}/{collection}/{media_id}/
+         */
+        'tenants' => [
             'driver' => 'local',
-            'root' => storage_path('app/documents'),
+            'root' => storage_path('app/tenants'),
             'visibility' => 'private',
             'throw' => false,
         ],
 
+        /*
+         * @deprecated Используй 'tenants' disk. Оставлен для обратной совместимости.
+         */
+        'documents' => [
+            'driver' => 'local',
+            'root' => storage_path('app/tenants'),
+            'visibility' => 'private',
+            'throw' => false,
+        ],
+
+        /*
+         * Диск для аудио (per-tenant).
+         * Структура: tenants/{tenant_id}/audio/
+         */
         'audio' => [
             'driver' => 'local',
-            'root' => storage_path('app/audio'),
-            'url' => env('APP_URL').'/storage/audio',
-            'visibility' => 'public',
+            'root' => storage_path('app/tenants'),
+            'visibility' => 'private',
             'throw' => false,
         ],
 

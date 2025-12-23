@@ -31,7 +31,8 @@ class YandexSTTService:
         Returns:
             dict с результатом: {"success": bool, "text": str, "error": str|None}
         """
-        full_path = Path(settings.audio_dir) / file_path
+        # Per-tenant структура: file_path = {tenant_id}/audio/{telegram_id}/{filename}
+        full_path = Path(settings.tenants_dir) / file_path
 
         if not full_path.exists():
             return {

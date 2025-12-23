@@ -15,7 +15,7 @@ from api.services import jobs
 router = APIRouter(prefix="/ingest", tags=["ingest"])
 
 _ALLOWED_BASE_PATHS = frozenset([
-    "/app/uploads/documents",
+    "/app/uploads/tenants",
     "/app/uploads",
 ])
 _CHUNK_SIZE = 8 * 1024 * 1024
@@ -116,7 +116,8 @@ def ingest_document(
     
     content_hash = _compute_file_hash(file_path)
     
-    dedup_key = f"doc_upload:{request.tenant_id}:{content_hash}"
+    # Ключи согласно multi-tenant плану: dw:t:<tenant_id>:...
+    dedup_key = f"dw:t:{request.tenant_id}:rag:dedup:{content_hash}"
     existing = redis_client.get(dedup_key)
     
     if existing:
@@ -135,7 +136,7 @@ def ingest_document(
     mapping = {"document_id": request.document_id, "job_id": job_id, "uri": request.uri}
     redis_client.set(dedup_key, json.dumps(mapping, ensure_ascii=False), ex=ttl)
     
-    hash_map_key = f"doc_hash:{request.tenant_id}:{request.document_id}"
+    hash_map_key = f"dw:t:{request.tenant_id}:rag:hash:{request.document_id}"
     redis_client.set(hash_map_key, content_hash, ex=ttl)
     
     return schemas.IngestResponse(

@@ -101,7 +101,7 @@ def _commit_tmp_to_final(tmp_path: Path, sha: str, sanitized: str, settings: dep
 
 @router.post("", response_model=schemas.IngestUploadResponse, status_code=status.HTTP_202_ACCEPTED)
 def upload_documents(
-    tenant_id: str = Form(..., example="default"),
+    tenant_id: str = Form(..., example="tenant_id"),
     files: List[UploadFile] = File(...),
     metadata: str | None = Form(""),
     settings: deps.AppSettings = Depends(deps.get_settings),
@@ -130,9 +130,9 @@ def upload_documents(
         except json.JSONDecodeError:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Некорректный JSON в metadata")
 
-    # Проверка идемпотентности запроса
+    # Проверка идемпотентности запроса (ключ согласно multi-tenant плану)
     if idempotency_key:
-        cache_key = f"idemp:upload:{tenant_id}:{idempotency_key}"
+        cache_key = f"dw:t:{tenant_id}:rag:idemp:{idempotency_key}"
         cached = redis_client.get(cache_key)
         if cached:
             data = json.loads(cached)
@@ -143,7 +143,8 @@ def upload_documents(
 
     for f in files:
         tmp_path, sha, sanitized = _write_tmp_and_hash(f, settings)
-        dedup_key = f"doc_upload:{tenant_id}:{sha}"
+        # Ключи согласно multi-tenant плану: dw:t:<tenant_id>:...
+        dedup_key = f"dw:t:{tenant_id}:rag:dedup:{sha}"
         existing = redis_client.get(dedup_key)
         if existing:
             tmp_path.unlink(missing_ok=True)
@@ -187,12 +188,12 @@ def upload_documents(
         mapping = {"document_id": document_id, "job_id": job_id, "uri": uri}
         redis_client.set(dedup_key, json.dumps(mapping, ensure_ascii=False), ex=ttl)
         # Маппинг document_id -> content_hash для очистки при удалении
-        hash_map_key = f"doc_hash:{tenant_id}:{document_id}"
+        hash_map_key = f"dw:t:{tenant_id}:rag:hash:{document_id}"
         redis_client.set(hash_map_key, sha, ex=ttl)
 
     response = schemas.IngestUploadResponse(batch_id=batch_id, status="uploaded", documents=results)
     if idempotency_key:
-        cache_key = f"idemp:upload:{tenant_id}:{idempotency_key}"
+        cache_key = f"dw:t:{tenant_id}:rag:idemp:{idempotency_key}"
         ttl = int(settings.redis_job_ttl_seconds)
         redis_client.set(cache_key, response.model_dump_json(), ex=ttl)
     return response

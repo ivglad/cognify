@@ -6,6 +6,7 @@ use App\Facades\RAG;
 use App\Http\Requests\SendMessageRequest;
 use App\Http\Requests\ClearChatHistoryRequest;
 use App\Http\Requests\GetChatContextRequest;
+use App\Http\Requests\GetChatHistoryRequest;
 use App\Http\Requests\RagAnswerRequest;
 use App\Http\Resources\Users\ChatHistoryResource;
 use App\Http\Responses\NotExistsResponse;
@@ -25,10 +26,14 @@ class ChatHistoryController extends Controller
 
     public function sendMessage(SendMessageRequest $request): JsonResponse | NotExistsResponse
     {
-        if ($request->telegram_id) {
-            $user = $this->userRepository->findByTelegramId($request->telegram_id);
-        } else {
-            $user = $this->userRepository->findById($request->user_id);
+        $user = auth()->user();
+
+        if (!$user) {
+            if ($request->telegram_id) {
+                $user = $this->userRepository->findByTelegramId($request->telegram_id);
+            } elseif ($request->user_id) {
+                $user = $this->userRepository->findById($request->user_id);
+            }
         }
         
         if (!$user) {
@@ -36,9 +41,11 @@ class ChatHistoryController extends Controller
         }
 
         $documentIds = $request->input('document_ids', []);
+        $tenantId = $user->getTenantIdForRag();
         
         $result = RAG::answerSync(
             query: $request->message,
+            tenantId: $tenantId,
             documentIds: $documentIds
         );
 
@@ -67,12 +74,18 @@ class ChatHistoryController extends Controller
         return (new ChatHistoryResource($chatRecord))->response();
     }
 
-    public function getChatHistory(ClearChatHistoryRequest $request): JsonResponse | NotExistsResponse
+    public function getChatHistory(GetChatHistoryRequest $request): JsonResponse | NotExistsResponse
     {
-        if ($request->telegram_id) {
-            $user = $this->userRepository->findByTelegramId($request->telegram_id);
-        } else {
-            $user = $this->userRepository->findById($request->user_id);
+        Log::info('getChatHistory request', $request->all());
+        
+        $user = auth()->user();
+
+        if (!$user) {
+            if ($request->telegram_id) {
+                $user = $this->userRepository->findByTelegramId($request->telegram_id);
+            } elseif ($request->user_id) {
+                $user = $this->userRepository->findById($request->user_id);
+            }
         }
         
         if (!$user) {
@@ -95,10 +108,14 @@ class ChatHistoryController extends Controller
 
     public function getChatContext(GetChatContextRequest $request): JsonResponse | NotExistsResponse
     {
-        if ($request->telegram_id) {
-            $user = $this->userRepository->findByTelegramId($request->telegram_id);
-        } else {
-            $user = $this->userRepository->findById($request->user_id);
+        $user = auth()->user();
+
+        if (!$user) {
+            if ($request->telegram_id) {
+                $user = $this->userRepository->findByTelegramId($request->telegram_id);
+            } elseif ($request->user_id) {
+                $user = $this->userRepository->findById($request->user_id);
+            }
         }
         
         if (!$user) {
@@ -115,15 +132,19 @@ class ChatHistoryController extends Controller
 
     public function clearHistory(Request $request): NoContentResponse | NotExistsResponse
     {
-        $request->validate([
-            'telegram_id' => 'required_without:user_id|string',
-            'user_id' => 'required_without:telegram_id|integer|exists:users,id',
-        ]);
+        $user = auth()->user();
 
-        if ($request->telegram_id) {
-            $user = $this->userRepository->findByTelegramId($request->telegram_id);
-        } else {
-            $user = $this->userRepository->findById($request->user_id);
+        if (!$user) {
+            $request->validate([
+                'telegram_id' => 'required_without:user_id|string',
+                'user_id' => 'required_without:telegram_id|integer|exists:users,id',
+            ]);
+
+            if ($request->telegram_id) {
+                $user = $this->userRepository->findByTelegramId($request->telegram_id);
+            } elseif ($request->user_id) {
+                $user = $this->userRepository->findById($request->user_id);
+            }
         }
         
         if (!$user) {
@@ -137,17 +158,22 @@ class ChatHistoryController extends Controller
 
     public function answer(RagAnswerRequest $request): JsonResponse | NotExistsResponse
     {
-        if ($request->telegram_id) {
-            $user = $this->userRepository->findByTelegramId($request->telegram_id);
-        } else {
-            $user = $this->userRepository->findById($request->user_id);
+        $user = auth()->user();
+
+        if (!$user) {
+            if ($request->telegram_id) {
+                $user = $this->userRepository->findByTelegramId($request->telegram_id);
+            } elseif ($request->user_id) {
+                $user = $this->userRepository->findById($request->user_id);
+            }
         }
         
         if (!$user) {
             return new NotExistsResponse('Пользователь не найден');
         }
 
-        $tenantId = (string) $user->telegram_id;
+        // tenant_id берём из User согласно multi-tenant плану
+        $tenantId = $user->getTenantIdForRag();
         
         $result = RAG::answerSync(
             $request->query,

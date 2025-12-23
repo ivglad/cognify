@@ -16,8 +16,11 @@ class JobRecord:
 
 
 def _make_key(job_id: str) -> str:
-    """Генерирует ключ Redis для хранения информации о задаче."""
-    return f"job:{job_id}"
+    """Генерирует ключ Redis для хранения информации о задаче.
+    
+    Формат: dw:rag:job:<job_id> — job_id глобально уникален (UUID).
+    """
+    return f"dw:rag:job:{job_id}"
 
 
 def create_job(job_id: str, status: str = "queued", detail: str | None = None) -> JobRecord:

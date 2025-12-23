@@ -70,4 +70,38 @@ class User extends Authenticatable
     {
         return $this->tenant_id ? (string) $this->tenant_id : 'default';
     }
+
+    public function roles(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        $relation = $this->morphToMany(
+            config('permission.models.role'),
+            'model',
+            config('permission.table_names.model_has_roles'),
+            config('permission.column_names.model_morph_key'),
+            config('permission.column_names.role_pivot_key')
+        );
+
+        if ($this->tenant_id) {
+            $relation->withPivotValue('tenant_id', $this->tenant_id);
+        }
+
+        return $relation;
+    }
+
+    public function permissions(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        $relation = $this->morphToMany(
+            config('permission.models.permission'),
+            'model',
+            config('permission.table_names.model_has_permissions'),
+            config('permission.column_names.model_morph_key'),
+            config('permission.column_names.permission_pivot_key')
+        );
+
+        if ($this->tenant_id) {
+            $relation->withPivotValue('tenant_id', $this->tenant_id);
+        }
+
+        return $relation;
+    }
 }

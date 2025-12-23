@@ -14,8 +14,11 @@ class DocumentRepository
                 $query->whereHas('roles', function ($roleQuery) use ($user) {
                         $roleQuery->whereIn('name', $user->getRoleNames());
                     })
-                    ->whereHas('permissions', function ($permQuery) use ($user) {
+                    ->orWhereHas('permissions', function ($permQuery) use ($user) {
                         $permQuery->whereIn('name', $user->getPermissionNames());
+                    })
+                    ->orWhere(function ($q) {
+                        $q->doesntHave('roles')->doesntHave('permissions');
                     });
             })
             ->with(['user:id,name,email', 'roles', 'permissions'])

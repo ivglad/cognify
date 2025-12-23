@@ -32,6 +32,6 @@ trait BelongsToTenant
 
     public function getTenantIdForRag(): string
     {
-        return $this->tenant_id ? (string) $this->tenant_id : 'default';
+        return (string) $this->tenant_id;
     }
 }

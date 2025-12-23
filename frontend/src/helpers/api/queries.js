@@ -17,11 +17,8 @@ const getChatIdentityPayload = (user) => {
     return { telegram_id: user.telegram_id }
   }
 
-  if (user.id) {
-    return { user_id: user.id }
-  }
-
-  return null
+  // user_id is determined by token on backend
+  return {}
 }
 
 /**
@@ -76,7 +73,10 @@ export const useChatHistory = (params = {}) => {
   const userStore = useUserStore()
 
   const identityPayload = computed(() => getChatIdentityPayload(userStore.user))
-  const queryParams = computed(() => ({ ...params, ...(identityPayload.value || {}) }))
+  const queryParams = computed(() => ({
+    ...params,
+    ...(identityPayload.value || {}),
+  }))
 
   return useQuery({
     queryKey: computed(() => ['chatHistory', queryParams.value]),
@@ -107,7 +107,11 @@ export const useSendChatMessage = () => {
     mutationFn: (data) => {
       const identityPayload = getChatIdentityPayload(userStore.user)
       if (!identityPayload) {
-        return Promise.reject(new Error('Не удалось определить пользователя для отправки сообщения'))
+        return Promise.reject(
+          new Error(
+            'Не удалось определить пользователя для отправки сообщения',
+          ),
+        )
       }
 
       return apiSendChatMessage({ ...data, ...identityPayload })
@@ -136,7 +140,9 @@ export const useClearChatHistory = () => {
     mutationFn: () => {
       const identityPayload = getChatIdentityPayload(userStore.user)
       if (!identityPayload) {
-        return Promise.reject(new Error('Не удалось определить пользователя для очистки истории'))
+        return Promise.reject(
+          new Error('Не удалось определить пользователя для очистки истории'),
+        )
       }
 
       return apiClearChatHistory(identityPayload)

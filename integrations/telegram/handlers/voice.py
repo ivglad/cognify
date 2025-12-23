@@ -8,11 +8,12 @@ from services.api_client import api_client
 
 router = Router()
 
-AUDIO_DIR = Path("/app/audio")
+# Базовая директория для per-tenant данных
+TENANTS_DIR = Path("/app/tenants")
 
 
 @router.message(F.voice)
-async def handle_voice(message: Message):
+async def handle_voice(message: Message, tenant_id: int = None):
     """Обработка голосовых сообщений — транскрибация и ответ от AI"""
     try:
         if not await api_client.health_check():
@@ -22,12 +23,15 @@ async def handle_voice(message: Message):
         await message.bot.send_chat_action(chat_id=message.chat.id, action="typing")
 
         telegram_id = str(message.from_user.id)
-        user_audio_dir = AUDIO_DIR / telegram_id
+        # Per-tenant структура: /app/tenants/{tenant_id}/audio/{telegram_id}/
+        tenant_str = str(tenant_id) if tenant_id else "default"
+        user_audio_dir = TENANTS_DIR / tenant_str / "audio" / telegram_id
         user_audio_dir.mkdir(parents=True, exist_ok=True)
 
         file_name = f"{uuid.uuid4()}.ogg"
         file_path = user_audio_dir / file_name
-        relative_path = f"{telegram_id}/{file_name}"
+        # Относительный путь для backend: {tenant_id}/audio/{telegram_id}/{filename}
+        relative_path = f"{tenant_str}/audio/{telegram_id}/{file_name}"
 
         file = await message.bot.get_file(message.voice.file_id)
         await message.bot.download_file(file.file_path, file_path)
@@ -65,7 +69,7 @@ async def handle_voice(message: Message):
 
 
 @router.message(F.audio)
-async def handle_audio(message: Message):
+async def handle_audio(message: Message, tenant_id: int = None):
     """Обработка аудио файлов"""
     try:
         if not await api_client.health_check():
@@ -75,7 +79,8 @@ async def handle_audio(message: Message):
         await message.bot.send_chat_action(chat_id=message.chat.id, action="typing")
 
         telegram_id = str(message.from_user.id)
-        user_audio_dir = AUDIO_DIR / telegram_id
+        tenant_str = str(tenant_id) if tenant_id else "default"
+        user_audio_dir = TENANTS_DIR / tenant_str / "audio" / telegram_id
         user_audio_dir.mkdir(parents=True, exist_ok=True)
 
         ext = ".mp3"
@@ -85,7 +90,7 @@ async def handle_audio(message: Message):
 
         file_name = f"{uuid.uuid4()}{ext}"
         file_path = user_audio_dir / file_name
-        relative_path = f"{telegram_id}/{file_name}"
+        relative_path = f"{tenant_str}/audio/{telegram_id}/{file_name}"
 
         file = await message.bot.get_file(message.audio.file_id)
         await message.bot.download_file(file.file_path, file_path)

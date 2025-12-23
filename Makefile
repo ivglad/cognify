@@ -126,9 +126,21 @@ restart: ## Перезапуск контейнеров
 DOCKER_COMPOSE_PROD = $(DOCKER_COMPOSE) -f docker-compose.prod.yml
 ARTISAN_PROD = $(DOCKER_COMPOSE_PROD) exec --user app:app backend php artisan
 
+.PHONY: init-tenants-dir
+init-tenants-dir: ## Создание структуры директорий для per-tenant данных
+	@echo "Создание структуры директорий для тенантов..."
+	@. ./.env 2>/dev/null || true; \
+	DATA_ROOT=$${DATA_ROOT:-/docwise}; \
+	echo "Корневая директория: $$DATA_ROOT"; \
+	sudo mkdir -p "$$DATA_ROOT/tenants"; \
+	sudo chown -R $$(id -u):$$(id -g) "$$DATA_ROOT"; \
+	chmod 755 "$$DATA_ROOT" "$$DATA_ROOT/tenants"; \
+	echo "$(COLOR_SUCCESS)✅ Структура создана: $$DATA_ROOT/tenants$(COLOR_RESET)"
+
 .PHONY: init-prod
 init-prod: ## Полная инициализация prod-окружения (build + up + миграции + сиды)
 	@echo "Полная инициализация prod-окружения..."
+	@$(MAKE) init-tenants-dir
 	@$(MAKE) build-prod
 	@$(MAKE) up-prod
 	@$(MAKE) backend-migrate-prod

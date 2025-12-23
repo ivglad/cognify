@@ -7,6 +7,9 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Schema;
 
+
+use Illuminate\Database\Eloquent\Builder;
+
 class UserForm
 {
     public static function configure(Schema $schema): Schema
@@ -35,7 +38,8 @@ class UserForm
                     ->searchable()
                     ->preload()
                     ->nullable()
-                    ->helperText('Привязка к организации для изоляции данных'),
+                    ->helperText('Привязка к организации для изоляции данных')
+                    ->live(),
                 Toggle::make('is_super_admin')
                     ->label('Супер-админ')
                     ->helperText('Супер-админ видит данные всех организаций')
@@ -46,7 +50,7 @@ class UserForm
                     ->relationship(
                         'roles',
                         'name',
-                        fn ($query) => self::filterByTenant($query)
+                        fn (Builder $query, $get) => self::filterByTenant($query, $get)
                     )
                     ->multiple()
                     ->preload()
@@ -61,17 +65,27 @@ class UserForm
             ]);
     }
 
-    private static function filterByTenant($query)
+    private static function filterByTenant(Builder $query, $get)
     {
         $user = auth()->user();
+        $selectedTenantId = $get('tenant_id');
 
+        // Если это супер-админ, он может видеть роли выбранного тенанта + глобальные
         if ($user?->is_super_admin) {
-            return $query;
+            if ($selectedTenantId) {
+                return $query->where(function ($q) use ($selectedTenantId) {
+                    $q->where('tenant_id', $selectedTenantId)
+                      ->orWhereNull('tenant_id');
+                });
+            }
+            // Если тенант не выбран, показываем только глобальные роли (или все? обычно глобальные)
+            return $query->whereNull('tenant_id');
         }
 
+        // Обычный админ видит только роли своего tenant'а или глобальные
         return $query->where(function ($q) use ($user) {
-            $q->where('tenant_id', $user?->tenant_id)
-              ->orWhereNull('tenant_id');
+            $q->where($q->qualifyColumn('tenant_id'), $user?->tenant_id)
+              ->orWhereNull($q->qualifyColumn('tenant_id'));
         });
     }
 }

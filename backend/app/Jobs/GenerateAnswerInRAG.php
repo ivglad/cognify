@@ -18,11 +18,17 @@ class GenerateAnswerInRAG implements ShouldQueue
     public $backoff = 1;
     public $timeout = 300;
 
+    /**
+     * @param string $query Текст запроса пользователя
+     * @param string $tenantId ID тенанта (строка), обязательный параметр
+     * @param int|null $contextLimit Лимит контекста для RAG
+     * @param int|null $userId ID пользователя для привязки истории чата
+     */
     public function __construct(
         public string $query,
-        public string $tenantId = '1',
+        public string $tenantId,
         public ?int $contextLimit = null,
-        public ?int $userId = 1
+        public ?int $userId = null
     ) {}
 
     public function handle(): array
@@ -39,7 +45,14 @@ class GenerateAnswerInRAG implements ShouldQueue
             $payload['context_limit'] = $this->contextLimit;
         }
 
-        $res = Http::timeout($timeout)->post($url, $payload);
+        $apiKey = config('services.rag.api_key');
+        $request = Http::timeout($timeout);
+        
+        if ($apiKey) {
+            $request = $request->withHeaders(['X-API-Key' => $apiKey]);
+        }
+        
+        $res = $request->post($url, $payload);
 
         if (!$res->successful()) {
             Log::error('RAG answer failed', [

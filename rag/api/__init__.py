@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException, Request
 from loguru import logger
 from prometheus_fastapi_instrumentator import Instrumentator
 
-from api.middleware import RequestContextMiddleware
+from api.middleware import RequestContextMiddleware, S2SAuthMiddleware
 from api.routes import create_router
 from core.logging import setup_logging
 
@@ -65,6 +65,8 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=503, detail="Service not ready")
         return {"status": "ready"}
 
+    # S2S аутентификация должна быть первой в цепочке (выполняется последней)
+    app.add_middleware(S2SAuthMiddleware)
     app.add_middleware(RequestContextMiddleware)
     app.include_router(create_router())
     Instrumentator().instrument(app).expose(app, endpoint="/metrics")

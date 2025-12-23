@@ -98,7 +98,7 @@ class RedisWorker:
         self.maxlen = 10_000
         self.max_attempts = 3
         self.retry_delay = 5.0
-        self.dlq_stream = "dlq:documents"
+        self.dlq_stream = "dw:streams:rag:dlq"
         self.group = name
         self.consumer = f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
         self.block_ms = _REDIS_BLOCK_MS
@@ -320,8 +320,8 @@ class ConvertorWorkerWrapper(RedisWorker):
         """Создаёт воркер конвертации и подготавливает зависимости."""
         super().__init__(
             "worker-convert",
-            "ingest:documents",
-            "converted:documents",
+            "dw:streams:rag:ingest",
+            "dw:streams:rag:converted",
         )
         config_path = os.environ.get("RAG_CONFIG_PATH")
         self.worker = ConvertorWorker(config_path)
@@ -333,7 +333,8 @@ class ConvertorWorkerWrapper(RedisWorker):
         document_id = fields["document_id"]
         uri = fields.get("uri", "")
         started_at = perf_counter()
-        lock_key = f"lock:{self.name}:{tenant_id}:{document_id}"
+        # Ключ лока согласно multi-tenant плану: dw:t:<tenant_id>:rag:lock:<stage>:<document_id>
+        lock_key = f"dw:t:{tenant_id}:rag:lock:{self.name}:{document_id}"
         lock_val = message_id
         acquired = self.redis.set(lock_key, lock_val, nx=True, ex=self.lock_ttl_seconds)
         if not acquired:
@@ -401,8 +402,8 @@ class ChunkerWorkerWrapper(RedisWorker):
         """Создаёт воркер чанкинга и настраивает зависимости Docling."""
         super().__init__(
             "worker-chunk",
-            "converted:documents",
-            "chunked:documents",
+            "dw:streams:rag:converted",
+            "dw:streams:rag:chunked",
         )
         config_path = os.environ.get("RAG_CONFIG_PATH")
         self.worker = ChunkerWorker(config_path)
@@ -414,7 +415,8 @@ class ChunkerWorkerWrapper(RedisWorker):
         document_id = fields["document_id"]
         uri = fields.get("uri", "")
         started_at = perf_counter()
-        lock_key = f"lock:{self.name}:{tenant_id}:{document_id}"
+        # Ключ лока согласно multi-tenant плану: dw:t:<tenant_id>:rag:lock:<stage>:<document_id>
+        lock_key = f"dw:t:{tenant_id}:rag:lock:{self.name}:{document_id}"
         lock_val = message_id
         acquired = self.redis.set(lock_key, lock_val, nx=True, ex=self.lock_ttl_seconds)
         if not acquired:
@@ -467,8 +469,8 @@ class EmbedderWorkerWrapper(RedisWorker):
         """Создаёт воркер эмбеддинга и настраивает батчевые параметры."""
         super().__init__(
             "worker-embed",
-            "chunked:documents",
-            "embedded:documents",
+            "dw:streams:rag:chunked",
+            "dw:streams:rag:embedded",
         )
         config_path = os.environ.get("RAG_CONFIG_PATH")
         self.worker = EmbedderWorker(config_path)
@@ -629,7 +631,7 @@ class IndexerWorkerWrapper(RedisWorker):
         """Создаёт воркер индексации и подключает адаптер векторной БД."""
         super().__init__(
             "worker-index",
-            "embedded:documents",
+            "dw:streams:rag:embedded",
             None,
         )
         config_path = os.environ.get("RAG_CONFIG_PATH")
@@ -641,7 +643,8 @@ class IndexerWorkerWrapper(RedisWorker):
         document_id = fields["document_id"]
         uri = fields.get("uri", "")
         started_at = perf_counter()
-        lock_key = f"lock:{self.name}:{tenant_id}:{document_id}"
+        # Ключ лока согласно multi-tenant плану: dw:t:<tenant_id>:rag:lock:<stage>:<document_id>
+        lock_key = f"dw:t:{tenant_id}:rag:lock:{self.name}:{document_id}"
         lock_val = message_id
         acquired = self.redis.set(lock_key, lock_val, nx=True, ex=self.lock_ttl_seconds)
         if not acquired:

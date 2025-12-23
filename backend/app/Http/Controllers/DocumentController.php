@@ -19,10 +19,10 @@ class DocumentController extends Controller
 
     public function list(Request $request): DocumentCollection | NotExistsResponse
     {
-        if ($request->telegram_id) {
+        $user = auth()->user();
+
+        if (!$user && $request->telegram_id) {
             $user = $this->userRepository->findByTelegramId($request->telegram_id);
-        } else {
-            $user = User::where('email', 'admin@example.com')->first(); // for test
         }
         
         if (!$user) {

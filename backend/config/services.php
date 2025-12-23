@@ -44,8 +44,9 @@ return [
     'rag' => [
         'url' => env('RAG_URL', 'http://rag:8000'),
         'timeout' => env('RAG_TIMEOUT', 60),
-        'shared_path' => env('RAG_SHARED_PATH', '/app/uploads/documents'),
-        'local_documents_path' => env('RAG_LOCAL_DOCUMENTS_PATH', 'app/documents'),
+        'api_key' => env('RAG_API_KEY'),
+        'shared_path' => env('RAG_SHARED_PATH', '/app/uploads/tenants'),
+        'local_tenants_path' => env('RAG_LOCAL_TENANTS_PATH', 'app/tenants'),
     ],
 
     'speechkit' => [

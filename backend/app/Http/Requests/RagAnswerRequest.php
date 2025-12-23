@@ -13,12 +13,20 @@ class RagAnswerRequest extends FormRequest
 
     public function rules(): array
     {
-        return [
-            'telegram_id' => ['required_without:user_id', 'string'],
-            'user_id' => ['required_without:telegram_id', 'integer', 'exists:users,id'],
+        $rules = [
             'query' => ['required', 'string', 'min:1'],
             'context_limit' => ['nullable', 'integer', 'min:1'],
         ];
+
+        if (!auth()->check()) {
+            $rules['telegram_id'] = ['required_without:user_id', 'string'];
+            $rules['user_id'] = ['required_without:telegram_id', 'integer', 'exists:users,id'];
+        } else {
+            $rules['telegram_id'] = ['nullable', 'string'];
+            $rules['user_id'] = ['nullable', 'integer', 'exists:users,id'];
+        }
+
+        return $rules;
     }
 
     public function messages(): array

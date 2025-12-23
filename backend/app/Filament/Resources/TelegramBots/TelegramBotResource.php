@@ -39,7 +39,7 @@ class TelegramBotResource extends Resource
 
         // Обычный админ видит только бота своего tenant'а
         if ($user?->tenant_id) {
-            return $query->where('tenant_id', $user->tenant_id);
+            return $query->where($query->qualifyColumn('tenant_id'), $user->tenant_id);
         }
 
         return $query->whereRaw('1 = 0'); // Пустой результат

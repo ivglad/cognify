@@ -41,8 +41,8 @@ class PermissionResource extends Resource
 
         // Обычный админ видит только разрешения своего tenant'а или глобальные
         return $query->where(function ($q) use ($user) {
-            $q->where('tenant_id', $user?->tenant_id)
-              ->orWhereNull('tenant_id');
+            $q->where($q->qualifyColumn('tenant_id'), $user?->tenant_id)
+              ->orWhereNull($q->qualifyColumn('tenant_id'));
         });
     }
 

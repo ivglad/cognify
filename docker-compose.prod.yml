@@ -58,7 +58,7 @@ services:
     volumes:
       - backend_storage:/var/www/backend/storage
       - backend_public:/var/www/backend/public
-      - documents_data:/var/www/backend/storage/app/documents
+      - ${DATA_ROOT:-/docwise}/tenants:/var/www/backend/storage/app/tenants
     env_file:
       - ./.env
       - ./backend/.env
@@ -91,7 +91,7 @@ services:
       - rag_data:/app/data
       - rag_uploads:/app/uploads
       - models_cache:/cache
-      - documents_data:/app/uploads/documents:ro
+      - ${DATA_ROOT:-/docwise}/tenants:/app/uploads/tenants:ro
     env_file:
       - ./.env
       - ./rag/.env
@@ -198,7 +198,7 @@ services:
     env_file:
       - ./integrations/speech/yandex/.env
     volumes:
-      - audio_data:/app/audio:ro
+      - ${DATA_ROOT:-/docwise}/tenants:/app/tenants:ro
     networks:
       - default-network
     logging:
@@ -222,7 +222,7 @@ services:
     env_file:
       - ./integrations/telegram/.env
     volumes:
-      - audio_data:/app/audio
+      - ${DATA_ROOT:-/docwise}/tenants:/app/tenants
     networks:
       - default-network
     depends_on:
@@ -247,5 +247,3 @@ volumes:
   rag_data:
   rag_uploads:
   models_cache:
-  documents_data:
-  audio_data:

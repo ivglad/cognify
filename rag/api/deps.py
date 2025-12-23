@@ -33,11 +33,12 @@ class AppSettings(BaseSettings):
     search_retrieval_factor: float = 2.0
     answer_context_limit: int = 10
     redis_url: str = "redis://redis:6379/0"
-    redis_ingest_stream: str = "ingest:documents"
-    redis_convert_stream: str = "converted:documents"
-    redis_chunk_stream: str = "chunked:documents"
-    redis_embed_stream: str = "embedded:documents"
-    redis_dlq_stream: str = "dlq:documents"
+    # Streams согласно multi-tenant плану: dw:streams:rag:<topic>
+    redis_ingest_stream: str = "dw:streams:rag:ingest"
+    redis_convert_stream: str = "dw:streams:rag:converted"
+    redis_chunk_stream: str = "dw:streams:rag:chunked"
+    redis_embed_stream: str = "dw:streams:rag:embedded"
+    redis_dlq_stream: str = "dw:streams:rag:dlq"
     redis_stream_maxlen: int = 10_000
     redis_job_ttl_seconds: int = 7 * 24 * 3600
     redis_max_attempts: int = 3

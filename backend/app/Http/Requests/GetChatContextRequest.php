@@ -13,11 +13,19 @@ class GetChatContextRequest extends FormRequest
 
     public function rules(): array
     {
-        return [
-            'telegram_id' => ['required_without:user_id', 'string'],
-            'user_id' => ['required_without:telegram_id', 'integer', 'exists:users,id'],
+        $rules = [
             'messages_count' => ['sometimes', 'integer', 'min:1', 'max:50'],
         ];
+
+        if (!auth()->check()) {
+            $rules['telegram_id'] = ['required_without:user_id', 'string'];
+            $rules['user_id'] = ['required_without:telegram_id', 'integer', 'exists:users,id'];
+        } else {
+            $rules['telegram_id'] = ['nullable', 'string'];
+            $rules['user_id'] = ['nullable', 'integer', 'exists:users,id'];
+        }
+
+        return $rules;
     }
 
     public function messages(): array

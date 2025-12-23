@@ -247,4 +247,5 @@ async def execute_search_async(
         limit,
         plan,
     )
+
     return results, normalized_query, limit

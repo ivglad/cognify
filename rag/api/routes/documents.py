@@ -37,12 +37,13 @@ def _cleanup_redis_keys(
 ) -> list[str]:
     """Удаляет все ключи дедупликации и возвращает список URI для удаления файлов."""
     uris: list[str] = []
+    key_prefix = f"dw:t:{tenant_id}:rag"
     
     for doc_id in document_ids:
-        hash_key = f"doc_hash:{tenant_id}:{doc_id}"
+        hash_key = f"{key_prefix}:hash:{doc_id}"
         content_hash = redis_client.get(hash_key)
         
-        ingest_key = f"doc_ingest:{tenant_id}:{doc_id}"
+        ingest_key = f"{key_prefix}:ingest:{doc_id}"
         ingest_data = redis_client.get(ingest_key)
         
         if ingest_data:
@@ -55,17 +56,17 @@ def _cleanup_redis_keys(
                 pass
         
         if content_hash:
-            upload_key = f"doc_upload:{tenant_id}:{content_hash}"
-            upload_data = redis_client.get(upload_key)
-            if upload_data:
+            dedup_key = f"{key_prefix}:dedup:{content_hash}"
+            dedup_data = redis_client.get(dedup_key)
+            if dedup_data:
                 try:
-                    data = json.loads(upload_data)
+                    data = json.loads(dedup_data)
                     uri = data.get("uri")
                     if uri and uri not in uris:
                         uris.append(uri)
                 except Exception:
                     pass
-            redis_client.delete(upload_key)
+            redis_client.delete(dedup_key)
         
         redis_client.delete(hash_key, ingest_key)
     
@@ -90,7 +91,7 @@ def _cleanup_files(uris: list[str]) -> int:
 @router.delete("", status_code=status.HTTP_204_NO_CONTENT, summary="Удаление документов")
 async def delete_documents(
     timings: Timings,
-    tenant_id: str = Body(..., embed=True, example="default"),
+    tenant_id: str = Body(..., embed=True, example="tenant_id"),
     document_ids: List[str] | None = Body(None, embed=True),
     vector_db=Depends(deps.get_vector_db_adapter),
     redis_client=Depends(deps.get_redis),

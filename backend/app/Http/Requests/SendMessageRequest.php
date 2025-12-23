@@ -13,9 +13,7 @@ class SendMessageRequest extends FormRequest
 
     public function rules(): array
     {
-        return [
-            'telegram_id' => ['required_without:user_id', 'string'],
-            'user_id' => ['required_without:telegram_id', 'integer', 'exists:users,id'],
+        $rules = [
             'message' => ['required', 'string', 'max:4000'],
             'message_type' => ['sometimes', 'string', 'in:text,document,photo,voice'],
             'document_ids' => ['sometimes', 'array'],
@@ -25,6 +23,16 @@ class SendMessageRequest extends FormRequest
             'metadata.file_size' => ['sometimes', 'integer', 'min:0'],
             'metadata.mime_type' => ['sometimes', 'string', 'max:100'],
         ];
+
+        if (!auth()->check()) {
+            $rules['telegram_id'] = ['required_without:user_id', 'string'];
+            $rules['user_id'] = ['required_without:telegram_id', 'integer', 'exists:users,id'];
+        } else {
+            $rules['telegram_id'] = ['nullable', 'string'];
+            $rules['user_id'] = ['nullable', 'integer', 'exists:users,id'];
+        }
+
+        return $rules;
     }
 
     public function messages(): array

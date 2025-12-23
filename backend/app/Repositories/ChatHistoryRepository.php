@@ -17,6 +17,7 @@ class ChatHistoryRepository
     ): ChatHistory {
         return ChatHistory::create([
             'user_id' => $user->id,
+            'tenant_id' => $user->tenant_id,
             'user_message' => $userMessage,
             'bot_response' => $botResponse,
             'message_type' => $messageType,

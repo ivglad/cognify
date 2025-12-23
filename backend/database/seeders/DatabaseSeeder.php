@@ -13,10 +13,13 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        User::factory(1)->create();
+        User::factory(1)->create([
+            'is_super_admin' => true,
+        ]);
         
         $this->call([
             ChatHistorySeeder::class,
+            TenantSeeder::class,
         ]);
     }
 }

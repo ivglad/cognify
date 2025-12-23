@@ -23,9 +23,16 @@ class RAGService
         $this->publish($document);
     }
 
-    public function answer(string $query, string $tenantId = 'default', ?int $contextLimit = null): void
+    /**
+     * Асинхронная генерация ответа через очередь.
+     * Если tenant_id не передан, берётся из текущего auth-контекста.
+     */
+    public function answer(string $query, ?string $tenantId = null, ?int $contextLimit = null, ?int $userId = null): void
     {
-        GenerateAnswerInRAG::dispatch($query, $tenantId, $contextLimit);
+        $tenantId = $tenantId ?? $this->getCurrentTenantId();
+        $userId = $userId ?? auth()->id();
+        
+        GenerateAnswerInRAG::dispatch($query, $tenantId, $contextLimit, $userId);
     }
 
     public function delete(Document $document): bool
@@ -53,10 +60,13 @@ class RAGService
 
 
     /**
-     * TODO: Временный вариант, заменить на async - answer
+     * Синхронная генерация ответа (блокирующий вызов).
+     * Если tenant_id не передан, берётся из текущего auth-контекста.
      */
-    public function answerSync(string $query, string $tenantId = 'default', ?int $contextLimit = null, array $documentIds = []): ?array
+    public function answerSync(string $query, ?string $tenantId = null, ?int $contextLimit = null, array $documentIds = []): ?array
     {
+        $tenantId = $tenantId ?? $this->getCurrentTenantId();
+        
         $payload = [
             'tenant_id' => $tenantId,
             'query' => $query,
@@ -80,9 +90,17 @@ class RAGService
     {
         $url = rtrim(config('services.rag.url'), '/') . '/' . ltrim($endpoint, '/');
         $timeout = config('services.rag.timeout', 60);
+        $apiKey = config('services.rag.api_key');
 
         try {
-            $response = Http::timeout($timeout)->{$method}($url, $payload);
+            $http = Http::timeout($timeout);
+            
+            // S2S аутентификация через API key
+            if ($apiKey) {
+                $http = $http->withHeaders(['X-API-Key' => $apiKey]);
+            }
+            
+            $response = $http->{$method}($url, $payload);
 
             if (!$response->successful() && $response->status() !== 204) {
                 Log::error("RAG API {$method} failed", [

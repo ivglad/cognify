@@ -39,7 +39,8 @@ class AudioController extends Controller
 
         $botResponse = '';
         if ($transcription) {
-            $ragResult = RAG::answerSync($transcription);
+            $tenantId = $user->getTenantIdForRag();
+            $ragResult = RAG::answerSync($transcription, $tenantId);
             $botResponse = $ragResult['answer'] ?? '';
         }
 
@@ -63,7 +64,8 @@ class AudioController extends Controller
 
     public function stream(string $path): StreamedResponse|NotExistsResponse
     {
-        $fullPath = storage_path("app/audio/{$path}");
+        // Per-tenant структура: path = {tenant_id}/audio/{telegram_id}/{filename}
+        $fullPath = storage_path("app/tenants/{$path}");
 
         if (!file_exists($fullPath)) {
             return new NotExistsResponse('Аудио файл не найден');

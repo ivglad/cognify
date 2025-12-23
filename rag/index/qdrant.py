@@ -12,10 +12,18 @@ from core.types import Chunk, EmbeddedChunk, RetrievalResult
 
 
 class QdrantVectorDBAdapter(VectorDBAdapter):
-    """Адаптер для работы с векторной базой данных Qdrant."""
+    """Адаптер для работы с векторной базой данных Qdrant.
+    
+    Поддерживает multi-tenant архитектуру с изолированными коллекциями per-tenant.
+    Формат коллекции: tenant_<tenant_id>__chunks
+    """
+    
+    # Префикс и суффикс для формирования имени коллекции
+    COLLECTION_PREFIX = "tenant_"
+    COLLECTION_SUFFIX = "__chunks"
+    
     def __init__(self, options: Mapping[str, Any] | None = None) -> None:
         opts = dict(options or {})
-        self._collection = str(opts.get("collection", "dw_chunks"))
         self._dim = int(opts.get("dense_dim", 768))
         self._distance = qmodels.Distance.COSINE
         self._use_sparse = bool(opts.get("use_sparse", False))
@@ -28,18 +36,40 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
         
         # Нормализатор для извлечения ключевых слов (инъектируется через set_normalizer)
         self._normalizer: Normalizer | None = None
+        
+        # Кэш существующих коллекций для избежания лишних запросов
+        self._existing_collections: set[str] = set()
 
-        self._ensure_collection()
-        self._ensure_payload_indexes()
+    def _get_collection_name(self, tenant_id: str) -> str:
+        """Возвращает имя коллекции для конкретного тенанта.
+        
+        Формат: tenant_<tenant_id>__chunks
+        """
+        return f"{self.COLLECTION_PREFIX}{tenant_id}{self.COLLECTION_SUFFIX}"
 
-    def _ensure_collection(self) -> None:
-        """Создаёт коллекцию если она отсутствует."""
+    def _ensure_collection(self, tenant_id: str) -> str:
+        """Создаёт коллекцию для тенанта если она отсутствует.
+        
+        Returns:
+            Имя коллекции
+        """
+        collection_name = self._get_collection_name(tenant_id)
+        
+        # Проверяем кэш
+        if collection_name in self._existing_collections:
+            return collection_name
+        
+        # Проверяем существование в Qdrant
         collections = self._client.get_collections().collections
-        if any(item.name == self._collection for item in collections):
-            return
+        if any(item.name == collection_name for item in collections):
+            self._existing_collections.add(collection_name)
+            return collection_name
+        
+        # Создаём новую коллекцию
+        logger.info(f"Создание коллекции для tenant_id={tenant_id}: {collection_name}")
         if self._use_sparse:
             self._client.recreate_collection(
-                collection_name=self._collection,
+                collection_name=collection_name,
                 vectors_config={
                     "dense": qmodels.VectorParams(size=self._dim, distance=self._distance),
                 },
@@ -49,14 +79,17 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
             )
         else:
             self._client.recreate_collection(
-                collection_name=self._collection,
+                collection_name=collection_name,
                 vectors_config=qmodels.VectorParams(size=self._dim, distance=self._distance),
             )
+        
+        self._ensure_payload_indexes(collection_name)
+        self._existing_collections.add(collection_name)
+        return collection_name
 
-    def _ensure_payload_indexes(self) -> None:
+    def _ensure_payload_indexes(self, collection_name: str) -> None:
         """Гарантирует наличие индексов по основным полям payload."""
         indexed_fields = (
-            "tenant_id",
             "document_id",
             "metadata.page_name",
         )
@@ -64,7 +97,7 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
         for field in indexed_fields:
             try:
                 self._client.create_payload_index(
-                    collection_name=self._collection,
+                    collection_name=collection_name,
                     field_name=field,
                     field_schema=qmodels.PayloadSchemaType.KEYWORD,
                 )
@@ -74,7 +107,7 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
         # Создаем полнотекстовый индекс для поля text
         try:
             self._client.create_payload_index(
-                collection_name=self._collection,
+                collection_name=collection_name,
                 field_name="text",
                 field_schema=qmodels.PayloadSchemaType.TEXT,
             )
@@ -90,12 +123,14 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
         self._normalizer = normalizer
 
     def upsert(self, embeddings: Iterable[EmbeddedChunk]) -> None:
-        """Добавляет или обновляет эмбеддинги в коллекции."""
-        points: list[qmodels.PointStruct] = []
+        """Добавляет или обновляет эмбеддинги в коллекцию тенанта."""
+        # Группируем эмбеддинги по tenant_id для батчевого upsert в разные коллекции
+        tenant_points: dict[str, list[qmodels.PointStruct]] = defaultdict(list)
+        
         for embedded in embeddings:
+            tenant_id = embedded.chunk.tenant_id
             metadata = self._normalize_metadata(embedded.chunk.metadata)
             payload: qmodels.Payload = {
-                "tenant_id": embedded.chunk.tenant_id,
                 "document_id": embedded.chunk.document_id,
                 "chunk_id": embedded.chunk.chunk_id,
                 "text": embedded.chunk.text,
@@ -119,10 +154,13 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
                 vector=vectors,
                 payload=payload,
             )
-            points.append(point)
+            tenant_points[tenant_id].append(point)
 
-        if points:
-            self._client.upsert(collection_name=self._collection, points=points)
+        # Upsert в коллекцию каждого тенанта
+        for tenant_id, points in tenant_points.items():
+            if points:
+                collection_name = self._ensure_collection(tenant_id)
+                self._client.upsert(collection_name=collection_name, points=points)
 
     def _normalize_metadata(self, metadata: Mapping[str, Any] | None) -> dict[str, Any]:
         """Возвращает копию метаданных, гарантируя словарь для безопасной сериализации."""
@@ -137,9 +175,9 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
         normalized = value.strip()
         return normalized or None
 
-    def _build_filter(self, tenant_id: str, plan: MutableMapping[str, Any]) -> qmodels.Filter | None:
-        """Строит фильтр для запросов с tenant_id и дополнительными фильтрами."""
-        must: list[Mapping[str, Any]] = [{"key": "tenant_id", "match": {"value": tenant_id}}]
+    def _build_filter(self, plan: MutableMapping[str, Any]) -> qmodels.Filter | None:
+        """Строит фильтр для запросов (без tenant_id т.к. изоляция через коллекции)."""
+        must: list[Mapping[str, Any]] = []
         
         # Если в плане передан список document_ids, добавляем фильтр match any
         document_ids = plan.get("document_ids") if isinstance(plan, MutableMapping) else None
@@ -150,39 +188,52 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
         if filters:
             for key, value in filters.items():
                 must.append({"key": key, "match": {"value": value}})
-        return qmodels.Filter(must=must)
+        
+        return qmodels.Filter(must=must) if must else None
 
     def delete(
         self,
         tenant_id: str,
         document_id: str | list[str] | None = None,
     ) -> None:
-        """Удаляет документы или весь тенант из векторной базы данных."""
-        must: list[qmodels.Condition] = [
-            qmodels.FieldCondition(
-                key="tenant_id",
-                match=qmodels.MatchValue(value=tenant_id),
+        """Удаляет документы из коллекции тенанта.
+        
+        Если document_id не указан, удаляет всю коллекцию тенанта.
+        """
+        collection_name = self._get_collection_name(tenant_id)
+        
+        # Проверяем существование коллекции
+        if collection_name not in self._existing_collections:
+            collections = self._client.get_collections().collections
+            if not any(item.name == collection_name for item in collections):
+                return  # Коллекция не существует, нечего удалять
+        
+        if document_id is None:
+            # Удаляем всю коллекцию тенанта
+            logger.info(f"Удаление коллекции тенанта: {collection_name}")
+            self._client.delete_collection(collection_name=collection_name)
+            self._existing_collections.discard(collection_name)
+            return
+        
+        # Удаляем конкретные документы
+        must: list[qmodels.Condition] = []
+        if isinstance(document_id, list):
+            must.append(
+                qmodels.FieldCondition(
+                    key="document_id",
+                    match=qmodels.MatchAny(any=document_id),
+                )
             )
-        ]
-
-        if document_id:
-            if isinstance(document_id, list):
-                must.append(
-                    qmodels.FieldCondition(
-                        key="document_id",
-                        match=qmodels.MatchAny(any=document_id),
-                    )
+        else:
+            must.append(
+                qmodels.FieldCondition(
+                    key="document_id",
+                    match=qmodels.MatchValue(value=document_id),
                 )
-            else:
-                must.append(
-                    qmodels.FieldCondition(
-                        key="document_id",
-                        match=qmodels.MatchValue(value=document_id),
-                    )
-                )
+            )
 
         self._client.delete(
-            collection_name=self._collection,
+            collection_name=collection_name,
             points_selector=qmodels.FilterSelector(
                 filter=qmodels.Filter(must=must)
             ),
@@ -195,8 +246,20 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
         limit: int,
         plan: MutableMapping[str, Any],
     ) -> Sequence[RetrievalResult]:
-        """Выполняет гибридный поиск через Query API с prefetch и RRF."""
-        filter_ = self._build_filter(tenant_id, plan)
+        """Выполняет гибридный поиск через Query API с prefetch и RRF.
+        
+        Поиск выполняется в коллекции конкретного тенанта.
+        """
+        collection_name = self._get_collection_name(tenant_id)
+        
+        # Проверяем существование коллекции
+        if collection_name not in self._existing_collections:
+            collections = self._client.get_collections().collections
+            if not any(item.name == collection_name for item in collections):
+                return []  # Коллекция не существует, возвращаем пустой результат
+            self._existing_collections.add(collection_name)
+        
+        filter_ = self._build_filter(plan)
         dense_prefetch = self._build_dense_prefetch(plan, filter_, limit)
         sparse_prefetch = self._build_sparse_prefetch(plan, filter_, limit)
 
@@ -208,7 +271,7 @@ class QdrantVectorDBAdapter(VectorDBAdapter):
         query_body = self._build_query_body(fusion_cfg, plan, query)
 
         response = self._client.query_points(
-            collection_name=self._collection,
+            collection_name=collection_name,
             prefetch=list(prefetches),
             query=query_body,
             limit=limit,
