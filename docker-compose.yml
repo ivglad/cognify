@@ -99,8 +99,6 @@ services:
     env_file:
       - ./.env
       - ./backend/.env
-    environment:
-      RAG_SHARED_PATH: /app/uploads/tenants
     networks:
       - default-network
     depends_on:

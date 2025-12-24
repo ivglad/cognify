@@ -58,12 +58,10 @@ services:
     volumes:
       - backend_storage:/var/www/backend/storage
       - backend_public:/var/www/backend/public
-      - ${DATA_ROOT:-/docwise}/tenants:/var/www/backend/storage/app/tenants
+      - ${DATA_ROOT:-/data}/tenants:/var/www/backend/storage/app/tenants
     env_file:
       - ./.env
       - ./backend/.env
-    environment:
-      TELESCOPE_ENABLED: "false"
     networks:
       - default-network
     depends_on:
@@ -91,7 +89,7 @@ services:
       - rag_data:/app/data
       - rag_uploads:/app/uploads
       - models_cache:/cache
-      - ${DATA_ROOT:-/docwise}/tenants:/app/uploads/tenants:ro
+      - ${DATA_ROOT:-/data}/tenants:/app/uploads/tenants:ro
     env_file:
       - ./.env
       - ./rag/.env
@@ -198,7 +196,7 @@ services:
     env_file:
       - ./integrations/speech/yandex/.env
     volumes:
-      - ${DATA_ROOT:-/docwise}/tenants:/app/tenants:ro
+      - ${DATA_ROOT:-/data}/tenants:/app/tenants:ro
     networks:
       - default-network
     logging:
@@ -222,7 +220,7 @@ services:
     env_file:
       - ./integrations/telegram/.env
     volumes:
-      - ${DATA_ROOT:-/docwise}/tenants:/app/tenants
+      - ${DATA_ROOT:-/data}/tenants:/app/tenants
     networks:
       - default-network
     depends_on:
