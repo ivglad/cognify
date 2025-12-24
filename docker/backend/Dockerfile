@@ -128,6 +128,12 @@ COPY ./backend .
 # Копируем PHP-зависимости из composer-builder (после исходников, чтобы не перезаписать vendor)
 COPY --from=composer-builder /app/vendor ./vendor
 
+RUN composer dump-autoload \
+    --no-dev \
+    --classmap-authoritative \
+    --optimize \
+    --no-scripts
+
 # Копируем собранные фронтенд-артефакты (laravel-vite-plugin по умолчанию -> public/build)
 COPY --from=node-builder /app/public/build ./public/build
 

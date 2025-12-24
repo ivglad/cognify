@@ -14,14 +14,20 @@ class TelegramController extends Controller
         private UserRepository $userRepository
     ) {}
 
+    /**
+     * Регистрация пользователя через Telegram с изоляцией по тенанту.
+     * Один Telegram-аккаунт может быть зарегистрирован в нескольких организациях.
+     */
     public function register(StoreUserTelegramRequest $request): TelegramUserResource
     {
         $telegramData = $request->getTelegramData();
         $telegramId = (string) $telegramData['id'];
         $tenantId = $request->input('tenant_id');
-        
-        $user = $this->userRepository->findByTelegramId($telegramId);
-        
+
+        $user = $tenantId
+            ? $this->userRepository->findByTelegramIdAndTenant($telegramId, $tenantId)
+            : $this->userRepository->findByTelegramId($telegramId);
+
         if (!$user) {
             $user = $this->userRepository->createFromTelegram($telegramData, $tenantId);
         }
@@ -29,12 +35,15 @@ class TelegramController extends Controller
         return new TelegramUserResource($user);
     }
 
-    public function getUserInfo(GetUserTelegramRequest $request): TelegramUserResource | NotExistsResponse
+    /**
+     * Получение информации о пользователе по Telegram ID
+     */
+    public function getUserInfo(GetUserTelegramRequest $request): TelegramUserResource|NotExistsResponse
     {
         $user = $this->userRepository->findByTelegramId($request->getTelegramId());
 
         if (!$user) {
-            return new NotExistsResponse("Пользователь не найден");
+            return new NotExistsResponse('Пользователь не найден');
         }
 
         return new TelegramUserResource($user->load('roles', 'permissions'));

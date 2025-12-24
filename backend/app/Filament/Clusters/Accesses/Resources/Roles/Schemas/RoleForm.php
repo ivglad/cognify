@@ -5,6 +5,7 @@ namespace App\Filament\Clusters\Accesses\Resources\Roles\Schemas;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Builder;
 
 class RoleForm
 {
@@ -30,13 +31,14 @@ class RoleForm
                     ->nullable()
                     ->helperText('Оставьте пустым для глобальной роли')
                     ->visible(fn () => auth()->user()?->is_super_admin ?? false)
-                    ->default(fn () => auth()->user()?->tenant_id),
+                    ->default(fn () => auth()->user()?->tenant_id)
+                    ->live(),
 
                 Select::make('permissions')
                     ->relationship(
                         'permissions',
                         'name',
-                        fn ($query) => self::filterPermissionsByTenant($query)
+                        fn (Builder $query, $get) => self::filterPermissionsByTenant($query, $get)
                     )
                     ->multiple()
                     ->preload()
@@ -45,16 +47,26 @@ class RoleForm
             ]);
     }
 
-    private static function filterPermissionsByTenant($query)
+    /**
+     * Фильтрует разрешения по tenant_id
+     */
+    private static function filterPermissionsByTenant(Builder $query, $get): Builder
     {
         $user = auth()->user();
+        $selectedTenantId = $get('tenant_id');
 
-        // Супер-админ видит все разрешения
+        // Супер-админ: фильтруем по выбранному tenant
         if ($user?->is_super_admin) {
-            return $query;
+            if ($selectedTenantId) {
+                return $query->where(function ($q) use ($selectedTenantId) {
+                    $q->where('tenant_id', $selectedTenantId)
+                      ->orWhereNull('tenant_id');
+                });
+            }
+            return $query->whereNull('tenant_id');
         }
 
-        // Обычный админ видит только разрешения своего tenant'а или глобальные
+        // Обычный админ: только его tenant или глобальные
         return $query->where(function ($q) use ($user) {
             $q->where($q->qualifyColumn('tenant_id'), $user?->tenant_id)
               ->orWhereNull($q->qualifyColumn('tenant_id'));

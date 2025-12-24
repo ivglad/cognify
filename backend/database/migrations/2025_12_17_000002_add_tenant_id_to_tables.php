@@ -12,6 +12,8 @@ return new class extends Migration
             $table->foreignId('tenant_id')->nullable()->after('id')->constrained()->nullOnDelete();
             $table->boolean('is_super_admin')->default(false)->after('tenant_id');
             $table->index('tenant_id');
+            // Уникальность Telegram-пользователя в рамках одной организации
+            $table->unique(['telegram_id', 'tenant_id'], 'users_telegram_tenant_unique');
         });
 
         Schema::table('documents', function (Blueprint $table) {
@@ -28,6 +30,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('users', function (Blueprint $table) {
+            $table->dropUnique('users_telegram_tenant_unique');
             $table->dropForeign(['tenant_id']);
             $table->dropColumn(['tenant_id', 'is_super_admin']);
         });

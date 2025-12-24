@@ -143,6 +143,7 @@ init-prod: ## Полная инициализация prod-окружения (b
 	@$(MAKE) init-tenants-dir
 	@$(MAKE) build-prod
 	@$(MAKE) up-prod
+	@sleep 10
 	@$(MAKE) backend-migrate-prod
 	@$(MAKE) backend-seed-prod
 	@$(MAKE) down-prod

@@ -35,18 +35,28 @@ class RAGService
         GenerateAnswerInRAG::dispatch($query, $tenantId, $contextLimit, $userId);
     }
 
+    /**
+     * Удаляет документ из RAG-системы.
+     * 
+     * Удаляет все связанные данные: чанки из векторной БД, ключи Redis
+     * и файлы на диске. Вызывается для ЛЮБОГО документа независимо от
+     * статуса индексации (в т.ч. для документов с ошибками).
+     * 
+     * @param Document $document Документ для удаления
+     * @return bool Всегда true (удаление инициировано)
+     */
     public function delete(Document $document): bool
     {
-        if (!$document->rag_document_id) return true;
-
+        // Используем ID документа Laravel, так как именно он передаётся
+        // в RAG при создании через ingest endpoint (не rag_document_id)
         $payload = [
             'tenant_id' => $document->getTenantIdForRag(),
-            'document_ids' => [$document->rag_document_id],
+            'document_ids' => [(string) $document->id],
         ];
 
         $this->call('delete', 'documents', $payload);
 
-        return false;
+        return true;
     }
 
     public function getCurrentTenantId(): string

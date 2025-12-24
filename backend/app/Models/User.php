@@ -3,15 +3,18 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Filament\Models\Contracts\FilamentUser;
+use Filament\Panel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
+use Spatie\Permission\PermissionRegistrar;
 use Spatie\Permission\Traits\HasRoles;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-class User extends Authenticatable
+class User extends Authenticatable implements FilamentUser
 {
     /** @use HasFactory<\Database\Factories\UserFactory> */
     use HasFactory, Notifiable, HasRoles, HasApiTokens;
@@ -103,5 +106,30 @@ class User extends Authenticatable
         }
 
         return $relation;
+    }
+
+    /**
+     * Разрешаем вход в админ-панель Filament только администраторам организации.
+     */
+    public function canAccessPanel(Panel $panel): bool
+    {
+        if ($this->is_super_admin) {
+            return true;
+        }
+
+        if (! $this->tenant_id) {
+            return false;
+        }
+
+        $permissionRegistrar = app(PermissionRegistrar::class);
+        $previousTeamId = $permissionRegistrar->getPermissionsTeamId();
+
+        try {
+            $permissionRegistrar->setPermissionsTeamId($this->tenant_id);
+
+            return $this->hasRole('админ');
+        } finally {
+            $permissionRegistrar->setPermissionsTeamId($previousTeamId);
+        }
     }
 }

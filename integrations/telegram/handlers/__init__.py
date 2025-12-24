@@ -1,8 +1,8 @@
 from aiogram import Router
 
-from .commands import router as commands_router
-from .voice import router as voice_router
-from .messages import router as messages_router
+from .commands import register_handlers as register_commands
+from .voice import register_handlers as register_voice
+from .messages import register_handlers as register_messages
 
 
 def setup_routers() -> Router:
@@ -10,8 +10,8 @@ def setup_routers() -> Router:
     router = Router()
 
     # Порядок важен: команды и голос до текстовых сообщений
-    router.include_router(commands_router)
-    router.include_router(voice_router)
-    router.include_router(messages_router)
+    register_commands(router)
+    register_voice(router)
+    register_messages(router)
 
     return router

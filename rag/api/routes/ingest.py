@@ -123,9 +123,20 @@ def ingest_document(
     if existing:
         try:
             ex = json.loads(existing)
+            existing_job_id = ex.get("job_id")
+            if existing_job_id:
+                return schemas.IngestResponse(
+                    job_id=str(existing_job_id),
+                    document_id=str(ex.get("document_id") or request.document_id),
+                    status="queued",
+                )
+
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Документ уже загружен: content_hash={content_hash}, document_id={ex.get('document_id', 'unknown')}"
+                detail=(
+                    f"Документ уже загружен: content_hash={content_hash}, "
+                    f"document_id={ex.get('document_id', 'unknown')}"
+                ),
             )
         except json.JSONDecodeError:
             pass

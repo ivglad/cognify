@@ -1,13 +1,9 @@
 from aiogram import Router
 from aiogram.filters import Command
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
-
 from services.api_client import api_client
 
-router = Router()
 
-
-@router.message(Command("start"))
 async def cmd_start(message: Message, tenant_id: int = None):
     """Регистрация пользователя"""
     if not await api_client.health_check():
@@ -36,7 +32,6 @@ async def cmd_start(message: Message, tenant_id: int = None):
     await message.answer(text, parse_mode="Markdown")
 
 
-@router.message(Command("profile"))
 async def cmd_profile(message: Message):
     """Профиль пользователя"""
     result = await api_client.get_user_info(str(message.from_user.id))
@@ -62,7 +57,6 @@ async def cmd_profile(message: Message):
     await message.answer(text, parse_mode="Markdown")
 
 
-@router.message(Command("docs"))
 async def cmd_docs(message: Message):
     """Список документов пользователя"""
     result = await api_client.get_user_documents(str(message.from_user.id))
@@ -92,7 +86,6 @@ async def cmd_docs(message: Message):
     )
 
 
-@router.callback_query(lambda c: c.data and c.data.startswith("doc_"))
 async def handle_document_callback(callback: CallbackQuery):
     """Обработка выбора документа"""
     doc_id = callback.data.replace("doc_", "")
@@ -101,3 +94,11 @@ async def handle_document_callback(callback: CallbackQuery):
         f"📄 *Выбран документ ID*: `{doc_id}`\n\nТеперь можете задавать вопросы по этому документу!",
         parse_mode="Markdown",
     )
+
+
+def register_handlers(router: Router):
+    """Регистрация обработчиков команд"""
+    router.message.register(cmd_start, Command("start"))
+    router.message.register(cmd_profile, Command("profile"))
+    router.message.register(cmd_docs, Command("docs"))
+    router.callback_query.register(handle_document_callback, lambda c: c.data and c.data.startswith("doc_"))

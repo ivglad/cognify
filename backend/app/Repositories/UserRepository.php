@@ -23,6 +23,16 @@ class UserRepository
         return User::where('telegram_id', $telegramId)->first();
     }
 
+    /**
+     * Поиск пользователя по telegram_id с проверкой принадлежности к тенанту
+     */
+    public function findByTelegramIdAndTenant(string $telegramId, int $tenantId): ?User
+    {
+        return User::where('telegram_id', $telegramId)
+            ->where('tenant_id', $tenantId)
+            ->first();
+    }
+
     public function create(string $name, string $email, string $password): User
     {
         $user = User::create([
@@ -39,12 +49,15 @@ class UserRepository
     public function createFromTelegram(array $telegramData, ?int $tenantId = null): User
     {
         $telegramId = (string) $telegramData['id'];
-
         $name = $this->generateNameFromTelegramData($telegramData);
+
+        // Email уникален для каждой пары telegram_id + tenant_id
+        $tenantSuffix = $tenantId ? "_{$tenantId}" : '';
+        $email = "telegram_{$telegramId}{$tenantSuffix}@telegram.local";
 
         $user = User::create([
             'name' => $name,
-            'email' => 'telegram_' . $telegramId . '@telegram.local',
+            'email' => $email,
             'password' => Hash::make(Str::random(32)),
             'telegram_id' => $telegramId,
             'telegram_data' => $telegramData,

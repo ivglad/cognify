@@ -35,29 +35,33 @@ def _cleanup_redis_keys(
     tenant_id: str,
     document_ids: List[str],
 ) -> list[str]:
-    """Удаляет все ключи дедупликации и возвращает список URI для удаления файлов."""
+    """Удаляет все ключи Redis для документов и возвращает список URI для удаления файлов.
+    
+    Структура ключей в Redis (создаются при ingest/upload):
+    - dw:t:{tenant_id}:rag:hash:{document_id} -> content_hash (строка)
+    - dw:t:{tenant_id}:rag:dedup:{content_hash} -> {document_id, job_id, uri} (JSON)
+    
+    Args:
+        redis_client: Клиент Redis
+        tenant_id: Идентификатор тенанта
+        document_ids: Список ID документов для очистки
+        
+    Returns:
+        Список URI файлов для последующего удаления с диска
+    """
     uris: list[str] = []
     key_prefix = f"dw:t:{tenant_id}:rag"
     
     for doc_id in document_ids:
+        # Получаем content_hash для поиска ключа дедупликации
         hash_key = f"{key_prefix}:hash:{doc_id}"
         content_hash = redis_client.get(hash_key)
         
-        ingest_key = f"{key_prefix}:ingest:{doc_id}"
-        ingest_data = redis_client.get(ingest_key)
-        
-        if ingest_data:
-            try:
-                data = json.loads(ingest_data)
-                uri = data.get("uri")
-                if uri:
-                    uris.append(uri)
-            except Exception:
-                pass
-        
         if content_hash:
+            # Ключ dedup содержит URI файла для удаления
             dedup_key = f"{key_prefix}:dedup:{content_hash}"
             dedup_data = redis_client.get(dedup_key)
+            
             if dedup_data:
                 try:
                     data = json.loads(dedup_data)
@@ -66,9 +70,12 @@ def _cleanup_redis_keys(
                         uris.append(uri)
                 except Exception:
                     pass
+                    
+            # Удаляем ключ дедупликации
             redis_client.delete(dedup_key)
         
-        redis_client.delete(hash_key, ingest_key)
+        # Удаляем маппинг document_id -> content_hash
+        redis_client.delete(hash_key)
     
     return uris
 

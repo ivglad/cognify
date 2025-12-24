@@ -11,6 +11,7 @@ use Filament\Forms\Set;
 use Filament\Forms\Get;
 use Spatie\Permission\PermissionRegistrar;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Database\Eloquent\Builder;
 
 
 class DocumentForm
@@ -31,10 +32,12 @@ class DocumentForm
                     ->searchable()
                     ->preload()
                     ->required()
-                    ->visible(fn () => auth()->user()->is_super_admin)
+                    // Только супер-админ может видеть и выбирать организацию
+                    ->visible(fn () => auth()->user()?->is_super_admin ?? false)
+                    // Для обычных админов устанавливаем их tenant_id по умолчанию
+                    ->default(fn () => auth()->user()?->tenant_id)
                     ->live(),
 
-                // ... file upload ...
                 SpatieMediaLibraryFileUpload::make('file')
                     ->label('Файл документа')
                     ->required()
@@ -45,7 +48,7 @@ class DocumentForm
                     ->helperText('Поддерживаемые форматы: PDF, DOCX, XLSX, PPT, PPTX, TXT, MD, CSV (макс. 50 МБ)')
                     ->live()
                     ->afterStateUpdated(function ($state, $set, $get) {
-                         // Автозаполнение названия
+                        // Автозаполнение названия
                         if (empty($get('name')) && !empty($state)) {
                             $file = is_array($state) ? (array_values($state)[0] ?? null) : $state;
                             if ($file && method_exists($file, 'getClientOriginalName')) {
@@ -59,7 +62,11 @@ class DocumentForm
 
 
                 Select::make('roles')
-                    ->relationship('roles', 'name')
+                    ->relationship(
+                        'roles',
+                        'name',
+                        fn (Builder $query, $get) => self::filterByTenant($query, $get)
+                    )
                     ->multiple()
                     ->preload()
                     ->searchable()
@@ -72,7 +79,11 @@ class DocumentForm
                     }),
 
                 Select::make('permissions')
-                    ->relationship('permissions', 'name')
+                    ->relationship(
+                        'permissions',
+                        'name',
+                        fn (Builder $query, $get) => self::filterByTenant($query, $get)
+                    )
                     ->multiple()
                     ->preload()
                     ->searchable()
@@ -84,5 +95,31 @@ class DocumentForm
                         $record->permissions()->syncWithPivotValues($state, [$teamKey => $tenantId]);
                     })
             ]);
+    }
+
+    /**
+     * Фильтрует роли и разрешения по tenant_id текущего пользователя
+     */
+    private static function filterByTenant(Builder $query, $get): Builder
+    {
+        $user = auth()->user();
+        $selectedTenantId = $get('tenant_id');
+
+        // Супер-админ: фильтруем по выбранному tenant
+        if ($user?->is_super_admin) {
+            if ($selectedTenantId) {
+                return $query->where(function ($q) use ($selectedTenantId) {
+                    $q->where('tenant_id', $selectedTenantId)
+                      ->orWhereNull('tenant_id');
+                });
+            }
+            return $query->whereNull('tenant_id');
+        }
+
+        // Обычный админ: только его tenant или глобальные
+        return $query->where(function ($q) use ($user) {
+            $q->where($q->qualifyColumn('tenant_id'), $user?->tenant_id)
+              ->orWhereNull($q->qualifyColumn('tenant_id'));
+        });
     }
 }

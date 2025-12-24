@@ -2,82 +2,73 @@
 
 namespace Database\Seeders;
 
+use App\Models\Permission;
+use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 class TenantSeeder extends Seeder
 {
     /**
-     * Run the database seeds.
+     * Конфигурация организаций
      */
+    private const ORGANIZATIONS = [
+        ['name' => 'Сфера', 'admin_email' => 'admin@sfera.com', 'admin_password' => 'sfera'],
+        ['name' => 'Квант', 'admin_email' => 'admin@kvant.com', 'admin_password' => 'kvant'],
+        ['name' => 'Атлант', 'admin_email' => 'admin@atlant.com', 'admin_password' => 'atlant'],
+    ];
+
     public function run(): void
     {
-        // Сбросим team_id для создания глобального пермишена
-        setPermissionsTeamId(null);
-        
-        $permissionName = 'documents.read';
-        $permission = Permission::firstOrCreate(
-            ['name' => $permissionName, 'guard_name' => 'web', 'tenant_id' => null]
-        );
+        $permissionRegistrar = app(PermissionRegistrar::class);
 
-        $organizations = [
-            [
-                'name' => 'Organization 1',
-                'email' => 'user1@example.com',
-            ],
-            [
-                'name' => 'Organization 2',
-                'email' => 'user2@example.com',
-            ],
-            [
-                'name' => 'Organization 3',
-                'email' => 'user3@example.com',
-            ],
-        ];
-
-        foreach ($organizations as $org) {
-            // Создаем организацию (Tenant)
+        foreach (self::ORGANIZATIONS as $config) {
             $tenant = Tenant::firstOrCreate(
-                ['slug' => Str::slug($org['name'])],
-                [
-                    'name' => $org['name'],
-                    'is_active' => true,
-                ]
+                ['slug' => Str::slug($config['name'])],
+                ['name' => $config['name'], 'is_active' => true]
             );
 
-            // Устанавливаем контекст тенанта для Spatie
-            setPermissionsTeamId($tenant->id);
+            $permissionRegistrar->setPermissionsTeamId($tenant->id);
 
-            // Создаем роль "Читатель" для конкретного тенанта
-            $role = Role::firstOrCreate(
-                ['name' => 'reader', 'guard_name' => 'web', 'tenant_id' => $tenant->id]
-            );
+            // Одно разрешение "чтение" для тенанта
+            $permission = Permission::firstOrCreate([
+                'name' => 'чтение',
+                'guard_name' => 'web',
+                'tenant_id' => $tenant->id,
+            ]);
 
-            // Выдаем роли разрешение (глобальное)
-            if (!$role->hasPermissionTo($permission)) {
-                $role->givePermissionTo($permission);
-            }
+            // Роли
+            $roleUser = Role::firstOrCreate([
+                'name' => 'пользователь',
+                'guard_name' => 'web',
+                'tenant_id' => $tenant->id,
+            ]);
+            $roleUser->syncPermissions([$permission]);
 
-            // Создаем пользователя
-            $user = User::firstOrCreate(
-                ['email' => $org['email']],
+            $roleAdmin = Role::firstOrCreate([
+                'name' => 'админ',
+                'guard_name' => 'web',
+                'tenant_id' => $tenant->id,
+            ]);
+            $roleAdmin->syncPermissions([$permission]);
+
+            // Администратор организации
+            $admin = User::updateOrCreate(
+                ['email' => $config['admin_email']],
                 [
-                    'name' => 'User ' . $org['name'],
-                    'password' => Hash::make('password'),
+                    'name' => 'Администратор ' . $config['name'],
+                    'password' => Hash::make($config['admin_password']),
                     'tenant_id' => $tenant->id,
                     'is_super_admin' => false,
                 ]
             );
-
-            // Назначаем роль пользователю
-            if (!$user->hasRole('reader')) {
-                $user->assignRole($role);
-            }
+            $admin->syncRoles([$roleAdmin]);
         }
+
+        $permissionRegistrar->setPermissionsTeamId(null);
     }
 }

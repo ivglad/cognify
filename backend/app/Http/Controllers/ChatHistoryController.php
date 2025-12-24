@@ -31,30 +31,47 @@ class ChatHistoryController extends Controller
         private AudioConverterService $audioConverter,
     ) {}
 
-    public function sendMessage(SendMessageRequest $request): JsonResponse | NotExistsResponse
+    public function sendMessage(SendMessageRequest $request): JsonResponse|NotExistsResponse
     {
-        $user = auth()->user();
+        $user = auth('sanctum')->user() ?? auth()->user();
 
         if (!$user) {
+            $tenantId = $request->input('tenant_id');
+
             if ($request->telegram_id) {
-                $user = $this->userRepository->findByTelegramId($request->telegram_id);
+                $user = $tenantId
+                    ? $this->userRepository->findByTelegramIdAndTenant($request->telegram_id, $tenantId)
+                    : $this->userRepository->findByTelegramId($request->telegram_id);
             } elseif ($request->user_id) {
                 $user = $this->userRepository->findById($request->user_id);
             }
         }
-        
+
         if (!$user) {
-            return new NotExistsResponse('Пользователь не найден');
+            return new NotExistsResponse('Пользователь не найден. Используйте /start для регистрации.');
         }
 
         $documentIds = $request->input('document_ids', []);
         $tenantId = $user->getTenantIdForRag();
         
-        $result = RAG::answerSync(
-            query: $request->message,
-            tenantId: $tenantId,
-            documentIds: $documentIds
-        );
+        try {
+            $result = RAG::answerSync(
+                query: $request->message,
+                tenantId: $tenantId,
+                documentIds: $documentIds
+            );
+        } catch (\Throwable $e) {
+            Log::error('RAG Error', [
+                'error' => $e->getMessage(),
+                'user_id' => $user->id,
+                'tenant_id' => $tenantId
+            ]);
+            
+            return response()->json([
+                'success' => false,
+                'message' => 'Ошибка взаимодействия с AI сервисом'
+            ], 500);
+        }
 
         if (!$result || !isset($result['answer'])) {
             return response()->json([
@@ -99,8 +116,9 @@ class ChatHistoryController extends Controller
             );
         }
 
-        Log::info('RAG answer info', [
-            'answer' => $result['answer'],
+        Log::info('RAG answer sent', [
+            'user_id' => $user->id,
+            'answer_length' => strlen($result['answer']),
         ]);
 
         return (new ChatHistoryResource($chatRecord))->response();

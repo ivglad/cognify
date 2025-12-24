@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from typing import Any, Mapping, Sequence
 
@@ -35,6 +36,7 @@ class EmbedHTTPClient(EmbeddingProvider):
                 - endpoint: путь к endpoint (по умолчанию /embed)
                 - timeout: таймаут запроса в секундах (по умолчанию 60)
                 - batch_size: размер батча для обработки (по умолчанию 32)
+                - api_key: ключ API для аутентификации (по умолчанию None)
         """
         opts = dict(options or {})
 
@@ -42,11 +44,17 @@ class EmbedHTTPClient(EmbeddingProvider):
         self._endpoint = str(opts.get("endpoint", "/embed"))
         self._timeout = float(opts.get("timeout", _DEFAULT_TIMEOUT))
         self._batch_size = int(opts.get("batch_size", _DEFAULT_BATCH_SIZE))
+        self._api_key = str(opts.get("api_key") or os.environ.get("RAG_API_KEY", "")).strip()
+
+        headers: dict[str, str] = {}
+        if self._api_key:
+            headers["X-API-Key"] = self._api_key
 
         # HTTP клиент с настройками соединений
         self._client = httpx.Client(
             base_url=self._base_url,
             timeout=self._timeout,
+            headers=headers,
             limits=httpx.Limits(max_connections=50, max_keepalive_connections=10),
         )
 

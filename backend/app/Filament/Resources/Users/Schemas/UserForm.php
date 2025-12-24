@@ -39,6 +39,10 @@ class UserForm
                     ->preload()
                     ->nullable()
                     ->helperText('Привязка к организации для изоляции данных')
+                    // Только супер-админ может видеть и выбирать организацию
+                    ->visible(fn () => auth()->user()?->is_super_admin ?? false)
+                    // Для обычных админов устанавливаем их tenant_id по умолчанию
+                    ->default(fn () => auth()->user()?->tenant_id)
                     ->live(),
                 Toggle::make('is_super_admin')
                     ->label('Супер-админ')
@@ -57,7 +61,11 @@ class UserForm
                     ->searchable()
                     ->label('Роли'),
                 Select::make('permissions')
-                    ->relationship('permissions', 'name')
+                    ->relationship(
+                        'permissions',
+                        'name',
+                        fn (Builder $query, $get) => self::filterByTenant($query, $get)
+                    )
                     ->multiple()
                     ->preload()
                     ->searchable()

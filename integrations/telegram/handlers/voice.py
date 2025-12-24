@@ -5,14 +5,12 @@ from aiogram import Router, F
 from aiogram.types import Message
 
 from services.api_client import api_client
+from utils.markdown import escape_markdown
 
-router = Router()
 
-# Базовая директория для per-tenant данных
 TENANTS_DIR = Path("/app/tenants")
 
 
-@router.message(F.voice)
 async def handle_voice(message: Message, tenant_id: int = None):
     """Обработка голосовых сообщений — транскрибация и ответ от AI"""
     try:
@@ -45,30 +43,33 @@ async def handle_voice(message: Message, tenant_id: int = None):
             mime_type=message.voice.mime_type or "audio/ogg",
         )
 
-        # Laravel Resource оборачивает в data
         data = result.get("data", result)
         if not data.get("success", False):
-            await message.answer(
-                f"❌ *Ошибка*: {result.get('message', 'Не удалось обработать аудио')}",
-                parse_mode="Markdown",
-            )
+            error_msg = result.get("error") or result.get("message") or "Не удалось обработать аудио"
+
+            if "не найден" in error_msg.lower():
+                error_msg = "Вы не зарегистрированы в этой организации. Используйте /start для регистрации."
+
+            await message.answer(f"❌ *Ошибка*: {error_msg}", parse_mode="Markdown")
             return
 
         bot_response = data.get("bot_response", "")
         if bot_response:
-            await message.answer(bot_response, parse_mode="Markdown")
+            safe_response = escape_markdown(bot_response)
+            await message.answer(safe_response, parse_mode="Markdown")
         else:
             user_message = data.get("user_message", "")
             if user_message:
-                await message.answer(f"🎤 _{user_message}_\n\nНе удалось получить ответ.", parse_mode="Markdown")
+                safe_message = escape_markdown(user_message)
+                await message.answer(f"🎤 _{safe_message}_\n\nНе удалось получить ответ.", parse_mode="Markdown")
             else:
                 await message.answer("🎤 Не удалось распознать голосовое сообщение.", parse_mode="Markdown")
 
     except Exception as e:
-        await message.answer(f"❌ *Ошибка обработки голосового*: {e}", parse_mode="Markdown")
+        error_text = escape_markdown(str(e))
+        await message.answer(f"❌ *Ошибка обработки голосового*: {error_text}", parse_mode="Markdown")
 
 
-@router.message(F.audio)
 async def handle_audio(message: Message, tenant_id: int = None):
     """Обработка аудио файлов"""
     try:
@@ -116,3 +117,9 @@ async def handle_audio(message: Message, tenant_id: int = None):
 
     except Exception as e:
         await message.answer(f"❌ *Ошибка обработки аудио*: {e}", parse_mode="Markdown")
+
+
+def register_handlers(router: Router):
+    """Регистрация обработчиков голоса"""
+    router.message.register(handle_voice, F.voice)
+    router.message.register(handle_audio, F.audio)

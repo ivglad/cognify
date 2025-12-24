@@ -12,7 +12,8 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('users', function (Blueprint $table) {
-            $table->string('telegram_id')->unique()->nullable()->after('email');
+            // Без unique — пользователь может быть в нескольких организациях
+            $table->string('telegram_id')->nullable()->index()->after('email');
             $table->json('telegram_data')->nullable()->after('telegram_id');
         });
     }

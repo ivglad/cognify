@@ -24,10 +24,15 @@ class SendMessageRequest extends FormRequest
             'metadata.mime_type' => ['sometimes', 'string', 'max:100'],
         ];
 
-        if (!auth()->check()) {
+        // Проверяем авторизацию через Sanctum (Bearer-токен) или стандартную сессию
+        $isAuthenticated = auth('sanctum')->check() || auth()->check();
+        
+        if (!$isAuthenticated) {
+            // Для неавторизованных запросов (Telegram-бот) требуем идентификатор
             $rules['telegram_id'] = ['required_without:user_id', 'string'];
             $rules['user_id'] = ['required_without:telegram_id', 'integer', 'exists:users,id'];
         } else {
+            // Для авторизованных (фронтенд) — опционально
             $rules['telegram_id'] = ['nullable', 'string'];
             $rules['user_id'] = ['nullable', 'integer', 'exists:users,id'];
         }
