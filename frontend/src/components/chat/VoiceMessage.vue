@@ -38,6 +38,8 @@ const emit = defineEmits(['transcribe', 'transcription-updated', 'bot-response-u
 const localTranscription = ref(props.transcription)
 
 const audioRef = ref(null)
+const audioSrcSet = ref(false) // Флаг, указывающий что src уже был установлен
+const currentBlobUrl = ref(null) // Храним blob URL для последующей очистки
 
 // Вычисляем путь к иконке транскрибации в зависимости от состояния
 const transcribeIconSrc = computed(() => {
@@ -115,14 +117,37 @@ const timeInfo = computed(() => {
   return props.fileSize ? `${time}, ${props.fileSize}` : time
 })
 
+// Функция для получения источника аудио
+const getAudioSrc = () => {
+  if (props.audioBlob) {
+    // Создаем blob URL только если его еще нет
+    if (!currentBlobUrl.value) {
+      currentBlobUrl.value = URL.createObjectURL(props.audioBlob)
+    }
+    return currentBlobUrl.value
+  }
+  return props.audioUrl || null
+}
+
 // Воспроизведение/пауза
 const togglePlay = () => {
   if (!audioRef.value) return
   
+  // Устанавливаем src только при первой попытке воспроизведения
+  if (!audioSrcSet.value) {
+    const src = getAudioSrc()
+    if (src) {
+      audioRef.value.src = src
+      audioSrcSet.value = true
+    }
+  }
+  
   if (isPlaying.value) {
     audioRef.value.pause()
   } else {
-    audioRef.value.play()
+    audioRef.value.play().catch((err) => {
+      console.debug('Audio play error:', err)
+    })
   }
 }
 
@@ -159,14 +184,22 @@ const parseDurationFromProps = () => {
 const handleLoadedMetadata = () => {
   if (audioRef.value && audioRef.value.duration && !isNaN(audioRef.value.duration) && isFinite(audioRef.value.duration)) {
     audioDuration.value = audioRef.value.duration
-    console.log('Duration from audio:', audioDuration.value)
   } else {
     // Fallback: используем duration из пропса
     const parsedDuration = parseDurationFromProps()
     if (parsedDuration > 0) {
       audioDuration.value = parsedDuration
-      console.log('Duration from props:', audioDuration.value)
     }
+  }
+}
+
+// Обработчик ошибок загрузки аудио - тихо игнорируем ошибки 404
+const handleAudioError = (event) => {
+  event.preventDefault()
+  event.stopPropagation()
+  // Останавливаем попытки загрузки
+  if (audioRef.value) {
+    audioRef.value.src = ''
   }
 }
 
@@ -210,6 +243,29 @@ onMounted(() => {
   })
 })
 
+// Следим за изменением источника аудио и сбрасываем флаг
+watch(() => [props.audioUrl, props.audioBlob], () => {
+  audioSrcSet.value = false
+  // Освобождаем предыдущий blob URL
+  if (currentBlobUrl.value) {
+    URL.revokeObjectURL(currentBlobUrl.value)
+    currentBlobUrl.value = null
+  }
+  // Сбрасываем src если он был установлен
+  if (audioRef.value) {
+    audioRef.value.src = ''
+  }
+})
+
+// Очистка при размонтировании
+onUnmounted(() => {
+  // Освобождаем blob URL если был создан
+  if (currentBlobUrl.value) {
+    URL.revokeObjectURL(currentBlobUrl.value)
+    currentBlobUrl.value = null
+  }
+})
+
 // Проверяем, можно ли транскрибировать (сообщение должно быть сохранено на сервере)
 const canTranscribe = computed(() => {
   // Если есть числовой messageId (не локальный) - можно транскрибировать
@@ -233,7 +289,6 @@ const handleTranscribe = async () => {
   
   // Проверяем, можно ли транскрибировать
   if (!canTranscribe.value) {
-    console.warn('Сообщение еще загружается на сервер, дождитесь завершения')
     return
   }
   
@@ -244,12 +299,10 @@ const handleTranscribe = async () => {
     const { apiTranscribeMessage } = await import('@/helpers/api/api')
     const response = await apiTranscribeMessage(props.messageId)
     
-    console.log('Transcription response:', response)
     
     // Обрабатываем структуру ответа: response.data.data или response.data
     const record = response?.data?.data || response?.data
     
-    console.log('Extracted record:', record)
     
     // Пытаемся получить транскрипцию из разных мест
     const transcriptionText = 
@@ -257,7 +310,6 @@ const handleTranscribe = async () => {
       record?.metadata?.transcription || 
       ''
     
-    console.log('Transcription text:', transcriptionText)
     
     // Получаем ответ бота из ответа сервера
     const botResponse = record?.bot_response || ''
@@ -281,22 +333,18 @@ const handleTranscribe = async () => {
       const transcriptionSuccess = record?.metadata?.transcription_success
       
       if (transcriptionError) {
-        console.error('Transcription error from server:', transcriptionError)
         localTranscription.value = 'Ошибка распознавания речи'
         showTranscription.value = true
       } else if (transcriptionSuccess === false) {
-        console.error('Transcription failed:', record?.metadata)
         localTranscription.value = 'Не удалось выполнить транскрибацию'
         showTranscription.value = true
       } else {
         // Транскрипция пустая или отсутствует (например, пользователь промолчал)
-        console.log('No transcription in response - likely silence or empty audio')
         localTranscription.value = 'Не распознано'
         showTranscription.value = true
       }
     }
   } catch (error) {
-    console.error('Transcription error:', error)
     localTranscription.value = 'Ошибка при транскрибации'
     showTranscription.value = true
   } finally {
@@ -322,16 +370,17 @@ watch(() => props.transcription, (newVal) => {
 <template>
   <div class="voice-message">
     <!-- Скрытый аудио элемент -->
+    <!-- src не устанавливается заранее, чтобы избежать запросов к несуществующим файлам -->
     <audio
       ref="audioRef"
-      :src="audioUrl"
-      preload="auto"
+      preload="none"
       @play="handlePlay"
       @pause="handlePause"
       @ended="handleEnded"
       @timeupdate="handleTimeUpdate"
       @loadedmetadata="handleLoadedMetadata"
-      @durationchange="handleLoadedMetadata" />
+      @durationchange="handleLoadedMetadata"
+      @error="handleAudioError" />
     
     <!-- Плеер -->
     <div class="voice-player">

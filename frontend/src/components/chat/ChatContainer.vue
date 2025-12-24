@@ -8,17 +8,14 @@ const handleSendMessage = async (messageData) => {
   try {
     await sendMessage(messageData)
   } catch (error) {
-    console.error('Failed to send message:', error)
   }
 }
 
 // Отправка голосового сообщения
 const handleSendVoice = async (voiceData) => {
   try {
-    console.log('Voice data received:', voiceData)
     await sendVoiceMessage(voiceData)
   } catch (error) {
-    console.error('Failed to send voice message:', error)
   }
 }
 </script>
