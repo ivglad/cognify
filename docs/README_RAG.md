@@ -60,6 +60,7 @@ flowchart TB
 - `llm_provider`: поставщик LLM (в текущем коде зарегистрирован `yandex`, см. `rag/llm/yandex.py`).
 
 Переменные окружения (см. `rag/.env.example`):
+
 - `HF_HOME=/cache/huggingface`, `HUGGINGFACE_HUB_CACHE=/cache/huggingface` — единый каталог кэша, примонтирован как volume `models_cache`.
 - `HF_HUB_ENABLE_HF_TRANSFER=0` — отключает rust-переносчик Hugging Face при проблемах с TLS/прокси.
 - `EMBED_MODEL_ID` — идентификатор модели BGE-M3 (по умолчанию `BAAI/bge-m3`).
@@ -94,7 +95,7 @@ flowchart TB
 Эндпоинты:
 
 - `POST /upload` (`rag/api/routes/upload.py`)
-  - Принимает `multipart/form-data` с `tenant_id`, массивом `files[]` и опциональным JSON `metadata`.
+  - Принимает `multipart/form-data` с обязательным `tenant_id`, массивом `files[]` и опциональным JSON `metadata`.
   - Сохраняет оригиналы в `RAG_UPLOADS_DIR` атомарно, создаёт отдельный `job_id` на каждый файл и публикует сообщения в стрим.
   - Поддерживает идемпотентность через заголовок `Idempotency-Key` и дедупликацию по SHA256 содержимого.
   - Возвращает `202` и `IngestUploadResponse` с `batch_id` и массивом `DocumentUploadInfo`.
@@ -115,6 +116,7 @@ flowchart TB
   - Внутренний эндпоинт эмбеддингов для воркеров (`worker_embedding_provider`), возвращает dense и опционально sparse.
 - `DELETE /documents` (`rag/api/routes/documents.py`)
   - Удаление документов из векторной БД и очистка связанных ключей в Redis; при наличии `document_ids` также удаляет файлы по URI.
+  - Формат ключей Redis: `dw:t:<tenant_id>:rag:*`.
 
 Важные зависимости (`rag/api/deps.py`):
 
@@ -153,6 +155,7 @@ flowchart TB
 ### Конфигурация воркеров
 
 Секция `workers` в `app.yaml`:
+
 - `convert.concurrency`: количество параллельных воркеров конвертации (1-4).
 - `chunk.concurrency`: количество параллельных воркеров чанкинга (1-4).
 - `embed.concurrency` и `embed.batch_size`: управление эмбеддинг-воркерами.
@@ -161,6 +164,7 @@ flowchart TB
 ### Runtime конфигурация
 
 Секция `runtime` в `app.yaml`:
+
 - `lock_ttl_seconds`: TTL локов стадий для предотвращения дедлока.
 - `reclaimer_min_idle_ms` и `reclaimer_interval_seconds`: параметры очистки ресурсов.
 
@@ -182,7 +186,9 @@ flowchart TB
 Регистратор: `rag/index/__init__.py`.
 
 - `qdrant` → `QdrantVectorDBAdapter` (`rag/index/qdrant.py`)
-  - Поддержка dense и опционально sparse-векторов, фильтры по `tenant_id` и метаданным.
+  - Поддержка dense и опционально sparse-векторов.
+  - Изоляция по tenant реализована через **отдельные коллекции per-tenant**.
+  - Формат имени коллекции: `tenant_<tenant_id>__chunks`.
   - Гибридный поиск: объединение результатов путём RRF (внутри адаптера).
   - Параметры: `host`, `port`, `collection`, `dense_dim`, `use_sparse`, `dense_weight`, `sparse_weight`, `fusion`.
 - `infinity` → `InfinityVectorDBAdapter` (`rag/index/infinity.py`)
@@ -198,7 +204,7 @@ flowchart TB
 - `sparse.vector` — для адаптера Qdrant; рассчитывается при `use_sparse=true` у провайдера эмбеддингов, иначе раздел удаляется.
 - `text.query` — для адаптера Infinity; по умолчанию используется исходный `query`, если `plan.text.query` не задан.
 - `fusion` — параметры объединения (`type: rrf`, `k`).
-- `filters` — произвольные фильтры (минимум `tenant_id`).
+- `filters` — произвольные фильтры (например, по метаданным). `tenant_id` передаётся отдельно и используется адаптером для выбора per-tenant неймспейса (например, коллекции в Qdrant).
 
 ## Жизненный цикл документа
 
@@ -274,14 +280,14 @@ make up
 ```yaml
 workers:
   convert:
-    concurrency: 1  # 1–4; зависит от CPU/GPU
+    concurrency: 1 # 1–4; зависит от CPU/GPU
   chunk:
-    concurrency: 1  # 1–4; зависит от CPU
+    concurrency: 1 # 1–4; зависит от CPU
   embed:
-    concurrency: 1  # зависит от GPU/CPU
-    batch_size: 8   # 4–64; синхронизировано с embedding_provider
+    concurrency: 1 # зависит от GPU/CPU
+    batch_size: 8 # 4–64; синхронизировано с embedding_provider
   index:
-    concurrency: 1  # 1–4; зависит от CPU и БД
+    concurrency: 1 # 1–4; зависит от CPU и БД
 ```
 
 **Горизонтальное масштабирование**:
@@ -335,61 +341,49 @@ Laravel-сервис (`backend/`) — административная/доме�
 Ниже перечислены принципы модульности и порядок действий при замене каждого типа компонента. Все переключения выполняются конфигурацией (`rag/config/app.yaml`) без правок остального кода, при условии соблюдения контрактов SPI.
 
 - **Уровни абстракции и реестры**
-
   - Реестры загрузки: `rag/convert/__init__.py` (конвертер), `rag/chunk/__init__.py` (чанкер), `rag/embed/__init__.py` (эмбеддинги), `rag/normalize/__init__.py` (нормализатор), `rag/rerank/__init__.py` (реранкер), `rag/llm/__init__.py` (LLM), `rag/index/__init__.py` (VectorDB).
   - Контракты SPI: интерфейсы в `rag/core/interfaces.py`, типы данных — в `rag/core/types.py`.
   - Выбор реализации: секции `converter`, `chunker`, `embedding_provider`, `vector_db`, `normalizer`, `reranker`, `llm_provider` в `app.yaml`.
 
 - **Замена конвертера документов (Converter)**
-
   - Совместимость: вход `DocumentSource`, выход `NormalizedDocument` с сериализуемым содержимым и базовыми метаданными.
   - Действия: реализовать совместимый класс, зарегистрировать в реестре плагинов, указать имя в `app.yaml: converter`.
 
 - **Замена чанкинга (Chunker)**
-
   - Совместимость: формирование последовательности `Chunk` с уникальным `chunk_id`, модальностью и полезными метаданными.
   - Действия: реализовать класс, зарегистрировать, выбрать в `app.yaml: chunker`.
 
 - **Замена провайдера эмбеддингов (EmbeddingProvider)**
-
   - Совместимость: корректные dense-векторы; при `use_sparse=true` — разрежённые представления, согласованные с выбранным адаптером VectorDB.
   - Действия: выбрать провайдера и его параметры в `app.yaml: embedding_provider`; при необходимости использовать GPU/батчевание.
 
 - **Замена нормализатора (Normalizer)**
-
   - Совместимость: стабильная нормализация RU/EN без разрушения ключевых сущностей; настраиваемые опции.
   - Действия: выбрать реализацию в `app.yaml: normalizer`.
 
 - **Замена реранкера (Reranker)**
-
   - Совместимость: принимает `RetrievalResult`, сортирует по релевантности, уважает лимит контекста.
   - Действия: выбрать реализацию в `app.yaml: reranker`; учесть производительность (CPU/GPU).
 
 - **Замена поставщика LLM (LLMProvider)**
-
   - Совместимость: асинхронная генерация ответа по строковому prompt, опции могут быть заданы в запросе (`answer_options`).
   - Действия: выбрать реализацию в `app.yaml: llm_provider` (например, Yandex/Sber/OpenRouter) и соответствующие параметры/пресеты.
 
 - **Замена векторной БД (VectorDBAdapter)**
-
   - Совместимость: `upsert()` и `hybrid_search()`; единый план запроса (dense/sparse/weights/fusion/filters) из `rag/api/schemas.py`.
   - Действия: выбрать адаптер в `app.yaml: vector_db` (`qdrant`/`infinity`), задать схему/коллекцию; при миграции выполнить реиндексацию при несовместимости payload.
 
 - **Замена API-обвязки и основного бэкенда**
-
   - Контракты REST стабильны на уровне `rag` (`/upload`, `/jobs/{id}`, `/search`, `/answer`), что позволяет заменить Laravel на другой бекенд без изменения RAG.
   - Рекомендуется S2S-аутентификация (JWT/JWKS) и единая входная точка через Nginx.
 
 - **Изоляция воркеров и независимое масштабирование**
-
   - Все стадии связаны через Redis Streams и обмениваются сообщениями с `job_id` и ссылками на артефакты, что позволяет заменять/масштабировать роли по отдельности.
 
 - **Совместимость данных между стадиями**
-
   - Минимальные требования: сериализуемый `NormalizedDocument`; `Chunk` с текстом, модальностью и метаданными; `EmbeddedChunk` с dense и, при необходимости, sparse-векторами; унифицированный `RetrievalResult`.
 
 - **Управление конфигурацией и версиями**
-
   - Переключения выполняются через `app.yaml` и переменные `RAG_*`. Контракты SPI/REST — семантическая версияция; ломающие изменения — как мажорные.
 
 - **Проверка качества и регрессии**
