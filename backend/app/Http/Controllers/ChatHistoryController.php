@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Facades\RAG;
+use App\Facades\Yandex;
 use App\Http\Requests\SendMessageRequest;
 use App\Http\Requests\ClearChatHistoryRequest;
 use App\Http\Requests\GetChatContextRequest;
@@ -15,9 +16,11 @@ use App\Repositories\UserRepository;
 use App\Repositories\ChatHistoryRepository;
 use App\Services\AiUsageService;
 use App\Support\AiUsage;
+use App\Services\AudioConverterService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 class ChatHistoryController extends Controller
 {
@@ -25,6 +28,7 @@ class ChatHistoryController extends Controller
         private UserRepository $userRepository,
         private ChatHistoryRepository $chatHistoryRepository,
         private AiUsageService $aiUsageService,
+        private AudioConverterService $audioConverter,
     ) {}
 
     public function sendMessage(SendMessageRequest $request): JsonResponse | NotExistsResponse
@@ -257,5 +261,234 @@ class ChatHistoryController extends Controller
             ]
         ]);
     }
+
+    public function transcribe(int $id): ChatHistoryResource | NotExistsResponse | JsonResponse
+    {
+        $chatHistory = $this->chatHistoryRepository->getMessageById($id);
+
+        if (!$chatHistory) {
+            return new NotExistsResponse('Сообщение не найдено');
+        }
+
+        // Проверяем, что это голосовое сообщение
+        if ($chatHistory->message_type !== 'voice') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Это не голосовое сообщение'
+            ], 400);
+        }
+
+        // Получаем путь к аудио файлу из metadata
+        $audioPath = $chatHistory->metadata['audio_path'] ?? null;
+
+        if (!$audioPath) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Путь к аудио файлу не найден'
+            ], 400);
+        }
+
+        // Проверяем существование файла перед транскрибацией
+        // Используем диск 'audio', который настроен на storage/app/audio
+        $fullPath = Storage::disk('audio')->path($audioPath);
+        if (!file_exists($fullPath)) {
+            Log::error('Audio file not found before transcription', [
+                'chat_history_id' => $id,
+                'audio_path' => $audioPath,
+                'full_path' => $fullPath,
+                'exists' => file_exists($fullPath),
+            ]);
+            
+            return response()->json([
+                'success' => false,
+                'message' => "Аудио файл не найден: {$audioPath}"
+            ], 404);
+        }
+
+        // Валидируем OGG файл перед транскрибацией
+        if (!$this->audioConverter->validateOggFile($fullPath)) {
+            Log::warning('Audio file is not a valid OGG format, attempting to reconvert', [
+                'chat_history_id' => $id,
+                'audio_path' => $audioPath,
+                'full_path' => $fullPath,
+            ]);
+
+            // Пытаемся переконвертировать файл (принудительно, даже если он имеет расширение .ogg)
+            Log::info('Attempting to force reconvert audio file', [
+                'chat_history_id' => $id,
+                'audio_path' => $audioPath,
+                'full_path' => $fullPath,
+                'file_exists' => file_exists($fullPath),
+                'file_size_before' => file_exists($fullPath) ? filesize($fullPath) : 0,
+                'is_readable' => file_exists($fullPath) ? is_readable($fullPath) : false,
+                'mime_type' => file_exists($fullPath) ? mime_content_type($fullPath) : null,
+            ]);
+            
+            // Проверяем, что файл читаемый
+            if (!is_readable($fullPath)) {
+                Log::error('Audio file is not readable', [
+                    'chat_history_id' => $id,
+                    'audio_path' => $audioPath,
+                    'full_path' => $fullPath,
+                    'permissions' => file_exists($fullPath) ? substr(sprintf('%o', fileperms($fullPath)), -4) : null,
+                ]);
+                
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Аудио файл недоступен для чтения. Проверьте права доступа к файлу.'
+                ], 400);
+            }
+            
+            // Проверяем доступность FFmpeg ПЕРЕД попыткой конвертации
+            $ffmpegPath = $this->audioConverter->getFfmpegPath();
+            if (!$ffmpegPath) {
+                Log::error('FFmpeg is not available before conversion attempt', [
+                    'chat_history_id' => $id,
+                    'audio_path' => $audioPath,
+                    'disabled_functions' => ini_get('disable_functions'),
+                ]);
+                
+                return response()->json([
+                    'success' => false,
+                    'message' => 'FFmpeg недоступен на сервере. Обратитесь к администратору.'
+                ], 500);
+            }
+            
+            Log::info('FFmpeg is available, proceeding with conversion', [
+                'chat_history_id' => $id,
+                'ffmpeg_path' => $ffmpegPath,
+            ]);
+            
+            $reconvertedPath = $this->audioConverter->convertToOgg($fullPath, $audioPath, true);
+            
+            if (!$reconvertedPath) {
+                Log::error('Failed to reconvert audio file', [
+                    'chat_history_id' => $id,
+                    'audio_path' => $audioPath,
+                    'full_path' => $fullPath,
+                    'file_exists' => file_exists($fullPath),
+                    'file_size' => file_exists($fullPath) ? filesize($fullPath) : 0,
+                    'mime_type' => file_exists($fullPath) ? mime_content_type($fullPath) : null,
+                    'ffmpeg_path' => $ffmpegPath,
+                ]);
+                
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Не удалось конвертировать аудио файл в формат OGG. Файл поврежден или имеет неподдерживаемый формат. Проверьте логи сервера для деталей.'
+                ], 400);
+            }
+
+            // Обновляем путь (может быть тот же, но файл был перезаписан)
+            $audioPath = $reconvertedPath;
+            $fullPath = Storage::disk('audio')->path($audioPath);
+            
+            // Обновляем metadata с путем (даже если он не изменился, файл был переконвертирован)
+            $metadata = $chatHistory->metadata ?? [];
+            $metadata['audio_path'] = $audioPath;
+            $chatHistory->update(['metadata' => $metadata]);
+            
+            Log::info('Audio file reconverted, checking validation', [
+                'chat_history_id' => $id,
+                'audio_path' => $audioPath,
+                'full_path' => $fullPath,
+                'file_exists' => file_exists($fullPath),
+                'file_size_after' => file_exists($fullPath) ? filesize($fullPath) : 0,
+            ]);
+
+            // Проверяем еще раз после конвертации
+            if (!$this->audioConverter->validateOggFile($fullPath)) {
+                Log::error('Audio file is still not valid OGG after reconversion', [
+                    'chat_history_id' => $id,
+                    'audio_path' => $audioPath,
+                ]);
+                
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Не удалось создать корректный OGG файл. Пожалуйста, попробуйте загрузить файл заново.'
+                ], 400);
+            }
+
+            Log::info('Audio file successfully reconverted to valid OGG', [
+                'chat_history_id' => $id,
+                'audio_path' => $audioPath,
+            ]);
+        }
+
+        Log::info('Starting transcription', [
+            'chat_history_id' => $id,
+            'audio_path' => $audioPath,
+            'full_path' => $fullPath,
+            'file_size' => filesize($fullPath),
+            'file_exists' => file_exists($fullPath),
+        ]);
+
+        // Выполняем транскрибацию
+        // audioPath должен быть в формате "userId/filename.webm" для Python-сервиса
+        $transcribeResult = Yandex::transcribe($audioPath);
+        
+        Log::info('Transcription service response', [
+            'chat_history_id' => $id,
+            'audio_path' => $audioPath,
+            'success' => $transcribeResult['success'] ?? false,
+            'error' => $transcribeResult['error'] ?? null,
+        ]);
+        $transcription = $transcribeResult['text'] ?? '';
+
+        Log::info('Manual audio transcription', [
+            'chat_history_id' => $id,
+            'audio_path' => $audioPath,
+            'success' => $transcribeResult['success'] ?? false,
+            'transcription' => $transcription,
+        ]);
+
+        // Обновляем metadata с результатами транскрибации
+        $metadata = $chatHistory->metadata ?? [];
+        $metadata['transcription'] = $transcription;
+        $metadata['transcription_success'] = $transcribeResult['success'] ?? false;
+        $metadata['transcription_error'] = $transcribeResult['error'] ?? null;
+
+        // Обновляем user_message если транскрибация успешна
+        $botResponse = '';
+        if ($transcribeResult['success'] && $transcription) {
+            // Получаем ответ от RAG на транскрибированный текст
+            Log::info('Getting RAG answer for transcription', [
+                'chat_history_id' => $id,
+                'transcription' => $transcription,
+            ]);
+            
+            $ragResult = RAG::answerSync($transcription);
+            $botResponse = $ragResult['answer'] ?? '';
+            
+            Log::info('RAG answer received', [
+                'chat_history_id' => $id,
+                'bot_response_length' => strlen($botResponse),
+            ]);
+            
+            $chatHistory->update([
+                'user_message' => $transcription,
+                'bot_response' => $botResponse,
+                'metadata' => $metadata,
+            ]);
+        } else {
+            // Обновляем только metadata (но транскрипция все равно там есть)
+            $chatHistory->update([
+                'metadata' => $metadata,
+            ]);
+        }
+
+        // Обновляем модель из БД
+        $chatHistory->refresh();
+
+        Log::info('Transcription completed', [
+            'chat_history_id' => $id,
+            'user_message' => $chatHistory->user_message,
+            'bot_response' => $chatHistory->bot_response,
+            'metadata_transcription' => $chatHistory->metadata['transcription'] ?? null,
+            'transcription_success' => $transcribeResult['success'] ?? false,
+        ]);
+
+        return new ChatHistoryResource($chatHistory);
+    }
+
 
 }

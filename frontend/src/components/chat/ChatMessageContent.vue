@@ -159,6 +159,49 @@ const finishAnimation = () => {
   }
 }
 
+const handleContentClick = async (event) => {
+  const copyBtn = event.target.closest('.copy-code-btn')
+  if (!copyBtn) return
+
+  const container = copyBtn.closest('.code-block-container')
+  const codeElement = container?.querySelector('code')
+  
+  if (codeElement) {
+    const textToCopy = codeElement.innerText
+    
+    try {
+      // Пытаемся использовать современный API
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(textToCopy)
+      } else {
+        // Fallback для небезопасных соединений (HTTP)
+        const textArea = document.createElement('textarea')
+        textArea.value = textToCopy
+        textArea.style.position = 'fixed'
+        textArea.style.left = '-9999px'
+        textArea.style.top = '0'
+        document.body.appendChild(textArea)
+        textArea.focus()
+        textArea.select()
+        document.execCommand('copy')
+        textArea.remove()
+      }
+      
+      // Визуальный фидбек
+      const originalText = copyBtn.innerHTML
+      copyBtn.innerHTML = 'Copied!'
+      copyBtn.classList.add('copied')
+      
+      setTimeout(() => {
+        copyBtn.innerHTML = originalText
+        copyBtn.classList.remove('copied')
+      }, 2000)
+    } catch (err) {
+      console.error('Failed to copy: ', err)
+    }
+  }
+}
+
 const resetAnimation = () => {
   isAnimating.value = false
 }
@@ -200,7 +243,8 @@ watch(() => [props.content, shouldAnimate.value], updateContent, {
       v-else
       ref="containerRef"
       class="markdown-content"
-      v-html="processedContent" />
+      v-html="processedContent"
+      @click="handleContentClick" />
 
     <Divider
       v-if="content && type !== 'user'"
@@ -237,19 +281,73 @@ watch(() => [props.content, shouldAnimate.value], updateContent, {
   font-family: monospace;
   font-size: 0.875em;
 }
-.markdown-content :deep(pre) {
-  background-color: var(--surface-900, #111827);
-  color: var(--surface-0, #ffffff);
-  padding: 1rem;
-  border-radius: 0.5rem;
-  overflow-x: auto;
-  margin-bottom: 1em;
-}
 .markdown-content :deep(pre code) {
   background-color: transparent;
   padding: 0;
   color: inherit;
   font-size: 0.875em;
+}
+
+/* Стили для контейнера кода с заголовком */
+.markdown-content :deep(.code-block-container) {
+  background-color: var(--surface-50, #f9fafb);
+  border-radius: 0.5rem;
+  margin-bottom: 1rem;
+  overflow: hidden;
+  border: 1px solid var(--surface-200, #e5e7eb);
+}
+
+.markdown-content :deep(.code-block-header) {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.5rem 1rem;
+  background-color: var(--surface-100, #f3f4f6);
+  border-bottom: 1px solid var(--surface-200, #e5e7eb);
+  font-family: sans-serif;
+  font-size: 0.75rem;
+  color: var(--surface-500, #6b7280);
+  text-transform: lowercase;
+}
+
+.markdown-content :deep(.code-block-lang) {
+  font-weight: 600;
+}
+
+.markdown-content :deep(.copy-code-btn) {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-size: 0.75rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.25rem;
+  transition: all 0.2s;
+}
+
+.markdown-content :deep(.copy-code-btn:hover) {
+  background-color: var(--surface-200, #e5e7eb);
+  color: var(--surface-900, #111827);
+}
+
+.markdown-content :deep(.copy-code-btn.copied) {
+  color: #059669; /* Emerald-600 */
+}
+
+.markdown-content :deep(pre) {
+  margin: 0;
+  padding: 1rem;
+  background-color: transparent;
+  border-radius: 0;
+  overflow-x: auto;
+}
+
+.markdown-content :deep(.hljs) {
+  background: transparent;
+  color: #24292e; /* Цвет текста для github light */
 }
 .markdown-content :deep(ul),
 .markdown-content :deep(ol) {

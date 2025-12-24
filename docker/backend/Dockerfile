@@ -62,7 +62,8 @@ RUN apk add --no-cache \
     libxml2 \
     libzip \
     icu-libs \
-    libffi
+    libffi \
+    ffmpeg
 
 # UID/GID для пользователя приложения (сопоставляется с UID/GID хоста)
 ARG APP_UID=1000

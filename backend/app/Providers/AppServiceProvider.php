@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\Document;
 use App\Services\AiUsageService;
+use App\Services\AudioConverterService;
 use App\Services\RAGService;
 use App\Services\YandexService;
 use App\Observers\DocumentObserver;
@@ -26,6 +27,10 @@ class AppServiceProvider extends ServiceProvider
 
         $this->app->singleton('yandex.service', function ($app) {
             return new YandexService($app->make(AiUsageService::class));
+        });
+
+        $this->app->singleton(AudioConverterService::class, function ($app) {
+            return new AudioConverterService();
         });
     }
 

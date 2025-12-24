@@ -34,6 +34,18 @@ export const apiGetDocuments = async (params) => {
   return await api.get('/api/documents', { params })
 }
 
+export const apiTranscribeMessage = async (messageId) => {
+  return await api.post(`/api/chat/transcribe/${messageId}`)
+}
+
+export const apiUploadAudio = async (formData) => {
+  return await api.post('/api/audio/upload', formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  })
+}
+
 // ----------------------------------------------------------------------------
 // Axios interceptors
 // ----------------------------------------------------------------------------

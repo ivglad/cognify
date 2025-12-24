@@ -1,10 +1,29 @@
 import { marked } from 'marked'
+import hljs from 'highlight.js/lib/common'
+import 'highlight.js/styles/github.css'
 
 const renderer = {
   link({ href, title, tokens }) {
     const text = this.parser.parseInline(tokens)
     const titleAttr = title ? ` title="${title}"` : ''
     return `<a href="${href}"${titleAttr} target="_blank" rel="noopener noreferrer">${text}</a>`
+  },
+  code({ text, lang }) {
+    const validLanguage = hljs.getLanguage(lang) ? lang : 'plaintext'
+    const highlightedCode = hljs.highlight(text, { language: validLanguage }).value
+
+    return `
+      <div class="code-block-container" data-lang="${validLanguage}">
+        <div class="code-block-header">
+          <span class="code-block-lang">${validLanguage}</span>
+          <button class="copy-code-btn" type="button">
+            <span class="copy-icon"></span>
+            Copy
+          </button>
+        </div>
+        <pre><code class="hljs language-${validLanguage}">${highlightedCode}</code></pre>
+      </div>
+    `
   },
 }
 

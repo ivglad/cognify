@@ -64,7 +64,22 @@ useResizeObserver(messagesChildContainer, (entries) => {
 
 // Функция для поиска соответствующего ответа бота для пользовательского сообщения
 const getBotResponseForUser = (userMessage, userIndex) => {
-  // Ищем следующее сообщение бота после пользовательского
+  // Сначала проверяем replies (для данных из API)
+  if (userMessage.replies && userMessage.replies.length > 0) {
+    const botReply = userMessage.replies.find((reply) => reply.type === 'bot')
+    if (botReply) {
+      // Добавляем нужные поля для ChatMessageSeparator
+      return {
+        ...botReply,
+        status: 'replied',
+        isLoading: false,
+        loadingText: 'Вот что я нашёл по этому вопросу',
+        context_documents: botReply.context_documents || [],
+      }
+    }
+  }
+  
+  // Ищем следующее сообщение бота после пользовательского (для локально созданных сообщений)
   const nextBotMessage = props.messages
     .slice(userIndex + 1)
     .find((msg) => msg.type === 'bot')
@@ -72,6 +87,7 @@ const getBotResponseForUser = (userMessage, userIndex) => {
   if (nextBotMessage) {
     return nextBotMessage
   }
+  
   // Если нет ответа бота, создаем объект с состоянием загрузки
   return {
     isLoading: true,
@@ -124,7 +140,7 @@ onMounted(() => {
               :class="{ 'mb-8 last:mb-4': message.type !== 'user' }" />
 
             <ChatMessageSeparator
-              v-if="message.type === 'user'"
+              v-if="message.type === 'user' || message.type === 'voice'"
               :message="getBotResponseForUser(message, index)"
               :data-separator-id="message.id" />
           </template>
