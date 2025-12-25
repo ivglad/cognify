@@ -59,11 +59,11 @@ class RoleForm
         if ($user?->is_super_admin) {
             if ($selectedTenantId) {
                 return $query->where(function ($q) use ($selectedTenantId) {
-                    $q->where('tenant_id', $selectedTenantId)
-                      ->orWhereNull('tenant_id');
+                    $q->where($q->qualifyColumn('tenant_id'), $selectedTenantId)
+                      ->orWhereNull($q->qualifyColumn('tenant_id'));
                 });
             }
-            return $query->whereNull('tenant_id');
+            return $query->whereNull($query->qualifyColumn('tenant_id'));
         }
 
         // Обычный админ: только его tenant или глобальные

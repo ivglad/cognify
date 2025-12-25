@@ -82,12 +82,12 @@ class UserForm
         if ($user?->is_super_admin) {
             if ($selectedTenantId) {
                 return $query->where(function ($q) use ($selectedTenantId) {
-                    $q->where('tenant_id', $selectedTenantId)
-                      ->orWhereNull('tenant_id');
+                    $q->where($q->qualifyColumn('tenant_id'), $selectedTenantId)
+                      ->orWhereNull($q->qualifyColumn('tenant_id'));
                 });
             }
-            // Если тенант не выбран, показываем только глобальные роли (или все? обычно глобальные)
-            return $query->whereNull('tenant_id');
+            // Если тенант не выбран, показываем только глобальные роли
+            return $query->whereNull($query->qualifyColumn('tenant_id'));
         }
 
         // Обычный админ видит только роли своего tenant'а или глобальные
