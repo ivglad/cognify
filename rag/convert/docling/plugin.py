@@ -25,6 +25,7 @@ from docling_core.types.doc import PictureItem, TableItem
 from .excel_enhancer import enhance_excel_tables
 from core.interfaces import Converter
 from utils.page_size import extract_page_size
+from utils.file_size import mb_to_bytes, BYTES_IN_MB
 from core.types import DocumentSource, NormalizedDocument
 
 
@@ -46,11 +47,16 @@ class DoclingConverterPlugin(Converter):
         """Сохраняет переданные опции, рассчитывает лимиты и создаёт Docling-конвертер."""
         self._options = dict(options or {})
         self._max_pages = int(self._options.get("max_pages", 10_000))
-        self._max_file_size = int(self._options.get("max_file_size", 4 * 1024 * 1024 * 1024))
+        self._max_file_size = self._resolve_max_file_size()
         self._min_mean_grade = (str(self._options.get("min_mean_grade") or "").strip() or None)
         self._min_low_grade = (str(self._options.get("min_low_grade") or "").strip() or None)
 
         self._converter = self._build_converter()
+
+    def _resolve_max_file_size(self) -> int:
+        """Вычисляет максимальный размер файла в байтах из max_file_size_mb."""
+        default_size = 30 * BYTES_IN_MB
+        return mb_to_bytes(self._options.get("max_file_size_mb"), default=default_size)
 
     def _build_converter(self) -> DocumentConverter:
         """Создает Docling-конвертер и привязывает набор настроек форматов."""

@@ -2,7 +2,7 @@
 converter:
   name: docling
   max_pages: 1000 # Макс. страниц; 1000+ для больших томов
-  max_file_size: 104857600 # 100 МБ; 100–200 МБ типично
+  max_file_size_mb: ${oc.env:RAG_UPLOAD_MAX_SIZE_MB,30} # Макс. размер файла в МБ; из env RAG_UPLOAD_MAX_SIZE_MB
   min_mean_grade: FAIR # POOR | FAIR | GOOD | EXCELLENT
   min_low_grade: POOR # POOR | FAIR | GOOD | EXCELLENT
   generate_page_images: true
