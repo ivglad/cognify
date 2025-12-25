@@ -126,21 +126,15 @@ restart: ## Перезапуск контейнеров
 DOCKER_COMPOSE_PROD = $(DOCKER_COMPOSE) -f docker-compose.prod.yml
 ARTISAN_PROD = $(DOCKER_COMPOSE_PROD) exec --user app:app backend php artisan
 
-.PHONY: init-tenants-dir
-init-tenants-dir: ## Создание структуры директорий для per-tenant данных
-	@echo "Создание структуры директорий для тенантов..."
-	@. ./.env 2>/dev/null || true; \
-	DATA_ROOT=$${DATA_ROOT:-/docwise}; \
-	echo "Корневая директория: $$DATA_ROOT"; \
-	sudo mkdir -p "$$DATA_ROOT/tenants"; \
-	sudo chown -R $$(id -u):$$(id -g) "$$DATA_ROOT"; \
-	chmod 755 "$$DATA_ROOT" "$$DATA_ROOT/tenants"; \
-	echo "$(COLOR_SUCCESS)✅ Структура создана: $$DATA_ROOT/tenants$(COLOR_RESET)"
+# Директория для бэкапов
+BACKUP_DIR ?= ./backups
+
+# Имя проекта для формирования имён volumes (по умолчанию берётся из имени директории)
+COMPOSE_PROJECT ?= $(shell basename $(CURDIR))
 
 .PHONY: init-prod
 init-prod: ## Полная инициализация prod-окружения (build + up + миграции + сиды)
 	@echo "Полная инициализация prod-окружения..."
-	@$(MAKE) init-tenants-dir
 	@$(MAKE) build-prod
 	@$(MAKE) up-prod
 	@sleep 10
@@ -250,3 +244,89 @@ backend-key: ## Генерация APP_KEY приложения
 	@$(call REQUIRE_SERVICE,backend)
 	@echo "Генерация APP_KEY..."
 	@$(ARTISAN) key:generate --force
+
+# =============================================================================
+# Бэкап и восстановление (production)
+# =============================================================================
+
+.PHONY: backup-db-prod
+backup-db-prod: ## Бэкап PostgreSQL базы данных (prod)
+	@$(call REQUIRE_SERVICE_PROD,db)
+	@mkdir -p $(BACKUP_DIR)
+	@echo "Создание бэкапа PostgreSQL..."
+	@$(DOCKER_COMPOSE_PROD) exec -T db sh -c 'pg_dump -U "$$POSTGRES_USER" "$$POSTGRES_DB"' \
+		| gzip > $(BACKUP_DIR)/db_$$(date +%Y%m%d_%H%M%S).sql.gz
+	@echo "$(COLOR_SUCCESS)✅ Бэкап БД создан: $(BACKUP_DIR)/db_*.sql.gz$(COLOR_RESET)"
+
+.PHONY: backup-tenants-prod
+backup-tenants-prod: ## Бэкап данных тенантов (prod)
+	@mkdir -p $(BACKUP_DIR)
+	@echo "Создание бэкапа данных тенантов..."
+	@docker run --rm \
+		-v $(COMPOSE_PROJECT)_tenant_data:/data:ro \
+		-v $(PWD)/$(BACKUP_DIR):/backup \
+		alpine tar czf /backup/tenants_$$(date +%Y%m%d_%H%M%S).tar.gz -C /data .
+	@echo "$(COLOR_SUCCESS)✅ Бэкап тенантов создан: $(BACKUP_DIR)/tenants_*.tar.gz$(COLOR_RESET)"
+
+.PHONY: backup-qdrant-prod
+backup-qdrant-prod: ## Бэкап векторной базы Qdrant (prod)
+	@mkdir -p $(BACKUP_DIR)
+	@echo "Создание бэкапа Qdrant..."
+	@docker run --rm \
+		-v $(COMPOSE_PROJECT)_qdrant_data:/data:ro \
+		-v $(PWD)/$(BACKUP_DIR):/backup \
+		alpine tar czf /backup/qdrant_$$(date +%Y%m%d_%H%M%S).tar.gz -C /data .
+	@echo "$(COLOR_SUCCESS)✅ Бэкап Qdrant создан: $(BACKUP_DIR)/qdrant_*.tar.gz$(COLOR_RESET)"
+
+.PHONY: backup-prod
+backup-prod: ## Полный бэкап всех данных (prod)
+	@echo "$(COLOR_INFO)Создание полного бэкапа...$(COLOR_RESET)"
+	@$(MAKE) backup-db-prod
+	@$(MAKE) backup-tenants-prod
+	@$(MAKE) backup-qdrant-prod
+	@echo "$(COLOR_SUCCESS)✅ Полный бэкап завершён$(COLOR_RESET)"
+	@ls -lh $(BACKUP_DIR)/*.gz 2>/dev/null | tail -10
+
+.PHONY: restore-tenants-prod
+restore-tenants-prod: ## Восстановление данных тенантов из бэкапа (BACKUP_FILE=имя_файла.tar.gz)
+	@if [ -z "$(BACKUP_FILE)" ]; then \
+		echo "$(COLOR_ERROR)❌ Укажите BACKUP_FILE=имя_архива.tar.gz$(COLOR_RESET)"; \
+		echo "$(COLOR_INFO)Доступные бэкапы:$(COLOR_RESET)"; \
+		ls -lh $(BACKUP_DIR)/tenants_*.tar.gz 2>/dev/null || echo "  Бэкапы не найдены"; \
+		exit 1; \
+	fi
+	@echo "$(COLOR_WARNING)⚠️  Восстановление перезапишет текущие данные тенантов!$(COLOR_RESET)"
+	@read -p "Продолжить? [y/N] " confirm && [ "$$confirm" = "y" ] || exit 1
+	@echo "Восстановление из $(BACKUP_FILE)..."
+	@docker run --rm \
+		-v $(COMPOSE_PROJECT)_tenant_data:/data \
+		-v $(PWD)/$(BACKUP_DIR):/backup:ro \
+		alpine sh -c "rm -rf /data/* && tar xzf /backup/$(BACKUP_FILE) -C /data"
+	@echo "$(COLOR_SUCCESS)✅ Данные тенантов восстановлены$(COLOR_RESET)"
+
+.PHONY: restore-db-prod
+restore-db-prod: ## Восстановление БД из бэкапа (BACKUP_FILE=имя_файла.sql.gz)
+	@$(call REQUIRE_SERVICE_PROD,db)
+	@if [ -z "$(BACKUP_FILE)" ]; then \
+		echo "$(COLOR_ERROR)❌ Укажите BACKUP_FILE=имя_архива.sql.gz$(COLOR_RESET)"; \
+		echo "$(COLOR_INFO)Доступные бэкапы:$(COLOR_RESET)"; \
+		ls -lh $(BACKUP_DIR)/db_*.sql.gz 2>/dev/null || echo "  Бэкапы не найдены"; \
+		exit 1; \
+	fi
+	@echo "$(COLOR_WARNING)⚠️  Восстановление перезапишет текущую базу данных!$(COLOR_RESET)"
+	@read -p "Продолжить? [y/N] " confirm && [ "$$confirm" = "y" ] || exit 1
+	@echo "Восстановление из $(BACKUP_FILE)..."
+	@gunzip -c $(BACKUP_DIR)/$(BACKUP_FILE) | $(DOCKER_COMPOSE_PROD) exec -T db sh -c 'psql -U "$$POSTGRES_USER" "$$POSTGRES_DB"'
+	@echo "$(COLOR_SUCCESS)✅ База данных восстановлена$(COLOR_RESET)"
+
+.PHONY: volumes-list-prod
+volumes-list-prod: ## Список и размер volumes (prod)
+	@echo "$(COLOR_INFO)Docker volumes для проекта $(COMPOSE_PROJECT):$(COLOR_RESET)"
+	@docker volume ls --filter "name=$(COMPOSE_PROJECT)" --format "table {{.Name}}\t{{.Driver}}"
+	@echo ""
+	@echo "$(COLOR_INFO)Размеры данных:$(COLOR_RESET)"
+	@for vol in $$(docker volume ls --filter "name=$(COMPOSE_PROJECT)" -q); do \
+		size=$$(docker run --rm -v $$vol:/data alpine sh -c "du -sh /data 2>/dev/null | cut -f1" || echo "N/A"); \
+		printf "  %-50s %s\n" "$$vol" "$$size"; \
+	done
+
