@@ -43,9 +43,9 @@ class DocumentForm
                     ->required()
                     ->disk('documents')
                     ->collection('documents')
-                    ->rules(['file', 'mimes:pdf,doc,docx,xls,xlsx,ppt,pptx,txt,md,csv', 'max:51200'])
-                    ->maxSize(51200)
-                    ->helperText('Поддерживаемые форматы: PDF, DOCX, XLSX, PPT, PPTX, TXT, MD, CSV (макс. 50 МБ)')
+                    ->rules(['file', 'mimes:pdf,docx,pptx,xlsx,html,htm,md,adoc,asciidoc,csv,png,jpg,jpeg,tiff,tif,bmp,webp,vtt,xml'])
+                    ->maxSize((int) env('UPLOAD_MAX_SIZE_MB', 30) * 1024) // env в килобайтах
+                    ->helperText('Поддерживаемые форматы: PDF, DOCX, PPTX, XLSX, HTML, MD, AsciiDoc, CSV, изображения (PNG, JPEG, TIFF, BMP, WEBP), VTT, XML. Макс. ' . env('UPLOAD_MAX_SIZE_MB', 30) . ' МБ')
                     ->live()
                     ->afterStateUpdated(function ($state, $set, $get) {
                         // Автозаполнение названия

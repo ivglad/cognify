@@ -12,9 +12,10 @@ mkdir -p \
   bootstrap/cache \
   vendor
 
-# Инициализируем public из встроенного шаблона, если volume пустой
-if [ -d /opt/backend_public ] && [ ! -f public/index.php ]; then
-  cp -a /opt/backend_public/. public/
+# Синхронизируем public из встроенного шаблона в volume
+# (обновляем только новые/изменённые файлы при каждом запуске)
+if [ -d /opt/backend_public ]; then
+  cp -a -u /opt/backend_public/. public/
 fi
 
 # Назначаем владельца app для рабочих директорий

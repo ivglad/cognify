@@ -25,6 +25,7 @@ from docling_core.types.doc import PictureItem, TableItem
 from .excel_enhancer import enhance_excel_tables
 from core.interfaces import Converter
 from utils.page_size import extract_page_size
+from utils.file_size import mb_to_bytes, BYTES_IN_MB
 from core.types import DocumentSource, NormalizedDocument
 
 
@@ -46,11 +47,16 @@ class DoclingConverterPlugin(Converter):
         """Сохраняет переданные опции, рассчитывает лимиты и создаёт Docling-конвертер."""
         self._options = dict(options or {})
         self._max_pages = int(self._options.get("max_pages", 10_000))
-        self._max_file_size = int(self._options.get("max_file_size", 4 * 1024 * 1024 * 1024))
+        self._max_file_size = self._resolve_max_file_size()
         self._min_mean_grade = (str(self._options.get("min_mean_grade") or "").strip() or None)
         self._min_low_grade = (str(self._options.get("min_low_grade") or "").strip() or None)
 
         self._converter = self._build_converter()
+
+    def _resolve_max_file_size(self) -> int:
+        """Вычисляет максимальный размер файла в байтах из max_file_size_mb."""
+        default_size = 30 * BYTES_IN_MB
+        return mb_to_bytes(self._options.get("max_file_size_mb"), default=default_size)
 
     def _build_converter(self) -> DocumentConverter:
         """Создает Docling-конвертер и привязывает набор настроек форматов."""
@@ -506,6 +512,95 @@ class DoclingConverterPlugin(Converter):
         """Извлекает размер из объекта."""
         return extract_page_size(size)
 
+    # Паттерны критических ошибок, при которых конвертация должна быть прервана
+    _CRITICAL_ERROR_PATTERNS: tuple[str, ...] = (
+        "Failed to allocate memory",  # Нехватка памяти ONNX/CUDA
+        "ONNXRuntimeError",  # Критические ошибки инференса моделей
+        "RUNTIME_EXCEPTION",  # Runtime исключения ONNX
+        "out of memory",  # Общие ошибки памяти
+        "CUDA error",  # Ошибки CUDA
+    )
+
+    def _extract_critical_errors(self, result: ConversionResult) -> list[str]:
+        """Извлекает критические ошибки из результата конвертации.
+        
+        Проверяет массив ошибок Docling на наличие критических паттернов,
+        которые указывают на невозможность корректной обработки документа.
+        """
+        if not result.errors:
+            return []
+
+        critical_errors: list[str] = []
+        for error in result.errors:
+            message = getattr(error, "error_message", str(error))
+            # Проверяем наличие критических паттернов в сообщении об ошибке
+            for pattern in self._CRITICAL_ERROR_PATTERNS:
+                if pattern.lower() in message.lower():
+                    critical_errors.append(message)
+                    break
+        
+        return critical_errors
+
+    def _validate_conversion_result(
+        self,
+        result: ConversionResult,
+        source: DocumentSource,
+    ) -> None:
+        """Валидирует результат конвертации на критические ошибки и неуспешные статусы.
+        
+        Выбрасывает исключение если:
+        - Обнаружены критические ошибки в result.errors
+        - Статус конвертации FAILURE или PARTIAL_SUCCESS
+        """
+        # Импортируем ConversionStatus для проверки статуса
+        from docling.datamodel.base_models import ConversionStatus
+        
+        # Проверка статуса конвертации
+        failed_statuses = {ConversionStatus.FAILURE, ConversionStatus.PARTIAL_SUCCESS}
+        if result.status in failed_statuses:
+            error_messages = [getattr(e, "error_message", str(e)) for e in (result.errors or [])]
+            summary = "; ".join(msg[:200] for msg in error_messages[:3]) if error_messages else "нет деталей"
+            
+            logger.error(
+                "Конвертация завершилась с ошибкой: tenant_id={tenant_id} document_id={document_id} "
+                "status={status} errors={errors}",
+                tenant_id=source.tenant_id,
+                document_id=source.document_id,
+                status=result.status.value,
+                errors=summary,
+            )
+            raise RuntimeError(
+                f"Конвертация документа завершилась неуспешно: status={result.status.value}, errors={summary}"
+            )
+        
+        # Проверка критических ошибок в result.errors
+        critical_errors = self._extract_critical_errors(result)
+        if not critical_errors:
+            return
+
+        # Логируем детали критических ошибок
+        error_count = len(critical_errors)
+        logger.error(
+            "Критические ошибки конвертации: tenant_id={tenant_id} document_id={document_id} "
+            "errors_count={errors_count}",
+            tenant_id=source.tenant_id,
+            document_id=source.document_id,
+            errors_count=error_count,
+        )
+        for idx, error_msg in enumerate(critical_errors, start=1):
+            logger.error(
+                "Критическая ошибка #{idx}: {error_msg}",
+                idx=idx,
+                error_msg=error_msg[:500],  # Ограничиваем длину сообщения
+            )
+
+        # Формируем сводное сообщение об ошибках
+        summary = "; ".join(err[:200] for err in critical_errors[:3])
+        if error_count > 3:
+            summary += f" (и ещё {error_count - 3} ошибок)"
+        
+        raise RuntimeError(f"Критические ошибки конвертации: {summary}")
+
     def convert(self, source: DocumentSource) -> NormalizedDocument:
         """Конвертирует источник Docling'ом, собирает метаданные и возвращает нормализованный документ."""
         # Основная конвертация через Docling
@@ -516,6 +611,27 @@ class DoclingConverterPlugin(Converter):
             source=source,
             pages=pages_count,
         )
+
+        # Отладочное логирование статуса и ошибок Docling
+        confidence_info = ""
+        if result.confidence:
+            try:
+                confidence_info = f"pages_with_confidence={len(result.confidence.pages)}"
+            except Exception:
+                pass
+        
+        logger.info(
+            "Docling result: status={status} pages_count={pages_count} errors_count={errors_count} "
+            "{confidence_info} errors={errors}",
+            status=result.status.value if result.status else "None",
+            pages_count=len(result.pages) if result.pages else 0,
+            errors_count=len(result.errors) if result.errors else 0,
+            confidence_info=confidence_info,
+            errors=[getattr(e, "error_message", str(e))[:200] for e in (result.errors or [])],
+        )
+
+        # Валидация на критические ошибки (память, ONNX и т.д.)
+        self._validate_conversion_result(result, source)
 
         # Постпроцессинг Excel-таблиц (если это Excel-документ)
         table_context_index = self._post_process_excel(source.uri, result)
