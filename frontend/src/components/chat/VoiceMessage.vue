@@ -353,16 +353,17 @@ const handleTranscribe = async () => {
 }
 
 // Следим за появлением транскрипции из пропсов
+// Сохраняем транскрипцию, но не показываем автоматически - только по нажатию кнопки
 watch(() => props.transcription, (newVal) => {
   if (newVal && newVal.trim()) {
     localTranscription.value = newVal
     isTranscribing.value = false
-    showTranscription.value = true
+    // Не показываем автоматически - пользователь сам решит, когда показать
   } else if (newVal === '') {
-    // Если транскрипция пустая, показываем "Не распознано"
+    // Если транскрипция пустая, сохраняем "Не распознано", но не показываем
     localTranscription.value = 'Не распознано'
     isTranscribing.value = false
-    showTranscription.value = true
+    // Не показываем автоматически
   }
 }, { immediate: true })
 </script>
@@ -388,8 +389,8 @@ watch(() => props.transcription, (newVal) => {
       <button
         class="play-button"
         @click="togglePlay">
-        <i-custom-play v-if="!isPlaying" />
-        <i-custom-pause v-else />
+        <i-custom-play v-if="!isPlaying" class="play-icon" />
+        <i-custom-pause v-else class="pause-icon" />
       </button>
       
       <!-- Волны и информация -->
@@ -467,15 +468,26 @@ watch(() => props.transcription, (newVal) => {
   cursor: pointer;
   transition: all 0.2s;
   flex-shrink: 0;
-  /* transform: rotate(-61.6deg); */
 }
 
-.play-button:hover {
-  opacity: 0.9;
+.play-button :deep(svg) {
+  width: 12px;
+  height: 12px;
 }
 
-.play-button:active {
-  transform: scale(0.95);
+.play-button .play-icon {
+  margin-left: 2px;
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.play-button .pause-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .player-content {

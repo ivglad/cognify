@@ -19,7 +19,7 @@ const getChatIdentityPayload = (user) => {
   }
 
   // user_id is determined by token on backend
-  return {}
+  return {user_id: user.id}
 }
 
 /**

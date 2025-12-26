@@ -100,6 +100,28 @@ const getBotResponseForUser = (userMessage, userIndex) => {
 onMounted(() => {
   enableSmartScroll(toRef(props, 'messages'))
 })
+
+// Отслеживаем появление ответа бота для скролла
+// Считаем количество сообщений с ответами (status: 'replied' или непустые replies)
+const countRepliedMessages = (messages) => {
+  if (!messages) return 0
+  let count = 0
+  for (const m of messages) {
+    if (m.status === 'replied') count++
+    if (m.replies && m.replies.length > 0) count++
+  }
+  return count
+}
+
+watch(
+  () => countRepliedMessages(props.messages),
+  (newCount, oldCount) => {
+    // Если количество ответов увеличилось — скроллим вниз
+    if (newCount > oldCount) {
+      nextTick(scrollToBottom)
+    }
+  }
+)
 </script>
 
 <template>
