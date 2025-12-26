@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import pickle
 import shutil
@@ -246,13 +247,39 @@ class ConvertorStreamWorker(RedisStreamWorker):
 
 
 class ChunkerStreamWorker(RedisStreamWorker):
+    """Воркер для разбиения документа на чанки."""
+    
     def __init__(self) -> None:
         streams = deps.get_stream_settings()
         super().__init__("chunker", streams["converted"], streams["chunked"])
         config_path = self._settings.config_path
         self._worker = ChunkerWorker(config_path)
 
+    def _validate_chunks(self, chunks: list[Chunk], fields: Mapping[str, str]) -> None:
+        """Валидирует результат чанкинга на наличие контента.
+        
+        Выбрасывает исключение если документ не содержит извлекаемого текста,
+        что указывает на проблемы при конвертации (например, ошибка OCR).
+        """
+        if chunks:
+            return
+        
+        tenant_id = fields.get("tenant_id", "")
+        document_id = fields.get("document_id", "")
+        uri = fields.get("uri", "")
+        
+        self._logger.error(
+            "Документ не содержит текстового контента: tenant_id=%s document_id=%s uri=%s",
+            tenant_id, document_id, uri
+        )
+        raise RuntimeError(
+            f"Документ не содержит извлекаемого текста (возможно, ошибка OCR или повреждённый файл): "
+            f"document_id={document_id}"
+        )
+
+
     def process_message(self, message_id: str, fields: Mapping[str, str]) -> Mapping[str, str]:
+        """Обрабатывает сообщение о чанкинге документа."""
         job_id = fields["job_id"]
         lock_key = f"lock:{self._name}:{fields['tenant_id']}:{fields['document_id']}"
         lock_val = message_id
@@ -263,6 +290,10 @@ class ChunkerStreamWorker(RedisStreamWorker):
             norm_path = Path(fields["normalized_path"])  # путь к файлу артефакта
             normalized: NormalizedDocument = _load_pickle(norm_path)
             chunks = list(self._worker.process(normalized))
+            
+            # Валидация: документ должен содержать хотя бы один chunk с текстом
+            self._validate_chunks(chunks, fields)
+            
             jobs.update_job(job_id, "chunked", detail=f"chunks={len(chunks)}")
             chunks_path = _artifact_path(job_id, "chunks.pkl")
             _save_pickle(chunks_path, chunks)
