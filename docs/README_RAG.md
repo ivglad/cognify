@@ -68,7 +68,24 @@ flowchart TB
 
 Загрузка конфигурации выполняется `get_config()` из `rag/config/__init__.py` (импортируется как `from config import get_config`). Профиль подхватывается по переменной `RAG_RUNTIME` (`cpu`/`gpu`) из `rag/config/profiles/`.
 
-### Прогрев моделей
+## Обновление `libs/docling` (форк)
+
+`Docling` подключён как vendored-исходники в `libs/docling` и устанавливается в RAG-образ при сборке (`uv pip install ./libs/docling`, см. `docker/rag/Dockerfile.*`).
+
+В репозитории используется подход **git subtree**.
+
+Обновление до актуального состояния форка:
+
+```bash
+git subtree pull --prefix=libs/docling https://github.com/ivglad/docling.git main --squash
+```
+
+После обновления:
+
+- проверьте версию в `libs/docling/pyproject.toml` (`[project].version`);
+- при необходимости пересоберите RAG-образ (`make build-rag-gpu` или `make build-rag-cpu`).
+
+## Прогрев моделей
 
 - **Prefetch (скачивание в кэш до старта сервисов)**: выполняется в `docker/rag/entrypoint.sh` через `python -m cli.prefetch` (модуль `rag/cli/prefetch.py`). Управляется переменными `PREFETCH_ENABLED` и `PREFETCH_TASKS`.
 - **Warmup (загрузка в память/VRAM)**: выполняется при старте API в lifespan-хуке (`rag/api/__init__.py` вызывает `api.warmup.warmup_all()` из `rag/api/warmup.py`).
