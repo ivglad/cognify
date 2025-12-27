@@ -333,7 +333,7 @@ docker compose logs -f qdrant
 На целевом сервере (prod):
 
 ```bash
-git clone https://github.com/void-environment/docwise.git
+git clone https://gitlab.analyticumplus.ru/analyticum/python/docwise.git
 cd docwise
 ```
 

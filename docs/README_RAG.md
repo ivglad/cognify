@@ -73,18 +73,6 @@ flowchart TB
 - **Prefetch (скачивание в кэш до старта сервисов)**: выполняется в `docker/rag/entrypoint.sh` через `python -m cli.prefetch` (модуль `rag/cli/prefetch.py`). Управляется переменными `PREFETCH_ENABLED` и `PREFETCH_TASKS`.
 - **Warmup (загрузка в память/VRAM)**: выполняется при старте API в lifespan-хуке (`rag/api/__init__.py` вызывает `api.warmup.warmup_all()` из `rag/api/warmup.py`).
 
-## Ограничения текущей версии
-
-- **Векторные адаптеры** — `qdrant` и `infinity` (реестр в `rag/index/__init__.py`).
-- **Эмбеддинги** — `bge_m3` локально в API + `http` в воркерах (реестр в `rag/embed/__init__.py`).
-- **LLM провайдеры** — в текущем коде зарегистрирован `yandex`.
-- **Конвертеры** — `docling` (реестр в `rag/convert/__init__.py`).
-- **Чанкеры** — `docling` (HybridChunker + кастомный merge, реестр в `rag/chunk/__init__.py`).
-- **Нормализаторы** — `default` и `spacy` (реестр в `rag/normalize/__init__.py`).
-- **Реранкеры** — `passthrough` и `bge_onnx` (реестр в `rag/rerank/__init__.py`).
-- **Безопасность** — в RAG API нет аутентификации/авторизации.
-- **Масштабирование** — по умолчанию в рамках Docker Compose; воркеры можно отключать/включать через env (`RUN_API`, `ENABLE_*`).
-
 ## API-слой (`rag/api/`)
 
 - Приложение: `rag/api/__init__.py` — `create_app()` поднимает FastAPI с `root_path` `/api/rag`, liveness `/health`, readiness `/ready` и метрики Prometheus на `/metrics`.
@@ -191,10 +179,6 @@ flowchart TB
   - Формат имени коллекции: `tenant_<tenant_id>__chunks`.
   - Гибридный поиск: объединение результатов путём RRF (внутри адаптера).
   - Параметры: `host`, `port`, `collection`, `dense_dim`, `use_sparse`, `dense_weight`, `sparse_weight`, `fusion`.
-- `infinity` → `InfinityVectorDBAdapter` (`rag/index/infinity.py`)
-  - Табличная схема с полями `tenant_id`, `document_id`, `chunk_id`, `text`, `modality`, `metadata`, `vector`.
-  - Поддержка dense-векторов и текстового поиска.
-  - Параметры: `host`, `port`, `path`, `database`, `table`, `vector_field`, `text_field`, `metadata_field`, `dense_dim`, `metric`, `batch_size`, `rrf_k`.
 
 Общий контракт адаптера (`VectorDBAdapter`): `upsert(embeddings)` и `hybrid_search(query, tenant_id, limit, plan)`.
 
