@@ -24,7 +24,7 @@ _log = logging.getLogger(__name__)
 
 _ModelPathEngines = Literal["onnxruntime", "torch"]
 _ModelPathTypes = Literal[
-    "det_model_path", "cls_model_path", "rec_model_path", "rec_keys_path"
+    "det_model_path", "cls_model_path", "rec_model_path", "rec_keys_path", "font_path"
 ]
 
 
@@ -58,6 +58,10 @@ class RapidOcrModel(BaseOcrModel):
                 "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v2.0.7/paddle/PP-OCRv4/rec/ch_PP-OCRv4_rec_infer/ppocr_keys_v1.txt",
                 "path": "paddle/PP-OCRv4/rec/ch_PP-OCRv4_rec_infer/ppocr_keys_v1.txt",
             },
+            "font_path": {
+                "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.4.0/resources/fonts/FZYTK.TTF",
+                "path": "fonts/FZYTK.TTF",
+            },
         },
         "torch": {
             "det_model_path": {
@@ -75,6 +79,10 @@ class RapidOcrModel(BaseOcrModel):
             "rec_keys_path": {
                 "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.4.0/paddle/PP-OCRv4/rec/ch_PP-OCRv4_rec_infer/ppocr_keys_v1.txt",
                 "path": "paddle/PP-OCRv4/rec/ch_PP-OCRv4_rec_infer/ppocr_keys_v1.txt",
+            },
+            "font_path": {
+                "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.4.0/resources/fonts/FZYTK.TTF",
+                "path": "fonts/FZYTK.TTF",
             },
         },
     }
@@ -110,6 +118,9 @@ class RapidOcrModel(BaseOcrModel):
             use_cuda = str(AcceleratorDevice.CUDA.value).lower() in device
             use_dml = accelerator_options.device == AcceleratorDevice.AUTO
             intra_op_num_threads = accelerator_options.num_threads
+            gpu_id = 0
+            if use_cuda and ":" in device:
+                gpu_id = int(device.split(":")[1])
             _ALIASES = {
                 "onnxruntime": EngineType.ONNXRUNTIME,
                 "openvino": EngineType.OPENVINO,
@@ -122,6 +133,7 @@ class RapidOcrModel(BaseOcrModel):
             cls_model_path = self.options.cls_model_path
             rec_model_path = self.options.rec_model_path
             rec_keys_path = self.options.rec_keys_path
+            font_path = self.options.font_path
             if artifacts_path is not None:
                 det_model_path = (
                     det_model_path
@@ -147,12 +159,19 @@ class RapidOcrModel(BaseOcrModel):
                     / self._model_repo_folder
                     / self._default_models[backend_enum.value]["rec_keys_path"]["path"]
                 )
+                font_path = (
+                    font_path
+                    or artifacts_path
+                    / self._model_repo_folder
+                    / self._default_models[backend_enum.value]["font_path"]["path"]
+                )
 
             for model_path in (
                 rec_keys_path,
                 cls_model_path,
                 rec_model_path,
                 rec_keys_path,
+                font_path,
             ):
                 if model_path is None:
                     continue
@@ -177,13 +196,17 @@ class RapidOcrModel(BaseOcrModel):
                 # Recognition model settings
                 "Rec.model_path": rec_model_path,
                 "Rec.font_path": self.options.rec_font_path,
-                "Rec.keys_path": rec_keys_path,
+                "Rec.rec_keys_path": rec_keys_path,
                 "Rec.use_cuda": use_cuda,
                 "Rec.use_dml": use_dml,
                 "Rec.intra_op_num_threads": intra_op_num_threads,
                 "Det.engine_type": backend_enum,
                 "Cls.engine_type": backend_enum,
                 "Rec.engine_type": backend_enum,
+                "EngineConfig.paddle.use_cuda": use_cuda,
+                "EngineConfig.paddle.gpu_id": gpu_id,
+                "EngineConfig.torch.use_cuda": use_cuda,
+                "EngineConfig.torch.gpu_id": gpu_id,
             }
 
             if self.options.rec_font_path is not None:
