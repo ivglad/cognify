@@ -19,6 +19,7 @@ from docling.datamodel.pipeline_options import (
     OcrOptions,
     PdfPipelineOptions,
     RapidOcrOptions,
+    ThreadedPdfPipelineOptions,
 )
 from docling_core.types.doc import PictureItem, TableItem
 
@@ -39,6 +40,9 @@ _GRADE_ORDER: list[str] = [
     "VERY_GOOD",
     "EXCELLENT",
 ]
+
+
+_BYTES_IN_GB = 1024**3
 
 
 class DoclingConverterPlugin(Converter):
@@ -72,7 +76,9 @@ class DoclingConverterPlugin(Converter):
 
     def _build_pdf_options(self) -> PdfPipelineOptions:
         """Конфигурирует PDF-пайплайн Docling: ускоритель, OCR, изображения и таблицы."""
-        pdf_options = PdfPipelineOptions()
+        # Используем threaded-опции, т.к. PdfFormatOption в Docling работает со StandardPdfPipeline.
+        # Это гарантирует корректное применение batch/queue параметров.
+        pdf_options = ThreadedPdfPipelineOptions()
         self._apply_accelerator_options(pdf_options.accelerator_options)
         images_scale = self._options.get("images_scale")
         if images_scale is not None:
@@ -85,11 +91,48 @@ class DoclingConverterPlugin(Converter):
         if isinstance(ocr_config, Mapping) and "enabled" in ocr_config:
             pdf_options.do_ocr = bool(ocr_config.get("enabled"))
         pdf_options.ocr_options = self._build_ocr_options()
-        pdf_options.do_table_structure = True
+        # Таблицы могут быть дорогими по памяти/времени; оставляем дефолт Docling (True),
+        # но даём возможность отключить из конфига.
+        pdf_options.do_table_structure = bool(self._options.get("do_table_structure", True))
         pdf_options.generate_page_images = bool(self._options.get("generate_page_images", False))
         pdf_options.generate_picture_images = bool(self._options.get("generate_picture_images", False))
         if bool(self._options.get("generate_table_images", False)):
             pdf_options.generate_page_images = True
+        
+        # Настройки batch_size для контроля потребления VRAM
+        if (ocr_batch := self._options.get("ocr_batch_size")) is not None:
+            pdf_options.ocr_batch_size = int(ocr_batch)
+        if (layout_batch := self._options.get("layout_batch_size")) is not None:
+            pdf_options.layout_batch_size = int(layout_batch)
+        if (table_batch := self._options.get("table_batch_size")) is not None:
+            pdf_options.table_batch_size = int(table_batch)
+
+        # Ограничиваем внутренние очереди threaded pipeline Docling.
+        # Это один из ключевых параметров для удержания VRAM-пиков на больших PDF.
+        if (queue_max_size := self._options.get("queue_max_size")) is not None:
+            try:
+                pdf_options.queue_max_size = int(queue_max_size)
+            except (TypeError, ValueError):  # noqa: PERF203
+                pass
+
+        # Настройка частоты опроса батча (компромисс latency/throughput).
+        if (polling := self._options.get("batch_polling_interval_seconds")) is not None:
+            try:
+                pdf_options.batch_polling_interval_seconds = float(polling)
+            except (TypeError, ValueError):  # noqa: PERF203
+                pass
+
+        # Диагностика: фиксируем реально применённые параметры.
+        logger.info(
+            "Docling PDF options: images_scale={images_scale}, page_images={page_images}, ocr_batch={ocr_batch}, layout_batch={layout_batch}, table_batch={table_batch}, queue_max_size={queue_max_size}",
+            images_scale=pdf_options.images_scale,
+            page_images=pdf_options.generate_page_images,
+            ocr_batch=pdf_options.ocr_batch_size,
+            layout_batch=pdf_options.layout_batch_size,
+            table_batch=pdf_options.table_batch_size,
+            queue_max_size=pdf_options.queue_max_size,
+        )
+            
         return pdf_options
 
     def _build_ocr_options(self) -> OcrOptions:
@@ -150,6 +193,39 @@ class DoclingConverterPlugin(Converter):
         if cls_path is not None:
             options.cls_model_path = cls_path
 
+        if "bitmap_area_threshold" in config:
+            try:
+                options.bitmap_area_threshold = float(config.get("bitmap_area_threshold"))
+            except (TypeError, ValueError):  # noqa: PERF203
+                pass
+
+        if "force_full_page_ocr" in config:
+            options.force_full_page_ocr = bool(config.get("force_full_page_ocr"))
+
+        extra_params = config.get("rapidocr_params")
+        if isinstance(extra_params, Mapping):
+            options.rapidocr_params.update(dict(extra_params))
+
+        gpu_mem_limit_bytes = config.get("gpu_mem_limit_bytes")
+        gpu_mem_limit_gb = config.get("gpu_mem_limit_gb")
+        if gpu_mem_limit_bytes is None and gpu_mem_limit_gb is not None:
+            try:
+                gpu_mem_limit_bytes = int(float(gpu_mem_limit_gb) * _BYTES_IN_GB)
+            except (TypeError, ValueError):  # noqa: PERF203
+                gpu_mem_limit_bytes = None
+
+        if gpu_mem_limit_bytes is not None:
+            try:
+                gpu_mem_limit_bytes_int = int(gpu_mem_limit_bytes)
+            except (TypeError, ValueError):  # noqa: PERF203
+                gpu_mem_limit_bytes_int = None
+            if gpu_mem_limit_bytes_int is not None and gpu_mem_limit_bytes_int > 0:
+                for key in (
+                    "EngineConfig.onnxruntime.cuda_ep_cfg.gpu_mem_limit",
+                    "EngineConfig.onnxruntime.gpu_mem_limit",
+                ):
+                    options.rapidocr_params.setdefault(key, gpu_mem_limit_bytes_int)
+
         flag_params: dict[str, bool] = {}
         for flag_name in ("use_det", "use_cls", "use_rec"):
             if flag_name in config:
@@ -173,6 +249,14 @@ class DoclingConverterPlugin(Converter):
 
         if forced_params:
             options.rapidocr_params.update(forced_params)
+
+        logger.info(
+            "RapidOCR options: bitmap_area_threshold={bitmap_area_threshold}, force_full_page_ocr={force_full_page_ocr}, gpu_mem_limit_bytes={gpu_mem_limit_bytes}",
+            bitmap_area_threshold=options.bitmap_area_threshold,
+            force_full_page_ocr=options.force_full_page_ocr,
+            gpu_mem_limit_bytes=options.rapidocr_params.get("EngineConfig.onnxruntime.cuda_ep_cfg.gpu_mem_limit")
+            or options.rapidocr_params.get("EngineConfig.onnxruntime.gpu_mem_limit"),
+        )
 
         return options
 

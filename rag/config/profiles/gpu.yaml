@@ -26,20 +26,20 @@ reranker:
 workers:
   convert:
     enabled: true
-    concurrency: 1  # 1–2; зависит от GPU/CPU
+    concurrency: 1 # 1–2; зависит от GPU/CPU
   chunk:
     enabled: true
-    concurrency: 2  # 1–4; зависит от CPU
+    concurrency: 2 # 1–4; зависит от CPU
   embed:
     enabled: true
-    concurrency: 1  # 1–2; зависит от VRAM
-    batch_size: 24  # 16–64; синхронизировано с embedding_provider
-    batch_max_latency_ms: 75  # 50–100; ниже для скорости
+    concurrency: 1 # 1–2; зависит от VRAM
+    batch_size: 24 # 16–64; синхронизировано с embedding_provider
+    batch_max_latency_ms: 75 # 50–100; ниже для скорости
   index:
     enabled: true
-    concurrency: 2  # 1–4; зависит от CPU и БД
+    concurrency: 2 # 1–4; зависит от CPU и БД
 
 runtime:
-  lock_ttl_seconds: 240  # 120–600; GPU: быстрая обработка
-  reclaimer_min_idle_ms: 300000  # >lock_ttl_seconds
-  reclaimer_interval_seconds: 30  # 10–60; GPU быстрый
+  lock_ttl_seconds: 240 # 120–600; GPU: быстрая обработка
+  reclaimer_min_idle_ms: 300000 # >lock_ttl_seconds
+  reclaimer_interval_seconds: 30 # 10–60; GPU быстрый

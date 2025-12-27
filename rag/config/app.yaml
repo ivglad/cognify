@@ -5,13 +5,20 @@ converter:
   max_file_size_mb: ${oc.env:RAG_UPLOAD_MAX_SIZE_MB,30} # Макс. размер файла в МБ; из env RAG_UPLOAD_MAX_SIZE_MB
   min_mean_grade: FAIR # POOR | FAIR | GOOD | EXCELLENT
   min_low_grade: POOR # POOR | FAIR | GOOD | EXCELLENT
-  generate_page_images: true
+  generate_page_images: false
   generate_picture_images: false
   generate_table_images: false
-  images_scale: 1.4 # 1.0–2.0; выше для точности OCR, больше VRAM
+  images_scale: 1.0 # 1.0–1.4 выше для точности OCR, больше VRAM
+  ocr_batch_size: 1 # 1-4; страниц OCR за раз
+  layout_batch_size: 1 # 1-4; страниц layout за раз
+  table_batch_size: 1 # 1-4; страниц table за раз
+  queue_max_size: 8
   accelerator:
     device: cuda # auto | cpu | cuda
   ocr:
+    gpu_mem_limit_gb: 8
+    force_full_page_ocr: false
+    bitmap_area_threshold: 0.10
     engine: rapidocr
     backend: onnxruntime # onnxruntime | openvino | paddle | torch
     use_cls: false
@@ -25,6 +32,8 @@ converter:
         det_model_path: detection/v5/det.onnx
         rec_model_path: languages/eslav/rec.onnx
         rec_keys_path: languages/eslav/dict.txt
+    rapidocr_params:
+      EngineConfig.onnxruntime.cuda_ep_cfg.cudnn_conv_algo_search: HEURISTIC
 
 chunker:
   name: docling

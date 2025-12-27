@@ -206,6 +206,9 @@ class RedisWorker:
                 continue
 
             if not response:
+                # Очередь пуста — освобождаем неиспользуемый GPU-кэш
+                from core.memory import clear_cuda_cache
+                clear_cuda_cache()
                 continue
 
             for _stream_name, messages in response:
@@ -395,6 +398,9 @@ class ConvertorWorkerWrapper(RedisWorker):
                     self.redis.delete(lock_key)
             except Exception:
                 pass
+            # Освобождаем GPU-память после конвертации документа
+            from core.memory import clear_cuda_cache
+            clear_cuda_cache()
 
 
 class ChunkerWorkerWrapper(RedisWorker):

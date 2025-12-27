@@ -137,6 +137,7 @@ services:
       ENABLE_CHUNK: "true"
       ENABLE_EMBED: "true"
       ENABLE_INDEX: "true"
+      PYTORCH_CUDA_ALLOC_CONF: ${PYTORCH_CUDA_ALLOC_CONF:-garbage_collection_threshold:0.7,max_split_size_mb:256}
     depends_on:
       redis:
         condition: service_started
