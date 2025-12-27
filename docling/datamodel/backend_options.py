@@ -42,6 +42,12 @@ class HTMLBackendOptions(BaseBackendOptions):
             "will use it to resolve relative paths in the HTML document."
         ),
     )
+    add_title: bool = Field(
+        True, description="Add the HTML title tag as furniture in the DoclingDocument."
+    )
+    infer_furniture: bool = Field(
+        True, description="Infer all the content before the first header as furniture."
+    )
 
 
 class MarkdownBackendOptions(BaseBackendOptions):
@@ -71,12 +77,26 @@ class PdfBackendOptions(BaseBackendOptions):
     password: Optional[SecretStr] = None
 
 
+class MsExcelBackendOptions(BaseBackendOptions):
+    """Options specific to the MS Excel backend."""
+
+    kind: Literal["xlsx"] = Field("xlsx", exclude=True, repr=False)
+    treat_singleton_as_text: bool = Field(
+        False,
+        description=(
+            "Whether to treat singleton cells (1x1 tables with empty neighboring "
+            "cells) as TextItem instead of TableItem."
+        ),
+    )
+
+
 BackendOptions = Annotated[
     Union[
         DeclarativeBackendOptions,
         HTMLBackendOptions,
         MarkdownBackendOptions,
         PdfBackendOptions,
+        MsExcelBackendOptions,
     ],
     Field(discriminator="kind"),
 ]

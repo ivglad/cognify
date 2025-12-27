@@ -25,6 +25,7 @@ from docx import Document
 from docx.document import Document as DocxDocument
 from docx.oxml.table import CT_Tc
 from docx.oxml.xmlchemy import BaseOxmlElement
+from docx.styles.style import ParagraphStyle
 from docx.table import Table, _Cell
 from docx.text.hyperlink import Hyperlink
 from docx.text.paragraph import Paragraph
@@ -511,15 +512,17 @@ class MsWordDocumentBackend(DeclarativeDocumentBackend):
         if paragraph.style is None:
             return "Normal", None
 
-        label = paragraph.style.style_id
-        name = paragraph.style.name
-        base_style_label = None
-        base_style_name = None
-        if base_style := getattr(paragraph.style, "base_style", None):
+        label: str = paragraph.style.style_id
+        name: str = paragraph.style.name or ""
+        base_style_label: Optional[str] = None
+        base_style_name: Optional[str] = None
+        if isinstance(
+            base_style := getattr(paragraph.style, "base_style", None), ParagraphStyle
+        ):
             base_style_label = base_style.style_id
             base_style_name = base_style.name
 
-        if label is None:
+        if not label:
             return "Normal", None
 
         if ":" in label:
@@ -1145,6 +1148,9 @@ class MsWordDocumentBackend(DeclarativeDocumentBackend):
         elem_ref: list[RefItem] = []
         # This should not happen by construction
         if not isinstance(self.parents[level], ListGroup):
+            _log.warning(
+                "Parent element of the list item is not a ListGroup. The list item will be ignored."
+            )
             return elem_ref
         if not elements:
             return elem_ref
@@ -1197,7 +1203,9 @@ class MsWordDocumentBackend(DeclarativeDocumentBackend):
 
         level = self._get_level()
         prev_indent = self._prev_indent()
-        if self._prev_numid() is None:  # Open new list
+        if self._prev_numid() is None or (
+            self._prev_numid() == numid and self.level_at_new_list is None
+        ):  # Open new list
             self.level_at_new_list = level
 
             # Reset counters for the new numbering sequence
@@ -1285,6 +1293,8 @@ class MsWordDocumentBackend(DeclarativeDocumentBackend):
             self._add_formatted_list_item(
                 doc, elements, enum_marker, is_numbered, level - 1
             )
+        else:
+            _log.warning("List item not matching any insert condition.")
         return elem_ref
 
     @staticmethod
@@ -1341,6 +1351,9 @@ class MsWordDocumentBackend(DeclarativeDocumentBackend):
             _log.debug(f"Row index {row_idx} with {len(row.cells)} populated cells")
             col_idx = 0
             while col_idx < num_cols:
+                # Handle merged cells: row may have fewer cells than num_cols
+                if col_idx >= len(row.cells):
+                    break
                 cell: _Cell = row.cells[col_idx]
                 _log.debug(
                     f" col {col_idx} grid_span {cell.grid_span} grid_cols_before {row.grid_cols_before}"

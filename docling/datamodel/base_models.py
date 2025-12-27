@@ -24,6 +24,7 @@ from pydantic import (
     FieldSerializationInfo,
     computed_field,
     field_serializer,
+    field_validator,
 )
 
 if TYPE_CHECKING:
@@ -74,6 +75,7 @@ class InputFormat(str, Enum):
 class OutputFormat(str, Enum):
     MARKDOWN = "md"
     JSON = "json"
+    YAML = "yaml"
     HTML = "html"
     HTML_SPLIT_PAGE = "html_split_page"
     TEXT = "text"
@@ -164,6 +166,7 @@ class DoclingComponentType(str, Enum):
     MODEL = "model"
     DOC_ASSEMBLER = "doc_assembler"
     USER_INPUT = "user_input"
+    PIPELINE = "pipeline"
 
 
 class VlmStopReason(str, Enum):
@@ -216,6 +219,7 @@ class VlmPrediction(BaseModel):
     generation_time: float = -1
     num_tokens: Optional[int] = None
     stop_reason: VlmStopReason = VlmStopReason.UNSPECIFIED
+    input_prompt: Optional[str] = None
 
 
 class ContainerElement(
@@ -400,6 +404,18 @@ class PageConfidenceScores(BaseModel):
     layout_score: ScoreValue = np.nan
     table_score: ScoreValue = np.nan
     ocr_score: ScoreValue = np.nan
+
+    # Accept null/None or string "NaN" values on input and coerce to np.nan
+    @field_validator(
+        "parse_score", "layout_score", "table_score", "ocr_score", mode="before"
+    )
+    @classmethod
+    def _coerce_none_or_nan_str(cls, v):
+        if v is None:
+            return np.nan
+        if isinstance(v, str) and v.strip().lower() in {"nan", "null", "none", ""}:
+            return np.nan
+        return v
 
     def _score_to_grade(self, score: ScoreValue) -> QualityGrade:
         if score < 0.5:
