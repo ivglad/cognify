@@ -122,6 +122,11 @@ restart: ## Перезапуск контейнеров
 	@echo "Перезапуск контейнеров..."
 	@$(DOCKER_COMPOSE) restart
 
+.PHONY: build
+build: ## Сборка образов
+	@echo "Сборка образов..."
+	@$(DOCKER_COMPOSE) build
+
 # Переменная для прод-compose
 DOCKER_COMPOSE_PROD = $(DOCKER_COMPOSE) -f docker-compose.prod.yml
 ARTISAN_PROD = $(DOCKER_COMPOSE_PROD) exec --user app:app backend php artisan
