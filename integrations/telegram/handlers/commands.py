@@ -21,8 +21,19 @@ async def cmd_start(message: Message, tenant_id: int = None):
 
     user_data = result.get("data", {}).get("user", {})
     is_new = user_data.get("is_new_user", False)
+    is_approved = user_data.get("is_approved", False)
+    is_super_admin = user_data.get("is_super_admin", False)
     name = user_data.get("name", "пользователь")
-    roles = ", ".join(user_data.get("roles", ["пользователь"]))
+    roles_list = user_data.get("roles", ["пользователь"])
+    roles = ", ".join(roles_list)
+
+    # Администраторов не блокируем даже если is_approved=False
+    if not is_approved and not is_super_admin and "админ" not in roles_list and "admin" not in roles_list:
+        await message.answer(
+            f"✅ *Заявка принята*, {name}!\n\nВаш аккаунт создан. Ожидайте подтверждения администратором для доступа к функциям.",
+            parse_mode="Markdown"
+        )
+        return
 
     if is_new:
         text = f"🎉 *Добро пожаловать*, {name}!\n\nВы успешно зарегистрированы.\n👤 *Роль*: {roles}"
@@ -32,9 +43,9 @@ async def cmd_start(message: Message, tenant_id: int = None):
     await message.answer(text, parse_mode="Markdown")
 
 
-async def cmd_profile(message: Message):
+async def cmd_profile(message: Message, tenant_id: int = None):
     """Профиль пользователя"""
-    result = await api_client.get_user_info(str(message.from_user.id))
+    result = await api_client.get_user_info(str(message.from_user.id), tenant_id=tenant_id)
 
     if not result.get("data", {}).get("success"):
         await message.answer(

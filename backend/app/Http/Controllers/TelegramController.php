@@ -40,7 +40,12 @@ class TelegramController extends Controller
      */
     public function getUserInfo(GetUserTelegramRequest $request): TelegramUserResource|NotExistsResponse
     {
-        $user = $this->userRepository->findByTelegramId($request->getTelegramId());
+        $telegramId = $request->getTelegramId();
+        $tenantId = $request->input('tenant_id');
+
+        $user = $tenantId
+            ? $this->userRepository->findByTelegramIdAndTenant($telegramId, $tenantId)
+            : $this->userRepository->findByTelegramId($telegramId);
 
         if (!$user) {
             return new NotExistsResponse('Пользователь не найден');

@@ -32,6 +32,7 @@ class User extends Authenticatable implements FilamentUser
         'telegram_data',
         'tenant_id',
         'is_super_admin',
+        'is_approved',
     ];
 
     /**
@@ -56,6 +57,7 @@ class User extends Authenticatable implements FilamentUser
             'password' => 'hashed',
             'telegram_data' => 'array',
             'is_super_admin' => 'boolean',
+            'is_approved' => 'boolean',
         ];
     }
 

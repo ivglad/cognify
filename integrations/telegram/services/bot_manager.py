@@ -22,6 +22,8 @@ class BotConfig:
     username: Optional[str] = None
 
 
+from middlewares.approval import ApprovalMiddleware
+
 class BotWorker:
     """Воркер для одного бота"""
 
@@ -37,6 +39,10 @@ class BotWorker:
 
     def _setup_handlers(self):
         """Настройка handlers с контекстом tenant"""
+        # Используем outer_middleware для проверки ДО фильтров
+        self.dp.message.outer_middleware(ApprovalMiddleware(tenant_id=self.config.tenant_id))
+        self.dp.callback_query.outer_middleware(ApprovalMiddleware(tenant_id=self.config.tenant_id))
+        
         router = setup_routers()
         self.dp.include_router(router)
 
