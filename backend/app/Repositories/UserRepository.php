@@ -5,6 +5,7 @@ namespace App\Repositories;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Spatie\Permission\PermissionRegistrar;
 
 class UserRepository
 {
@@ -63,6 +64,10 @@ class UserRepository
             'telegram_data' => $telegramData,
             'tenant_id' => $tenantId,
         ]);
+
+        if ($tenantId) {
+            app(PermissionRegistrar::class)->setPermissionsTeamId($tenantId);
+        }
 
         $user->assignRole('пользователь');
 

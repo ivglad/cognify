@@ -48,12 +48,16 @@ class BotWorker:
         try:
             # Получаем информацию о боте и обновляем username
             bot_info = await self.bot.get_me()
-            if bot_info.username != self.config.username:
-                await api_client.update_bot_status(
-                    self.config.id,
-                    bot_username=bot_info.username
-                )
-                self.config.username = bot_info.username
+
+            new_username = bot_info.username if bot_info.username != self.config.username else None
+            
+            await api_client.update_bot_status(
+                self.config.id,
+                bot_username=new_username
+            )
+
+            if new_username:
+                self.config.username = new_username
 
             # Запускаем polling с передачей tenant_id в контекст
             await self.dp.start_polling(

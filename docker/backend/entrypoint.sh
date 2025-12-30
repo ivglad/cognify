@@ -34,5 +34,8 @@ else
   echo "[entrypoint] vendor/ отсутствует — пропускаю composer dump-autoload и artisan package:discover"
 fi
 
+# Очистка кэша приложения для предотвращения проблем с маршрутизацией
+su-exec app:app php artisan optimize:clear || true
+
 # Запускаем переданную команду
 exec "$@"

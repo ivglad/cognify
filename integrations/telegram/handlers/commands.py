@@ -57,9 +57,9 @@ async def cmd_profile(message: Message):
     await message.answer(text, parse_mode="Markdown")
 
 
-async def cmd_docs(message: Message):
+async def cmd_docs(message: Message, tenant_id: int = None):
     """Список документов пользователя"""
-    result = await api_client.get_user_documents(str(message.from_user.id))
+    result = await api_client.get_user_documents(str(message.from_user.id), tenant_id=tenant_id)
 
     if not result.get("success"):
         await message.answer(

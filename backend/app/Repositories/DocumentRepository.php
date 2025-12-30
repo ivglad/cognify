@@ -10,7 +10,8 @@ class DocumentRepository
 {
     public function list(User $user): Collection
     {
-        return Document::where(function ($query) use ($user) {
+        return Document::where('tenant_id', $user->tenant_id)
+            ->where(function ($query) use ($user) {
                 $query->whereHas('roles', function ($roleQuery) use ($user) {
                         $roleQuery->whereIn('name', $user->getRoleNames());
                     })

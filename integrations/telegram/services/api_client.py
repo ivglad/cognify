@@ -112,12 +112,16 @@ class APIClient:
         except httpx.RequestError as e:
             return {"success": False, "error": f"Ошибка соединения: {e}"}
 
-    async def get_user_documents(self, telegram_id: str) -> dict[str, Any]:
+    async def get_user_documents(self, telegram_id: str, tenant_id: Optional[int] = None) -> dict[str, Any]:
         try:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
+                params = {"telegram_id": telegram_id}
+                if tenant_id:
+                    params["tenant_id"] = tenant_id
+
                 response = await client.get(
-                    f"{self.base_url}/documents",
-                    params={"telegram_id": telegram_id},
+                    f"{self.telegram_url}/documents",
+                    params=params,
                 )
                 response.raise_for_status()
                 return response.json()
