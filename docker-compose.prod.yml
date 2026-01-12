@@ -245,4 +245,4 @@ volumes:
   rag_data:
   rag_uploads:
   models_cache:
-  tenant_data:  # Данные тенантов (документы, аудио, экспорты)
+  tenant_data:

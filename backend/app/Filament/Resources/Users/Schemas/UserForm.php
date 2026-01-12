@@ -50,6 +50,12 @@ class UserForm
                     ->default(false)
                     ->visible(fn () => auth()->user()?->is_super_admin ?? false)
                     ->dehydrated(fn () => auth()->user()?->is_super_admin ?? false),
+                Toggle::make('is_approved')
+                    ->label('Одобрен')
+                    ->helperText('Пользователь может взаимодействовать с системой')
+                    ->default(false)
+                    ->disabled(fn ($record) => $record?->is_super_admin || $record?->hasRole(['admin', 'админ']))
+                    ->visible(fn () => auth()->user()->is_super_admin || auth()->user()->hasRole(['admin', 'админ'])),
                 Select::make('roles')
                     ->relationship(
                         'roles',

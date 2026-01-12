@@ -22,7 +22,18 @@ class DocumentController extends Controller
         $user = auth()->user();
 
         if (!$user && $request->telegram_id) {
-            $user = $this->userRepository->findByTelegramId($request->telegram_id);
+            if ($request->tenant_id) {
+                $user = $this->userRepository->findByTelegramIdAndTenant($request->telegram_id, $request->tenant_id);
+                if ($user) {
+                    auth()->setUser($user);
+                    setPermissionsTeamId($request->tenant_id);
+                }
+            } else {
+                $user = $this->userRepository->findByTelegramId($request->telegram_id);
+                if ($user) {
+                    auth()->setUser($user);
+                }
+            }
         }
         
         if (!$user) {

@@ -11,6 +11,16 @@ class TelegramBot extends Model
 {
     use HasFactory;
 
+    protected static function booted(): void
+    {
+        static::saving(function (TelegramBot $bot) {
+            if ($bot->is_active) {
+                $bot->last_error_at = null;
+                $bot->last_error_message = null;
+            }
+        });
+    }
+
     protected $fillable = [
         'tenant_id',
         'bot_token',

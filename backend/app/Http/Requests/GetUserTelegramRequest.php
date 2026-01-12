@@ -23,6 +23,7 @@ class GetUserTelegramRequest extends FormRequest
     {
         return [
             'telegram_id' => ['required', 'string', 'max:255'],
+            'tenant_id' => ['nullable', 'integer', 'exists:tenants,id'],
         ];
     }
 

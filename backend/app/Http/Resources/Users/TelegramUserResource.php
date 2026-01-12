@@ -22,6 +22,8 @@ class TelegramUserResource extends JsonResource
                 'telegram_id' => $this->telegram_id,
                 'telegram_data' => $this->telegram_data,
                 'roles' => $this->getRoleNames(),
+                'is_approved' => $this->is_approved,
+                'is_super_admin' => $this->is_super_admin,
                 'permissions' => $this->when(
                     $this->relationLoaded('permissions'),
                     $this->getAllPermissions()->pluck('name')

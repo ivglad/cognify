@@ -22,6 +22,8 @@ class BotConfig:
     username: Optional[str] = None
 
 
+from middlewares.approval import ApprovalMiddleware
+
 class BotWorker:
     """Воркер для одного бота"""
 
@@ -37,6 +39,10 @@ class BotWorker:
 
     def _setup_handlers(self):
         """Настройка handlers с контекстом tenant"""
+        # Используем outer_middleware для проверки ДО фильтров
+        self.dp.message.outer_middleware(ApprovalMiddleware(tenant_id=self.config.tenant_id))
+        self.dp.callback_query.outer_middleware(ApprovalMiddleware(tenant_id=self.config.tenant_id))
+        
         router = setup_routers()
         self.dp.include_router(router)
 
@@ -48,12 +54,16 @@ class BotWorker:
         try:
             # Получаем информацию о боте и обновляем username
             bot_info = await self.bot.get_me()
-            if bot_info.username != self.config.username:
-                await api_client.update_bot_status(
-                    self.config.id,
-                    bot_username=bot_info.username
-                )
-                self.config.username = bot_info.username
+
+            new_username = bot_info.username if bot_info.username != self.config.username else None
+            
+            await api_client.update_bot_status(
+                self.config.id,
+                bot_username=new_username
+            )
+
+            if new_username:
+                self.config.username = new_username
 
             # Запускаем polling с передачей tenant_id в контекст
             await self.dp.start_polling(

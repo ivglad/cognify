@@ -48,6 +48,12 @@ class ChatHistoryController extends Controller
         }
 
         if (!$user) {
+            if ($request->telegram_id) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Пользователь не найден. Используйте /start для регистрации.'
+                ]);
+            }
             return new NotExistsResponse('Пользователь не найден. Используйте /start для регистрации.');
         }
 

@@ -7,6 +7,7 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\Action;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Table;
 
 class UsersTable
@@ -16,10 +17,15 @@ class UsersTable
         return $table
             ->columns([
                 TextColumn::make('name')
+                    ->label('Имя')
                     ->searchable(),
                 TextColumn::make('email')
-                    ->label('Email address')
+                    ->label('Email')
                     ->searchable(),
+                ToggleColumn::make('is_approved')
+                    ->label('Одобрен')
+                    ->sortable()
+                    ->disabled(fn ($record) => $record->is_super_admin || $record->hasRole(['admin', 'админ'])),
                 TextColumn::make('email_verified_at')
                     ->dateTime()
                     ->sortable(),
