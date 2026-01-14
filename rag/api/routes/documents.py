@@ -98,7 +98,7 @@ def _cleanup_files(uris: list[str]) -> int:
 @router.delete("", status_code=status.HTTP_204_NO_CONTENT, summary="Удаление документов")
 async def delete_documents(
     timings: Timings,
-    tenant_id: str = Body(..., embed=True, example="tenant_id"),
+    tenant_id: str = Body(..., embed=True, examples=["tenant_id"]),
     document_ids: List[str] | None = Body(None, embed=True),
     vector_db=Depends(deps.get_vector_db_adapter),
     redis_client=Depends(deps.get_redis),

@@ -101,7 +101,7 @@ def _commit_tmp_to_final(tmp_path: Path, sha: str, sanitized: str, settings: dep
 
 @router.post("", response_model=schemas.IngestUploadResponse, status_code=status.HTTP_202_ACCEPTED)
 def upload_documents(
-    tenant_id: str = Form(..., example="tenant_id"),
+    tenant_id: str = Form(..., examples=["tenant_id"]),
     files: List[UploadFile] = File(...),
     metadata: str | None = Form(""),
     settings: deps.AppSettings = Depends(deps.get_settings),

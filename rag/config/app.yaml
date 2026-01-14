@@ -12,17 +12,18 @@ converter:
   ocr_batch_size: 1 # 1-4; страниц OCR за раз
   layout_batch_size: 1 # 1-4; страниц layout за раз
   table_batch_size: 1 # 1-4; страниц table за раз
-  queue_max_size: 8
+  queue_max_size: 4
+  timeout: 3600 # Лимит времени на обработку одного документа в секундах
   accelerator:
     device: cuda # auto | cpu | cuda
   ocr:
-    gpu_mem_limit_gb: 8
-    force_full_page_ocr: false
-    bitmap_area_threshold: 0.10
+    gpu_mem_limit_gb: 12
+    force_full_page_ocr: true
+    bitmap_area_threshold: 0.1
     engine: rapidocr
     backend: onnxruntime # onnxruntime | openvino | paddle | torch
     use_cls: false
-    text_score: 0.5 # 0.3–0.7; порог уверенности OCR
+    text_score: 0.4 # 0.3–0.7; порог уверенности OCR
     det_model_path: ${oc.env:RAPID_OCR_MODELS_DIR,/cache/rapidocr}/monkt/detection/v5/det.onnx
     rec_model_path: ${oc.env:RAPID_OCR_MODELS_DIR,/cache/rapidocr}/monkt/languages/eslav/rec.onnx
     rec_keys_path: ${oc.env:RAPID_OCR_MODELS_DIR,/cache/rapidocr}/monkt/languages/eslav/dict.txt
@@ -32,8 +33,10 @@ converter:
         det_model_path: detection/v5/det.onnx
         rec_model_path: languages/eslav/rec.onnx
         rec_keys_path: languages/eslav/dict.txt
-    rapidocr_params:
-      EngineConfig.onnxruntime.cuda_ep_cfg.cudnn_conv_algo_search: HEURISTIC
+    # rapidocr_params:
+    # EngineConfig.onnxruntime.cuda_ep_cfg.cudnn_conv_algo_search: HEURISTIC
+    # Det.limit_type: max # Ограничение по большей стороне изображения в детекторе
+    # Det.limit_side_len: 1280 # Снижает VRAM-пики на «тяжёлых» страницах, ценой возможной потери recall
 
 chunker:
   name: docling
@@ -149,6 +152,6 @@ workers:
     concurrency: 1 # 1–4; зависит от CPU и БД
 
 runtime:
-  lock_ttl_seconds: 300 # 60–1800; TTL локов стадий
-  reclaimer_min_idle_ms: 330000 # 60000–3600000; min-idle для reclaim
+  lock_ttl_seconds: 7200 # TTL локов стадий; выдерживает задачи до 1 часа с запасом
+  reclaimer_min_idle_ms: 7800000 # reclaimer стартует только после 2+ часов простоя сообщения
   reclaimer_interval_seconds: 30 # 10–300; периодичность reclaim

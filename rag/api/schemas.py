@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 class IngestDocument(BaseModel):
     """Модель для индексации документа в системе."""
     document_id: str = Field(min_length=1)
-    tenant_id: str = Field(min_length=1, json_schema_extra={"example": "id"})
+    tenant_id: str = Field(min_length=1, json_schema_extra={"examples": ["id"]})
     uri: str = Field(min_length=1)
     content_hash: str = Field(min_length=1)
     metadata: Dict[str, Any] = Field(default_factory=dict)
@@ -32,14 +32,14 @@ class IngestUploadResponse(BaseModel):
 
 class SearchRequest(BaseModel):
     """Запрос на поиск документов."""
-    tenant_id: str = Field(min_length=1, json_schema_extra={"example": "id"})
+    tenant_id: str = Field(min_length=1, json_schema_extra={"examples": ["id"]})
     query: str = Field(min_length=1)
     # Количество результатов, которое нужно вернуть (для /search).
     # Если не указано — используется default_limit из конфигурации (app.yaml → search).
-    limit: Optional[int] = Field(default=None, ge=1, le=128, example=20)
+    limit: Optional[int] = Field(default=None, ge=1, le=128, examples=[20])
     # Количество чанков для контекста (для /answer).
     # Если не указано — используется context_limit из конфигурации (app.yaml → answer).
-    context_limit: Optional[int] = Field(default=None, ge=1, le=128, example=5)
+    context_limit: Optional[int] = Field(default=None, ge=1, le=128, examples=[5])
     document_ids: List[str] = Field(default_factory=list)
 
 
@@ -91,7 +91,7 @@ class AnswerResponse(BaseModel):
 # Ingest API schemas
 class IngestRequest(BaseModel):
     """Запрос на индексацию документа по URI."""
-    tenant_id: str = Field(min_length=1, json_schema_extra={"example": "id"})
+    tenant_id: str = Field(min_length=1, json_schema_extra={"examples": ["id"]})
     document_id: str = Field(min_length=1)
     uri: str = Field(min_length=1)
     content_hash: Optional[str] = None

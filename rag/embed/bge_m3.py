@@ -55,6 +55,18 @@ class BGEM3EmbeddingProvider(EmbeddingProvider):
             use_fp16=self._use_fp16,
         )
 
+        # Получаем путь из кэша для работы в offline-режиме (избегаем сетевых проверок)
+        try:
+            from huggingface_hub import snapshot_download
+            model_path = snapshot_download(
+                repo_id=self._model_id,
+                local_files_only=True,
+            )
+            logger.info(f"Модель найдена в кэше: {model_path}")
+            self._model_id = model_path
+        except Exception as e:
+            logger.warning(f"Не удалось найти модель в кэше: {e}")
+
         # Инициализация модели (use_fp16 значительно ускоряет инференс на GPU)
         # Передаем local_files_only=True через kwargs, чтобы запретить сетевые запросы
         self._model = BGEM3FlagModel(

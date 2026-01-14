@@ -179,19 +179,17 @@ class RedisWorker:
                     entries = reclaimed[1]
                     self.logger.info("Возвращено сообщений", count=len(entries))
                     for message_id, fields in entries:
+                        attempt = int(fields.get("attempt", "0"))
+                        job_id = fields.get("job_id", "")
                         try:
                             await self._handle_message(message_id, fields)
                         except RuntimeError as exc:
                             if "stage_locked" in str(exc):
                                 self.logger.info("Пропуск reclaimed-сообщения", message_id=message_id)
                             else:
-                                self.logger.exception("Ошибка обработки reclaimed-сообщения", message_id=message_id)
+                                await self._handle_failure(message_id, fields, job_id, attempt, exc)
                         except Exception as exc:  # noqa: BLE001
-                            self.logger.exception(
-                                "Ошибка обработки reclaimed-сообщения",
-                                message_id=message_id,
-                                error=exc,
-                            )
+                            await self._handle_failure(message_id, fields, job_id, attempt, exc)
             except Exception as exc:
                 self.logger.exception("Ошибка reclaim-процесса", error=exc)
 
@@ -293,7 +291,11 @@ class RedisWorker:
         detail = f"Ошибка воркера {self.name} (попытка {attempt + 1}): {exc}"
         self.logger.exception("Ошибка обработки сообщения", detail=detail)
 
-        if attempt + 1 >= self.max_attempts:
+        # Не повторяем попытки при таймауте, так как это занимает слишком много времени
+        is_timeout = type(exc).__name__ == "ProcessingTimeoutError"
+        should_retry = (attempt + 1 < self.max_attempts) and not is_timeout
+
+        if not should_retry:
             jobs.update_job(job_id, "error", detail=detail)
             if self.dlq_stream:
                 payload = dict(fields)
@@ -343,6 +345,40 @@ class ConvertorWorkerWrapper(RedisWorker):
         if not acquired:
             raise RuntimeError("stage_locked")
         try:
+            norm_path = _artifact_path(job_id, "normalized.pkl")
+            if norm_path.exists():
+                try:
+                    # Проверяем готовый артефакт, чтобы не гонять Docling повторно
+                    _ = _load_pickle(norm_path)
+                    elapsed_s, elapsed_fields = _elapsed_info(started_at)
+                    self.logger.info(
+                        "Обнаружен готовый артефакт, пропускаем повторную конвертацию",
+                        tenant_id=tenant_id,
+                        document_id=document_id,
+                        job_id=job_id,
+                        uri=uri,
+                        **elapsed_fields,
+                    )
+                    payload = {
+                        "job_id": job_id,
+                        "document_id": document_id,
+                        "tenant_id": tenant_id,
+                        "uri": uri,
+                        "content_hash": fields.get("content_hash", ""),
+                        "metadata": fields.get("metadata", "{}"),
+                        "normalized_path": str(norm_path),
+                        "attempt": "0",
+                    }
+                    return ProcessOutcome(payload, ack=True, job_status="converted")
+                except Exception:
+                    # Артефакт испорчен или неполный — продолжаем обычную конвертацию
+                    self.logger.warning(
+                        "Готовый артефакт недоступен, выполняем конвертацию заново",
+                        tenant_id=tenant_id,
+                        document_id=document_id,
+                        job_id=job_id,
+                        uri=uri,
+                    )
             metadata_str = fields.get("metadata", "{}")
             metadata = json.loads(metadata_str) if metadata_str else {}
             original_filename = metadata.get("original_filename", "")
@@ -367,7 +403,6 @@ class ConvertorWorkerWrapper(RedisWorker):
                 metadata=metadata,
             )
             normalized = await trio.to_thread.run_sync(self.worker.process, source)
-            norm_path = _artifact_path(job_id, "normalized.pkl")
             _save_pickle(norm_path, normalized)
             payload = {
                 "job_id": job_id,

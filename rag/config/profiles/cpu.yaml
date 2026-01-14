@@ -11,7 +11,7 @@ converter:
 
 # Настройки BGE-M3 для CPU
 embedding_provider:
-  batch_size: 4  # 2–8; зависит от RAM/CPU
+  batch_size: 4 # 2–8; зависит от RAM/CPU
   use_fp16: false
   device: cpu
 
@@ -22,31 +22,26 @@ worker_embedding_provider:
 
 reranker:
   model_filename: ${oc.env:RAG_RERANKER_CPU_MODEL_FILE,model_int8.onnx}
-  batch_size: 1  # CPU: минимальный батч для снижения задержки
-  candidate_pool: 24  # CPU: обрабатываем меньше кандидатов, чтобы ускорить ответ
-  max_length: 768  # CPU: укорачиваем последовательность для снижения времени инференса
-  timeout_ms: 120000  # CPU: даём до 60 c на реранк сложных запросов
-  intra_op_threads: 4  # CPU: немного параллелим, но без перегрева
+  batch_size: 1 # CPU: минимальный батч для снижения задержки
+  candidate_pool: 24 # CPU: обрабатываем меньше кандидатов, чтобы ускорить ответ
+  max_length: 768 # CPU: укорачиваем последовательность для снижения времени инференса
+  timeout_ms: 120000 # CPU: даём до 60 c на реранк сложных запросов
+  intra_op_threads: 4 # CPU: немного параллелим, но без перегрева
   inter_op_threads: 1
-  graph_optimization: ORT_DISABLE_ALL  # Отключаем агрессивные оптимизации ORT, чтобы избежать падений на CPU
+  graph_optimization: ORT_DISABLE_ALL # Отключаем агрессивные оптимизации ORT, чтобы избежать падений на CPU
 
 workers:
   convert:
     enabled: true
-    concurrency: 2  # 1–3; зависит от ядер CPU
+    concurrency: 2 # 1–3; зависит от ядер CPU
   chunk:
     enabled: true
-    concurrency: 2  # 1–4; зависит от ядер CPU
+    concurrency: 2 # 1–4; зависит от ядер CPU
   embed:
     enabled: true
-    concurrency: 1  # 1–2; зависит от RAM/CPU
-    batch_size: 16  # 12–16; синхронизировано с embedding_provider
-    batch_max_latency_ms: 100  # 100–200; стабильность на CPU
+    concurrency: 1 # 1–2; зависит от RAM/CPU
+    batch_size: 16 # 12–16; синхронизировано с embedding_provider
+    batch_max_latency_ms: 100 # 100–200; стабильность на CPU
   index:
     enabled: true
-    concurrency: 2  # 1–4; зависит от CPU и БД
-
-runtime:
-  lock_ttl_seconds: 900  # 600–1800; CPU: тяжёлые PDF
-  reclaimer_min_idle_ms: 960000  # >lock_ttl_seconds
-  reclaimer_interval_seconds: 60  # 30–120; снижаем нагрузку CPU
+    concurrency: 2 # 1–4; зависит от CPU и БД

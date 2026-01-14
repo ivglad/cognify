@@ -625,6 +625,34 @@ class DoclingConverterPlugin(Converter):
         
         return critical_errors
 
+    def _dump_markdown(self, result: ConversionResult, source: DocumentSource) -> None:
+        """Сохраняет Markdown-дамп результата конвертации в tmp с именем исходного файла."""
+        document = getattr(result, "document", None)
+        if document is None or not hasattr(document, "export_to_markdown"):
+            return
+        try:
+            markdown = document.export_to_markdown()
+        except Exception:  # noqa: BLE001
+            logger.warning("Не удалось получить Markdown из Docling-документа", exc_info=True)
+            return
+
+        try:
+            parsed = urlparse(source.uri)
+            if parsed.scheme in ("http", "https"):
+                original_name = Path(parsed.path).name
+            elif parsed.scheme == "file":
+                original_name = Path(unquote(parsed.path)).name
+            else:
+                original_name = Path(source.uri).name
+
+            stem = Path(original_name).stem or "document"
+            target_dir = Path("tmp")
+            target_dir.mkdir(parents=True, exist_ok=True)
+            target_path = target_dir / f"{stem}.md"
+            target_path.write_text(markdown, encoding="utf-8")
+        except Exception:  # noqa: BLE001
+            logger.warning("Не удалось сохранить Markdown-дамп Docling", exc_info=True)
+
     def _validate_conversion_result(
         self,
         result: ConversionResult,
@@ -724,6 +752,8 @@ class DoclingConverterPlugin(Converter):
             source=source,
             tables=len(table_context_index),
         )
+
+        self._dump_markdown(result, source)
 
         # Сбор метаданных документа
         metadata = self._build_metadata(result, source)

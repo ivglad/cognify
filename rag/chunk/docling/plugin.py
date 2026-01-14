@@ -55,6 +55,20 @@ class DoclingHybridChunkerPlugin(Chunker):
         docling_tokenizer: BaseTokenizer | None = None
         model_id = tokenizer_opts.get("model_id")
         if model_id:
+            # Получаем путь из кэша для работы в offline-режиме (избегаем сетевых проверок)
+            try:
+                from huggingface_hub import snapshot_download
+                model_path = snapshot_download(
+                    repo_id=model_id,
+                    local_files_only=True,
+                    allow_patterns=["config.json", "tokenizer.json", "tokenizer_config.json", "vocab.txt", "special_tokens_map.json", "*.model"],
+                )
+                logger.info(f"Токенизатор: модель найдена в кэше: {model_path}")
+                # Если найден локальный путь, используем его вместо ID модели
+                model_id = model_path
+            except Exception as e:
+                logger.warning(f"Токенизатор: не удалось найти модель в кэше: {e}")
+
             # Всегда используем локальные файлы, чтобы исключить сетевые запросы
             tokenizer_kwargs = {"trust_remote_code": True, "local_files_only": True}
             try:
