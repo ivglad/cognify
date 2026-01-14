@@ -60,11 +60,15 @@ class ChatHistoryController extends Controller
         $documentIds = $request->input('document_ids', []);
         $tenantId = $user->getTenantIdForRag();
         
+        // Получаем последние 6 сообщений для контекста (3 пары вопрос-ответ)
+        $history = $this->chatHistoryRepository->getRecentChatContext($user, 3);
+
         try {
             $result = RAG::answerSync(
                 query: $request->message,
                 tenantId: $tenantId,
-                documentIds: $documentIds
+                documentIds: $documentIds,
+                messages: $history
             );
         } catch (\Throwable $e) {
             Log::error('RAG Error', [
@@ -231,10 +235,15 @@ class ChatHistoryController extends Controller
         // tenant_id берём из User согласно multi-tenant плану
         $tenantId = $user->getTenantIdForRag();
         
+        // Получаем последние 6 сообщений для контекста (3 пары вопрос-ответ)
+        $history = $this->chatHistoryRepository->getRecentChatContext($user, 3);
+
         $result = RAG::answerSync(
             $request->query,
             $tenantId,
-            $request->context_limit
+            $request->context_limit,
+            [], // answerOptions
+            $history // messages
         );
 
         if (!$result) {

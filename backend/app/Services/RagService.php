@@ -21,13 +21,18 @@ class RagService
         string $query,
         string $tenantId,
         ?int $contextLimit = null,
-        array $answerOptions = []
+        array $answerOptions = [],
+        array $messages = []
     ): ?array {
         try {
             $payload = [
                 'tenant_id' => '1',
                 'query' => $query,
             ];
+
+            if (!empty($messages)) {
+                $payload['messages'] = $messages;
+            }
 
             if ($contextLimit !== null) {
                 $payload['context_limit'] = $contextLimit;

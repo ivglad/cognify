@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static void republish(Document $document)
  * @method static bool delete(Document $document)
  * @method static void answer(string $query, ?string $tenantId = null, ?int $contextLimit = null, ?int $userId = null)
- * @method static ?array answerSync(string $query, ?string $tenantId = null, ?int $contextLimit = null, array $documentIds = [])
+ * @method static ?array answerSync(string $query, ?string $tenantId = null, ?int $contextLimit = null, array $documentIds = [], array $messages = [])
  * @method static string getCurrentTenantId()
  *
  * @see \App\Services\RAGService

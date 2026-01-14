@@ -73,7 +73,13 @@ class RAGService
      * Синхронная генерация ответа (блокирующий вызов).
      * Если tenant_id не передан, берётся из текущего auth-контекста.
      */
-    public function answerSync(string $query, ?string $tenantId = null, ?int $contextLimit = null, array $documentIds = []): ?array
+    public function answerSync(
+        string $query, 
+        ?string $tenantId = null, 
+        ?int $contextLimit = null, 
+        array $documentIds = [],
+        array $messages = []
+    ): ?array
     {
         $tenantId = $tenantId ?? $this->getCurrentTenantId();
         
@@ -88,6 +94,10 @@ class RAGService
 
         if (!empty($documentIds)) {
             $payload['document_ids'] = array_map('strval', $documentIds);
+        }
+
+        if (!empty($messages)) {
+            $payload['messages'] = $messages;
         }
 
         $response = $this->call('post', 'answer', $payload);

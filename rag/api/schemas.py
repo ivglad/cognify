@@ -14,6 +14,13 @@ class IngestDocument(BaseModel):
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
 
+class ChatMessage(BaseModel):
+    """Сообщение в истории чата."""
+    role: str = Field(pattern="^(user|assistant)$")
+    content: str
+
+
+
 class DocumentUploadInfo(BaseModel):
     """Информация о загруженном документе."""
     document_id: str
@@ -80,6 +87,7 @@ class JobsBatchResponse(BaseModel):
 class AnswerRequest(SearchRequest):
     """Запрос на генерацию ответа на основе найденных документов."""
     llm_options: Optional[Dict[str, Any]] = None
+    messages: List[ChatMessage] = Field(default_factory=list)
 
 
 class AnswerResponse(BaseModel):
