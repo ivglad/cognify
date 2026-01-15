@@ -8,6 +8,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use DateTimeInterface;
 use Exception;
 use Throwable;
 
@@ -18,12 +19,17 @@ class PublishDocumentToRAG implements ShouldQueue
     /**
      * Количество попыток выполнения задания.
      */
-    public $tries = 100;
+    public $tries = 0;
+
+    /**
+     * Удаляет job, если связанная модель была удалена.
+     */
+    public $deleteWhenMissingModels = true;
 
     /**
      * Максимальное время выполнения задания в секундах.
      */
-    public $timeout = 300;
+    public $timeout;
 
     /**
      * Максимальное количество исключений, которые можно проигнорировать
@@ -33,7 +39,9 @@ class PublishDocumentToRAG implements ShouldQueue
 
     public function __construct(
         private Document $document
-    ) {}
+    ) {
+        $this->timeout = (int) config('services.rag.job_timeout', 7200);
+    }
 
     /**
      * Стратегия повторных попыток (exponential backoff).
@@ -42,6 +50,11 @@ class PublishDocumentToRAG implements ShouldQueue
     public function backoff(): array
     {
         return [2, 5, 10, 20, 30];
+    }
+
+    public function retryUntil(): DateTimeInterface
+    {
+        return now()->addSeconds((int) config('services.rag.job_timeout', 7200));
     }
 
     public function handle(): void

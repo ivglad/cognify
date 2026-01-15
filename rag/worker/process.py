@@ -254,8 +254,29 @@ class RedisWorker:
         except Exception as exc:
             self.logger.warning("Не удалось сохранить ключ публикации", key=key, error=exc)
 
+    def _is_cancelled(self, fields: Mapping[str, str]) -> bool:
+        """Проверяет, отменён ли документ."""
+        tenant_id = fields.get("tenant_id")
+        document_id = fields.get("document_id")
+        if not tenant_id or not document_id:
+            return False
+        cancel_key = f"dw:t:{tenant_id}:rag:cancel:{document_id}"
+        try:
+            return bool(self.redis.get(cancel_key))
+        except Exception:
+            return False
+
     async def _handle_message(self, message_id: str, fields: Mapping[str, str]) -> None:
         """Вызывает stage-обработчик, публикует результат и обновляет статус задачи."""
+        if self._is_cancelled(fields):
+            job_id = fields.get("job_id", "")
+            if job_id:
+                _cleanup_job_dir(job_id)
+            try:
+                self.redis.xack(self.source_stream, self.group, message_id)
+            except Exception:
+                pass
+            return
         job_id = fields.get("job_id", "")
         outcome = await self.process_message(message_id, fields)
         publish_key = self._publish_key(fields)
@@ -288,6 +309,14 @@ class RedisWorker:
         exc: Exception,
     ) -> None:
         """Обрабатывает ошибку стадии: DLQ, повторный запуск и обновление статуса."""
+        if self._is_cancelled(fields):
+            if job_id:
+                _cleanup_job_dir(job_id)
+            try:
+                self.redis.xack(self.source_stream, self.group, message_id)
+            except Exception:
+                pass
+            return
         detail = f"Ошибка воркера {self.name} (попытка {attempt + 1}): {exc}"
         self.logger.exception("Ошибка обработки сообщения", detail=detail)
 
@@ -402,7 +431,11 @@ class ConvertorWorkerWrapper(RedisWorker):
                 content_hash=fields.get("content_hash", ""),
                 metadata=metadata,
             )
-            normalized = await trio.to_thread.run_sync(self.worker.process, source)
+            normalized = await trio.to_thread.run_sync(
+                self.worker.process,
+                source,
+                lambda: self._is_cancelled(fields),
+            )
             _save_pickle(norm_path, normalized)
             payload = {
                 "job_id": job_id,

@@ -9,7 +9,6 @@ from urllib.parse import unquote, urlparse
 from docling.document_converter import (
     DocumentConverter,
     HTMLFormatOption,
-    PdfFormatOption,
     WordFormatOption,
 )
 from docling.datamodel.base_models import InputFormat
@@ -19,11 +18,15 @@ from docling.datamodel.pipeline_options import (
     OcrOptions,
     PdfPipelineOptions,
     RapidOcrOptions,
-    ThreadedPdfPipelineOptions,
 )
 from docling_core.types.doc import PictureItem, TableItem
 
 from .excel_enhancer import enhance_excel_tables
+from .progress_pipeline import (
+    ProgressLogOptions,
+    ProgressPdfFormatOption,
+    ProgressThreadedPdfPipelineOptions,
+)
 from core.interfaces import Converter
 from utils.page_size import extract_page_size
 from utils.file_size import mb_to_bytes, BYTES_IN_MB
@@ -69,7 +72,9 @@ class DoclingConverterPlugin(Converter):
     def _build_format_options(self) -> dict[InputFormat, Any]:
         """Возвращает карту входных форматов к их опциям преобразования."""
         return {
-            InputFormat.PDF: PdfFormatOption(pipeline_options=self._build_pdf_options()),
+            InputFormat.PDF: ProgressPdfFormatOption(
+                pipeline_options=self._build_pdf_options()
+            ),
             InputFormat.DOCX: WordFormatOption(),
             InputFormat.HTML: HTMLFormatOption(),
         }
@@ -78,7 +83,7 @@ class DoclingConverterPlugin(Converter):
         """Конфигурирует PDF-пайплайн Docling: ускоритель, OCR, изображения и таблицы."""
         # Используем threaded-опции, т.к. PdfFormatOption в Docling работает со StandardPdfPipeline.
         # Это гарантирует корректное применение batch/queue параметров.
-        pdf_options = ThreadedPdfPipelineOptions()
+        pdf_options = ProgressThreadedPdfPipelineOptions()
         self._apply_accelerator_options(pdf_options.accelerator_options)
         images_scale = self._options.get("images_scale")
         if images_scale is not None:
@@ -121,6 +126,13 @@ class DoclingConverterPlugin(Converter):
                 pdf_options.batch_polling_interval_seconds = float(polling)
             except (TypeError, ValueError):  # noqa: PERF203
                 pass
+
+        progress_log = self._options.get("progress_log")
+        if isinstance(progress_log, Mapping):
+            try:
+                pdf_options.progress_log = ProgressLogOptions(**dict(progress_log))
+            except Exception:  # noqa: BLE001
+                logger.warning("Некорректная конфигурация progress_log", exc_info=True)
 
         # Диагностика: фиксируем реально применённые параметры.
         logger.info(

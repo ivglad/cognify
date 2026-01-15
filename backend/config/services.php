@@ -44,6 +44,7 @@ return [
     'rag' => [
         'url' => env('RAG_URL', 'http://rag:8000'),
         'timeout' => env('RAG_TIMEOUT', 60),
+        'job_timeout' => env('RAG_JOB_TIMEOUT', 7200),
         'api_key' => env('RAG_API_KEY'),
         'shared_path' => env('RAG_SHARED_PATH', '/app/uploads/tenants'),
         'local_tenants_path' => env('RAG_LOCAL_TENANTS_PATH', 'app/tenants'),

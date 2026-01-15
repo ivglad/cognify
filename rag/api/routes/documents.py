@@ -34,8 +34,8 @@ def _cleanup_redis_keys(
     redis_client,
     tenant_id: str,
     document_ids: List[str],
-) -> list[str]:
-    """Удаляет все ключи Redis для документов и возвращает список URI для удаления файлов.
+) -> tuple[list[str], list[str]]:
+    """Удаляет ключи Redis для документов и возвращает URI и job_id для очистки.
     
     Структура ключей в Redis (создаются при ingest/upload):
     - dw:t:{tenant_id}:rag:hash:{document_id} -> content_hash (строка)
@@ -50,6 +50,7 @@ def _cleanup_redis_keys(
         Список URI файлов для последующего удаления с диска
     """
     uris: list[str] = []
+    job_ids: list[str] = []
     key_prefix = f"dw:t:{tenant_id}:rag"
     
     for doc_id in document_ids:
@@ -68,6 +69,9 @@ def _cleanup_redis_keys(
                     uri = data.get("uri")
                     if uri and uri not in uris:
                         uris.append(uri)
+                    job_id = data.get("job_id")
+                    if job_id:
+                        job_ids.append(str(job_id))
                 except Exception:
                     pass
                     
@@ -77,7 +81,25 @@ def _cleanup_redis_keys(
         # Удаляем маппинг document_id -> content_hash
         redis_client.delete(hash_key)
     
-    return uris
+    return uris, job_ids
+
+
+def _mark_cancelled_jobs(
+    redis_client,
+    tenant_id: str,
+    document_ids: List[str],
+    job_ids: list[str],
+    ttl_seconds: int,
+) -> None:
+    """Помечает задачи как отменённые и удаляет job-ключи в Redis."""
+    for doc_id in document_ids:
+        cancel_key = f"dw:t:{tenant_id}:rag:cancel:{doc_id}"
+        redis_client.set(cancel_key, "1", ex=ttl_seconds)
+        for stage in ("worker-convert", "worker-chunk", "worker-embed", "worker-index"):
+            lock_key = f"dw:t:{tenant_id}:rag:lock:{stage}:{doc_id}"
+            redis_client.delete(lock_key)
+    for job_id in job_ids:
+        redis_client.delete(f"dw:rag:job:{job_id}")
 
 
 def _cleanup_files(uris: list[str]) -> int:
@@ -100,6 +122,7 @@ async def delete_documents(
     timings: Timings,
     tenant_id: str = Body(..., embed=True, examples=["tenant_id"]),
     document_ids: List[str] | None = Body(None, embed=True),
+    settings: deps.AppSettings = Depends(deps.get_settings),
     vector_db=Depends(deps.get_vector_db_adapter),
     redis_client=Depends(deps.get_redis),
 ) -> None:
@@ -120,11 +143,20 @@ async def delete_documents(
     
     if document_ids:
         with timed(timings, "cleanup_redis"):
-            uris = await asyncio.to_thread(
+            uris, job_ids = await asyncio.to_thread(
                 _cleanup_redis_keys, redis_client, tenant_id, document_ids
             )
-        
+
         with timed(timings, "cleanup_files"):
             deleted_count = await asyncio.to_thread(_cleanup_files, uris)
             logger.info(f"Удалено файлов: {deleted_count} для tenant={tenant_id}")
 
+        with timed(timings, "cancel_jobs"):
+            await asyncio.to_thread(
+                _mark_cancelled_jobs,
+                redis_client,
+                tenant_id,
+                document_ids,
+                job_ids,
+                int(settings.redis_job_ttl_seconds),
+            )

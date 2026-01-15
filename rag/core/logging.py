@@ -77,7 +77,7 @@ def _configure_standard_logging(level: str) -> None:
     # Фильтруем access logs для uvicorn
     # Исключаем healthchecks и метрики из логов доступа
     logging.getLogger("uvicorn.access").addFilter(
-        EndpointFilter(ignored_paths=["/ready", "/health", "/metrics"])
+        EndpointFilter(ignored_paths=["/ready", "/health", "/metrics", "/jobs"])
     )
 
 

@@ -88,15 +88,14 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
                 response = await call_next(request)
                 process_time = time.perf_counter() - start_time
                 
-                # Логируем успешный запрос (замена access log)
-                # Не логируем healthcheck-и, чтобы не мусорить
+                # Логируем успешный запрос только в DEBUG, чтобы снизить шум
                 if request.url.path not in _SKIP_LOG_PATHS:
-                    request_logger.info(
+                    request_logger.debug(
                         "Запрос выполнен",
                         status_code=response.status_code,
                         duration_s=round(process_time, 3),
                     )
-                
+
                 response.headers["X-Request-ID"] = request_id
                 return response
             except Exception as e:
