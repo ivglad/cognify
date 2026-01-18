@@ -15,6 +15,7 @@ description: Управление инфраструктурой (DevOps) про
 - **frontend**: Vue 3 приложение (dev server или собранная статика).
 - **backend**: Laravel 12 приложение (API, админка, воркеры).
 - **rag**: Python (FastAPI) сервис для RAG.
+- **llm-proxy**: OpenAI-совместимый прокси LLM, доступен через nginx по префиксу `/api/llm/`.
 - **db**: PostgreSQL (основная БД).
 - **qdrant**: Векторная БД.
 - **redis**: Очереди и кеш.
@@ -59,3 +60,4 @@ description: Управление инфраструктурой (DevOps) про
 - `docker-compose.prod.yml`: Описание сервисов для продакшена.
 - `Makefile`: Скрипты автоматизации.
 - `.env`: Переменные окружения (генерируется из `.env.example`).
+- `integrations/llm-proxy/config.yaml`: Конфигурация `llm-proxy` (создаётся из `integrations/llm-proxy/config.example.yaml`).

@@ -1,0 +1,42 @@
+# Основные настройки сервиса
+host: ""
+port: 8317
+tls:
+  enable: false
+  cert: ""
+  key: ""
+auth-dir: "/root/.cli-proxy-api"
+api-keys:
+  - ""
+debug: false
+commercial-mode: false
+logging-to-file: false
+logs-max-total-size-mb: 0
+usage-statistics-enabled: true
+proxy-url: ""
+force-model-prefix: false
+request-retry: 2
+max-retry-interval: 30
+routing:
+  strategy: "round-robin"
+ws-auth: false
+streaming:
+  keepalive-seconds: 0
+  bootstrap-retries: 0
+# Управление (Management API)
+remote-management:
+  allow-remote: true
+  # Укажите ключ для управления (пустое значение отключает Management API)
+  secret-key: ""
+  # Панель включена — используется локальный файл из MANAGEMENT_STATIC_PATH
+  disable-control-panel: false
+  # Пустая строка отключает проверку обновлений с GitHub
+  panel-github-repository: ""
+# Поведение при превышении квоты
+quota-exceeded:
+  switch-project: true
+  switch-preview-model: true
+# Приоритет моделей для Gemini (порядок fallback при превышении квоты)
+oauth-model-mappings:
+# Алиасы моделей
+oauth-model-alias:

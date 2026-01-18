@@ -232,6 +232,23 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  llm-proxy:
+    image: eceasy/cli-proxy-api:latest
+    restart: always
+    volumes:
+      - ./integrations/llm-proxy/config.yaml:/CLIProxyAPI/config.yaml
+      - ./integrations/llm-proxy/auth:/root/.cli-proxy-api
+      - ./integrations/llm-proxy/static:/CLIProxyAPI/static
+    environment:
+      MANAGEMENT_STATIC_PATH: /CLIProxyAPI/static
+    networks:
+      - default-network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
 networks:
   default-network:
     driver: bridge

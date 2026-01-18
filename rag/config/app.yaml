@@ -122,14 +122,6 @@ reranker:
   intra_op_threads: ${oc.env:RAG_RERANKER_INTRA_THREADS,1}
   inter_op_threads: ${oc.env:RAG_RERANKER_INTER_THREADS,1}
 
-llm_provider:
-  name: yandex
-  model: gpt-oss-120b # gpt-oss-120b | yandexgpt
-  compat: openai # openai (или удалить для нативного API)
-  base_url: https://llm.api.cloud.yandex.net/v1
-  temperature: 0.0 # 0.0–1.0; ниже для детерминизма
-  reasoning_effort: medium # low | medium | high
-
 search:
   default_limit: 20 # Количество результатов по умолчанию для /search
   max_limit: 100 # Жёсткий верхний порог для лимита /search

@@ -6,6 +6,7 @@ use App\Models\Document;
 use App\Enums\DocumentStatus;
 use App\Jobs\GenerateAnswerInRAG;
 use App\Jobs\PublishDocumentToRAG;
+use App\Services\LlmRoutingService;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Exception;
@@ -27,12 +28,23 @@ class RAGService
      * Асинхронная генерация ответа через очередь.
      * Если tenant_id не передан, берётся из текущего auth-контекста.
      */
-    public function answer(string $query, ?string $tenantId = null, ?int $contextLimit = null, ?int $userId = null): void
+    public function answer(
+        string $query,
+        ?string $tenantId = null,
+        ?int $contextLimit = null,
+        ?int $userId = null,
+        array $llmModels = []
+    ): void
     {
         $tenantId = $tenantId ?? $this->getCurrentTenantId();
         $userId = $userId ?? auth()->id();
-        
-        GenerateAnswerInRAG::dispatch($query, $tenantId, $contextLimit, $userId);
+        $llmOptions = app(LlmRoutingService::class)->getDefaultModelOption();
+
+        if (empty($llmModels)) {
+            $llmModels = app(LlmRoutingService::class)->getActiveModels();
+        }
+
+        GenerateAnswerInRAG::dispatch($query, $tenantId, $contextLimit, $userId, $llmModels, $llmOptions);
     }
 
     /**
@@ -78,10 +90,16 @@ class RAGService
         ?string $tenantId = null, 
         ?int $contextLimit = null, 
         array $documentIds = [],
-        array $messages = []
+        array $messages = [],
+        array $llmModels = []
     ): ?array
     {
         $tenantId = $tenantId ?? $this->getCurrentTenantId();
+        $llmOptions = app(LlmRoutingService::class)->getDefaultModelOption();
+
+        if (empty($llmModels)) {
+            $llmModels = app(LlmRoutingService::class)->getActiveModels();
+        }
         
         $payload = [
             'tenant_id' => $tenantId,
@@ -98,6 +116,14 @@ class RAGService
 
         if (!empty($messages)) {
             $payload['messages'] = $messages;
+        }
+
+        if (!empty($llmModels)) {
+            $payload['llm_models'] = array_values($llmModels);
+        }
+
+        if (!empty($llmOptions)) {
+            $payload['llm_options'] = $llmOptions;
         }
 
         $response = $this->call('post', 'answer', $payload);

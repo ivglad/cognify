@@ -15,6 +15,7 @@
 - **frontend** — Vue-приложение (Vite dev server в dev, собранный бандл в prod).
 - **backend** — Laravel-приложение (админка, бизнес-логика, интеграции).
 - **rag** — RAG‑подсистема (FastAPI + воркеры конвейера).
+- **llm-proxy** — OpenAI‑совместимый прокси LLM (маршрутизация моделей, Management UI).
 - **db** — PostgreSQL.
 - **qdrant** — векторная БД.
 - **redis** — очереди/стримы.
@@ -107,6 +108,8 @@ RAG-слой получает `tenant_id` от backend и использует �
   - `integrations/telegram/.env.example` → `integrations/telegram/.env`
 - Yandex SpeechKit:
   - `integrations/speech/yandex/.env.example` → `integrations/speech/yandex/.env`
+- LLM Proxy:
+  - `integrations/llm-proxy/config.example.yaml` → `integrations/llm-proxy/config.yaml`
 
 ### 3.1. Корневой `.env`
 
@@ -165,6 +168,18 @@ RAG-слой получает `tenant_id` от backend и использует �
 - Yandex SpeechKit (`integrations/speech/yandex/.env`):
   - `YANDEX_API_KEY`, `YANDEX_FOLDER_ID` — ключ и каталог в Yandex Cloud;
   - `AUDIO_DIR=/app/audio` — путь до каталога с аудио в контейнере.
+
+- LLM Proxy (`integrations/llm-proxy/config.yaml`):
+  - OpenAI‑совместимый API на `:8317` (внутри docker‑сети `http://llm-proxy:8317/`);
+  - ключи доступа задаются через `api-keys`;
+  - панель/управление — через `remote-management.secret-key` и переменную контейнера `MANAGEMENT_STATIC_PATH`.
+
+LLM Proxy подключён к общему входу через nginx по префиксу `/api/llm/`.
+
+Это позволяет:
+
+- использовать `llm-proxy` как внутреннюю зависимость RAG (маршрутизация моделей);
+- при необходимости использовать `llm-proxy` как внешнее API для сторонних клиентов через nginx.
 
 ---
 

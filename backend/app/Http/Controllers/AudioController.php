@@ -12,6 +12,7 @@ use App\Http\Responses\NotExistsResponse;
 use App\Repositories\ChatHistoryRepository;
 use App\Repositories\UserRepository;
 use App\Services\AiUsageService;
+use App\Services\LlmRoutingService;
 use App\Support\AiUsage;
 use App\Services\AudioConverterService;
 use Illuminate\Support\Facades\Log;
@@ -49,7 +50,8 @@ class AudioController extends Controller
         $ragResult = null;
         if ($transcription) {
             $tenantId = $user->getTenantIdForRag();
-            $ragResult = RAG::answerSync($transcription, $tenantId);
+            $llmModels = app(LlmRoutingService::class)->getActiveModels();
+            $ragResult = RAG::answerSync($transcription, $tenantId, null, [], [], $llmModels);
             $botResponse = $ragResult['answer'] ?? '';
         }
 

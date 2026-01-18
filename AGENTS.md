@@ -13,9 +13,12 @@
 - `backend/` — Laravel (бизнес-логика, API, Filament)
 - `frontend/` — Vue 3 (UI)
 - `rag/` — Python (RAG/поиск/воркеры)
-- `integrations/` — Python (Telegram, SpeechKit)
+- `integrations/` — интеграционные сервисы и конфиги (Telegram, SpeechKit, LLM Proxy)
 
 Запуск/инфраструктура проекта завязаны на `Makefile` и `docker-compose.yml`.
+
+`llm-proxy` поднимается как отдельный сервис в docker-compose и доступен через nginx по префиксу `/api/llm/`.
+Конфигурация прокси хранится в `integrations/llm-proxy/config.yaml` (шаблон: `config.example.yaml`).
 
 ## Доступные навыки (Skills)
 

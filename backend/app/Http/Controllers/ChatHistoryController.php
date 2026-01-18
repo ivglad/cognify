@@ -15,6 +15,7 @@ use App\Http\Responses\NoContentResponse;
 use App\Repositories\UserRepository;
 use App\Repositories\ChatHistoryRepository;
 use App\Services\AiUsageService;
+use App\Services\LlmRoutingService;
 use App\Support\AiUsage;
 use App\Services\AudioConverterService;
 use Illuminate\Http\Request;
@@ -63,12 +64,16 @@ class ChatHistoryController extends Controller
         // Получаем последние 6 сообщений для контекста (3 пары вопрос-ответ)
         $history = $this->chatHistoryRepository->getRecentChatContext($user, 3);
 
+        $llmModels = app(LlmRoutingService::class)->getActiveModels();
+
         try {
             $result = RAG::answerSync(
-                query: $request->message,
-                tenantId: $tenantId,
-                documentIds: $documentIds,
-                messages: $history
+                $request->message,
+                $tenantId,
+                null,
+                $documentIds,
+                $history,
+                $llmModels
             );
         } catch (\Throwable $e) {
             Log::error('RAG Error', [
@@ -238,12 +243,14 @@ class ChatHistoryController extends Controller
         // Получаем последние 6 сообщений для контекста (3 пары вопрос-ответ)
         $history = $this->chatHistoryRepository->getRecentChatContext($user, 3);
 
+        $llmModels = app(LlmRoutingService::class)->getActiveModels();
         $result = RAG::answerSync(
             $request->query,
             $tenantId,
             $request->context_limit,
-            [], // answerOptions
-            $history // messages
+            [],
+            $history,
+            $llmModels
         );
 
         if (!$result) {
@@ -489,7 +496,15 @@ class ChatHistoryController extends Controller
                 'transcription' => $transcription,
             ]);
             
-            $ragResult = RAG::answerSync($transcription);
+            $llmModels = app(LlmRoutingService::class)->getActiveModels();
+            $ragResult = RAG::answerSync(
+                $transcription,
+                $chatHistory->getTenantIdForRag(),
+                null,
+                [],
+                [],
+                $llmModels
+            );
             $botResponse = $ragResult['answer'] ?? '';
             
             Log::info('RAG answer received', [

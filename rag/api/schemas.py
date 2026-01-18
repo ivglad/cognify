@@ -86,6 +86,7 @@ class JobsBatchResponse(BaseModel):
 
 class AnswerRequest(SearchRequest):
     """Запрос на генерацию ответа на основе найденных документов."""
+    llm_models: List[str] = Field(default_factory=list)
     llm_options: Optional[Dict[str, Any]] = None
     messages: List[ChatMessage] = Field(default_factory=list)
 

@@ -50,6 +50,11 @@ return [
         'local_tenants_path' => env('RAG_LOCAL_TENANTS_PATH', 'app/tenants'),
     ],
 
+    'llm_proxy' => [
+        'base_url' => env('LLM_PROXY_BASE_URL'),
+        'api_key' => env('LLM_PROXY_API_KEY'),
+    ],
+
     'speechkit' => [
         'url' => env('SPEECHKIT_URL', 'http://speech:8000'),
         'timeout' => env('SPEECHKIT_TIMEOUT', 30),

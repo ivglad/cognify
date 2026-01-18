@@ -18,6 +18,7 @@ class AiUsageEvent extends Model
         'user_id',
         'service',
         'operation',
+        'model',
         'requests_count',
         'prompt_tokens',
         'completion_tokens',

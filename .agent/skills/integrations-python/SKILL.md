@@ -48,3 +48,19 @@ description: Разработка интеграционных сервисов 
 
 - Используйте Pydantic модели для Request/Response (`TranscribeRequest`, `TranscribeResponse`).
 - Обрабатывайте ошибки сети/API и возвращайте корректные HTTP статусы или поле `success: false`.
+
+---
+
+## 3. LLM Proxy (`integrations/llm-proxy`)
+
+`llm-proxy` — отдельный сервис прокси LLM с OpenAI-совместимым API.
+
+### Конфигурация
+
+- Файл конфигурации: `integrations/llm-proxy/config.yaml`.
+- Шаблон: `integrations/llm-proxy/config.example.yaml`.
+
+### Доступ
+
+- Через nginx: `/api/llm/` (проксирование на `llm-proxy`).
+- Внутри docker-сети: `http://llm-proxy:8317/`.

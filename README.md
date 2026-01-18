@@ -47,6 +47,7 @@
 - **frontend** — Vue-приложение (Vite dev server в dev, собранный бандл в prod)
 - **backend** — Laravel-приложение (админка, бизнес-логика, интеграции)
 - **rag** — RAG‑подсистема (FastAPI + воркеры конвейера)
+- **llm-proxy** — OpenAI‑совместимый прокси LLM (используется для маршрутизации моделей и может быть вызван как внешнее API)
 - **db** — PostgreSQL
 - **qdrant** — векторная БД
 - **redis** — очереди/стримы
@@ -73,6 +74,8 @@
   - `integrations/telegram/.env.example` → `integrations/telegram/.env`
 - Yandex SpeechKit:
   - `integrations/speech/yandex/.env.example` → `integrations/speech/yandex/.env`
+- LLM Proxy:
+  - `integrations/llm-proxy/config.example.yaml` → `integrations/llm-proxy/config.yaml`
 
 #### 3.1. Корневой `.env`
 
@@ -95,6 +98,9 @@
 - Redis (`REDIS_*`) — хост `redis`
 - URL RAG:
   - `RAG_URL=http://rag:8000` — внутренний адрес сервиса RAG
+- LLM Proxy:
+  - `LLM_PROXY_BASE_URL=http://llm-proxy:8317/v1` — base_url OpenAI‑совместимого API (используется RAG)
+  - `LLM_PROXY_API_KEY` — ключ доступа (Bearer)
 - интеграция с Yandex LLM:
   - `YANDEX_API_URL`, `YANDEX_API_KEY`, `YANDEX_FOLDER_ID`
 - интеграция со SpeechKit:
@@ -131,6 +137,10 @@
 - Yandex SpeechKit (`integrations/speech/yandex/.env`):
   - `YANDEX_API_KEY`, `YANDEX_FOLDER_ID` — ключ и каталог в Yandex Cloud
   - `AUDIO_DIR=/app/audio` — путь до каталога с аудио в контейнере
+
+- LLM Proxy (`integrations/llm-proxy/config.yaml`):
+  - `api-keys` — список ключей доступа к OpenAI‑совместимому API
+  - `remote-management.secret-key` — ключ управления (если нужен доступ к панели)
 
 ---
 
@@ -449,7 +459,35 @@ make restart
 
 ---
 
-## 9. Справка по командам Makefile
+## 9. LLM Proxy (OpenAI‑совместимый API)
+
+`llm-proxy` поднимается как отдельный сервис и используется RAG‑подсистемой для вызова выбранных моделей.
+Дополнительно его можно использовать как внешний OpenAI‑совместимый API.
+
+### 9.1. Доступ через nginx (рекомендуется)
+
+В dev/prod nginx проксирует `llm-proxy` по префиксу:
+
+- `http://localhost:${HOST_FRONTEND_PORT}/api/llm/` → `http://llm-proxy:8317/`
+
+Примеры эндпоинтов:
+
+- `GET /api/llm/v1/models`
+- `POST /api/llm/v1/chat/completions`
+
+Аутентификация: `Authorization: Bearer <LLM_PROXY_API_KEY>`.
+
+### 9.2. Прямой доступ к контейнеру
+
+Внутри docker‑сети сервис доступен как:
+
+- `http://llm-proxy:8317/v1`
+
+Этот адрес используется RAG по переменной `LLM_PROXY_BASE_URL`.
+
+---
+
+## 10. Справка по командам Makefile
 
 Для просмотра доступных команд в корне репозитория:
 

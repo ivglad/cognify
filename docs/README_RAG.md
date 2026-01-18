@@ -57,7 +57,12 @@ flowchart TB
 - `vector_db`: адаптер векторной БД (`qdrant`/`infinity`) и параметры коллекции/размерности/весов и `fusion`.
 - `normalizer`: нормализация текста (по умолчанию `spacy`, см. `rag/normalize/spacy_normalizer.py`).
 - `reranker`: реранк результатов (по умолчанию `bge_onnx`, см. `rag/rerank/bge_onnx.py`).
-- `llm_provider`: поставщик LLM (в текущем коде зарегистрирован `yandex`, см. `rag/llm/yandex.py`).
+- `llm_provider`: поставщик LLM.
+
+Актуальная реализация LLM в RAG использует маршрутизацию:
+
+- при наличии списка моделей `llm_models` (передаётся из backend) RAG пытается вызвать эти модели через `llm-proxy` (OpenAI‑совместимый API);
+- если `llm-proxy` не настроен или все модели недоступны — используется fallback-провайдер (Yandex).
 
 Переменные окружения (см. `rag/.env.example`):
 
@@ -65,6 +70,8 @@ flowchart TB
 - `HF_HUB_ENABLE_HF_TRANSFER=0` — отключает rust-переносчик Hugging Face при проблемах с TLS/прокси.
 - `EMBED_MODEL_ID` — идентификатор модели BGE-M3 (по умолчанию `BAAI/bge-m3`).
 - `VECTOR_DENSE_DIMENSIONS=1024` — размерность dense-вектора.
+- `LLM_PROXY_BASE_URL=http://llm-proxy:8317/v1` — base_url OpenAI‑совместимого API прокси.
+- `LLM_PROXY_API_KEY` — ключ доступа к прокси (Bearer).
 
 Загрузка конфигурации выполняется `get_config()` из `rag/config/__init__.py` (импортируется как `from config import get_config`). Профиль подхватывается по переменной `RAG_RUNTIME` (`cpu`/`gpu`) из `rag/config/profiles/`.
 
@@ -182,7 +189,10 @@ git subtree pull --prefix=libs/docling https://github.com/ivglad/docling.git mai
 - Провайдер эмбеддингов — `rag/embed/__init__.py` (BGE-M3 в `rag/embed/bge_m3.py`, HTTP-клиент в `rag/embed/http_client.py`).
 - Нормализатор — `rag/normalize/__init__.py` (реализация `DefaultNormalizer` в `rag/normalize/default.py`).
 - Реранкер — `rag/rerank/__init__.py` (реализация `PassthroughReranker` в `rag/rerank/passthrough.py`).
-- LLM — `rag/llm/__init__.py` (реализация `YandexLLMProvider` в `rag/llm/yandex.py`).
+- LLM — `rag/llm/__init__.py`:
+  - `openai-proxy` → `OpenAIProxyProvider` (`rag/llm/openai_proxy.py`) — OpenAI‑совместимый прокси.
+  - `router` → `LlmRouterProvider` (`rag/llm/router.py`) — маршрутизация моделей через прокси с fallback.
+  - `yandex` → `YandexLLMProvider` (`rag/llm/yandex.py`) — fallback (по умолчанию).
 
 Выбор конкретной реализации и её параметров выполняется через секции `converter`, `chunker`, `embedding_provider`, `normalizer`, `reranker`, `llm_provider` в `rag/config/app.yaml`. Реестры ожидают имя (`name`) или путь к классу; дополнительные опции передаются в конструктор. Все реализации обязаны следовать интерфейсам из `rag/core/interfaces.py`.
 
@@ -248,6 +258,8 @@ git subtree pull --prefix=libs/docling https://github.com/ivglad/docling.git mai
 - `nginx` — публичная точка входа.
 
 Дополнительно в dev-compose присутствуют `frontend`, `backend`, `db`, `adminer`, а также интеграции (`speech`, `telegram-bot`).
+
+`llm-proxy` поднимается отдельным сервисом и доступен через nginx по префиксу `/api/llm/`.
 
 Важно: адаптер `infinity` поддержан кодом, но сервис Infinity **не поднимается** в текущем `docker-compose.yml` по умолчанию.
 

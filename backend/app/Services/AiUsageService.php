@@ -15,6 +15,7 @@ class AiUsageService
         ?int $tenantId,
         ?int $userId,
         int $requestsCount = 1,
+        ?string $model = null,
         ?int $promptTokens = null,
         ?int $completionTokens = null,
         ?int $totalTokens = null,
@@ -37,6 +38,7 @@ class AiUsageService
             'user_id' => $userId,
             'service' => $service,
             'operation' => $operation,
+            'model' => $model,
             'requests_count' => $requestsCount,
             'prompt_tokens' => $promptTokens,
             'completion_tokens' => $completionTokens,
@@ -61,6 +63,7 @@ class AiUsageService
         $promptTokens = $this->normalizeNullableInt($usage['prompt_tokens'] ?? $usage['promptTokens'] ?? null);
         $completionTokens = $this->normalizeNullableInt($usage['completion_tokens'] ?? $usage['completionTokens'] ?? null);
         $totalTokens = $this->normalizeNullableInt($usage['total_tokens'] ?? $usage['totalTokens'] ?? null);
+        $model = isset($usage['model']) && is_string($usage['model']) ? $usage['model'] : null;
 
         $this->record(
             service: $service,
@@ -68,6 +71,7 @@ class AiUsageService
             tenantId: $tenantId,
             userId: $userId,
             requestsCount: 1,
+            model: $model,
             promptTokens: $promptTokens,
             completionTokens: $completionTokens,
             totalTokens: $totalTokens,
@@ -90,3 +94,4 @@ class AiUsageService
         return null;
     }
 }
+

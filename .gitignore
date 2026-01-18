@@ -6,3 +6,4 @@
 docker/db/data
 tmp
 backups/
+integrations/qwen-cli/accounts/

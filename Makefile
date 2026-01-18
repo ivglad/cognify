@@ -25,7 +25,8 @@ ENV_TEMPLATE_PAIRS = \
   backend/.env:backend/.env.example \
   frontend/.env:frontend/.env.example \
 	integrations/telegram/.env:integrations/telegram/.env.example \
-	integrations/speech/yandex/.env:integrations/speech/yandex/.env.example
+	integrations/speech/yandex/.env:integrations/speech/yandex/.env.example \
+	integrations/llm-proxy/config.yaml:integrations/llm-proxy/config.example.yaml \
 
 # Цвета для вывода
 COLOR_RESET = \033[0m

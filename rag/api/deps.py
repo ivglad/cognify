@@ -14,6 +14,7 @@ from index import load_vector_db_adapter
 from normalize import load_normalizer
 from rerank import load_reranker
 from llm import load_llm_provider
+from llm.router import LlmRouterProvider
 from core.interfaces import (
     EmbeddingProvider,
     VectorDBAdapter,
@@ -108,10 +109,25 @@ def get_reranker() -> Reranker:
 
 @lru_cache(maxsize=1)
 def get_llm_provider() -> LLMProvider:
-    """Создаёт провайдера LLM согласно конфигурации приложения."""
-    config = get_app_config()
-    entry = config.get("llm_provider", {"name": "stub"})
-    return load_llm_provider(entry)
+    """Создаёт провайдера LLM на основе окружения.
+    
+    Порядок приоритетов:
+    1. Модели из llm_models (переданные из backend) - высший приоритет
+    2. default_provider (Yandex и т.д.) - если llm_models пустой
+    3. default_provider - fallback если модели из llm_models недоступны
+    """
+    proxy_provider = None
+    try:
+        proxy_provider = load_llm_provider({"name": "openai-proxy"})
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("LLM прокси не настроен", error=str(exc))
+
+    fallback_provider = load_llm_provider({
+        "name": "yandex",
+        "compat": "openai",
+        "base_url": "https://llm.api.cloud.yandex.net/v1",
+    })
+    return LlmRouterProvider(proxy_provider=proxy_provider, default_provider=fallback_provider)
 
 
 @lru_cache(maxsize=1)
@@ -151,7 +167,14 @@ async def get_pipeline_timings(request: Request):
     finally:
         timings["total"] = perf_counter() - started_at
         # Логируем суммарную статистику по запросу в структурированном формате
-        durations_sec = {k: round(v, 3) for k, v in timings.items()}
+        durations_sec = {}
+        meta_info = {}
+        for k, v in timings.items():
+            if isinstance(v, (int, float)):
+                durations_sec[k] = round(v, 3)
+            else:
+                meta_info[k] = v
+
         total_s = durations_sec.get("total")
         parts: list[str] = []
         if total_s is not None:
@@ -160,10 +183,19 @@ async def get_pipeline_timings(request: Request):
             value = durations_sec.get(key)
             if value is not None:
                 parts.append(f"{key}={value} c")
+        
+        model = meta_info.get("_meta_model")
+        provider = meta_info.get("_meta_provider")
+        if model:
+            parts.append(f"model={model}")
+        if provider:
+            parts.append(f"provider={provider}")
+
         summary = ", ".join(parts) if parts else "нет данных"
         logger.bind(path=request.url.path).info(
             f"Суммарные тайминги по запросу: {summary}",
             durations_sec=durations_sec,
+            meta=meta_info,
             ok=ok,
             error=error_message,
         )

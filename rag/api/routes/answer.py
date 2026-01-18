@@ -96,9 +96,17 @@ async def answer(
     prompt = "\n".join(prompt_parts)
 
     llm_runtime_options = dict(request.llm_options or {})
+    llm_runtime_options["llm_models"] = request.llm_models
     with timed(timings, "llm"):
         answer_text = await llm.complete(prompt, **llm_runtime_options)
     _log_stage("llm", timings)
+
+    get_model_info = getattr(llm, 'get_last_model_info', None)
+    if callable(get_model_info):
+        model_info = get_model_info()
+        if model_info:
+            timings["_meta_model"] = model_info.get("model")
+            timings["_meta_provider"] = model_info.get("provider")
 
     usage = None
     get_usage = getattr(llm, 'get_last_usage', None)

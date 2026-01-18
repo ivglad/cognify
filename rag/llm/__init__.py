@@ -7,6 +7,7 @@ from core.interfaces import LLMProvider
 
 _LLM_REGISTRY: Mapping[str, str] = {
     "yandex": "llm.yandex:YandexLLMProvider",
+    "openai-proxy": "llm.openai_proxy:OpenAIProxyProvider",
 }
 
 

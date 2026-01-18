@@ -30,7 +30,9 @@ class GenerateAnswerInRAG implements ShouldQueue
         public string $query,
         public string $tenantId,
         public ?int $contextLimit = null,
-        public ?int $userId = null
+        public ?int $userId = null,
+        public array $llmModels = [],
+        public array $llmOptions = []
     ) {}
 
     public function handle(AiUsageService $aiUsageService): array
@@ -45,6 +47,14 @@ class GenerateAnswerInRAG implements ShouldQueue
 
         if ($this->contextLimit !== null) {
             $payload['context_limit'] = $this->contextLimit;
+        }
+
+        if (!empty($this->llmModels)) {
+            $payload['llm_models'] = array_values($this->llmModels);
+        }
+
+        if (!empty($this->llmOptions)) {
+            $payload['llm_options'] = $this->llmOptions;
         }
 
         $apiKey = config('services.rag.api_key');
