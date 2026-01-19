@@ -1,6 +1,6 @@
 ---
 name: integrations-python
-description: Разработка интеграционных сервисов (Telegram Bot, Yandex SpeechKit). Стек: aiogram 3.x, FastAPI microservices, uv. Используйте, когда задача относится к `integrations/`, Telegram-боту (aiogram), обработчикам сообщений, STT/TTS через SpeechKit, или Python-микросервисам.
+description: Разработка интеграционных сервисов (Telegram Bot, Yandex SpeechKit). Стек - aiogram 3.x, FastAPI microservices, uv. Используйте, когда задача относится к `integrations/`, Telegram-боту (aiogram), обработчикам сообщений, STT/TTS через SpeechKit, или Python-микросервисам.
 ---
 
 # Integrations Development (Python)
