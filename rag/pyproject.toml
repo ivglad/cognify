@@ -16,6 +16,7 @@ dependencies = [
   "rapidocr>=3.4.2,<3.5",
   "omegaconf>=2.3",
   "polars>=1.1",
+  "fastexcel>=0.11",
   "numpy>=1.26,<2",
   "python-dotenv>=1.0",
   "python-multipart>=0.0.9",

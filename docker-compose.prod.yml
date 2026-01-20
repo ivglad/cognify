@@ -232,6 +232,31 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  code-executor:
+    image: docwise-code-executor:prod
+    container_name: code-executor-${DOCKER_PROJECT_NAME:-prod}
+    build:
+      context: .
+      dockerfile: docker/code-executor/Dockerfile
+    restart: always
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - rag_data:/app/data:ro
+    env_file:
+      - ./integrations/code-executor/.env
+    networks:
+      - default-network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 1G
+
   llm-proxy:
     image: eceasy/cli-proxy-api:latest
     restart: always

@@ -15,6 +15,7 @@ description: Управление инфраструктурой (DevOps) про
 - **frontend**: Vue 3 приложение (dev server или собранная статика).
 - **backend**: Laravel 12 приложение (API, админка, воркеры).
 - **rag**: Python (FastAPI) сервис для RAG.
+- **code-executor**: Сервис изолированного выполнения Python-кода в sandbox.
 - **llm-proxy**: OpenAI-совместимый прокси LLM, доступен через nginx по префиксу `/api/llm/`.
 - **db**: PostgreSQL (основная БД).
 - **qdrant**: Векторная БД.
@@ -45,6 +46,11 @@ description: Управление инфраструктурой (DevOps) про
 - **Установка пакетов**: `make frontend-install`.
 - **Логи**: `make frontend-logs`.
 
+### Code Executor
+
+- **Сборка sandbox**: `make build-sandbox` (образ для выполнения LLM-кода).
+- **Сборка сервиса**: `docker compose build code-executor`.
+
 ### Продакшен
 
 Для продакшена используются команды с суффиксом `-prod` (напр., `make up-prod`), которые используют `docker-compose.prod.yml`.
@@ -61,3 +67,5 @@ description: Управление инфраструктурой (DevOps) про
 - `Makefile`: Скрипты автоматизации.
 - `.env`: Переменные окружения (генерируется из `.env.example`).
 - `integrations/llm-proxy/config.yaml`: Конфигурация `llm-proxy` (создаётся из `integrations/llm-proxy/config.example.yaml`).
+- `integrations/code-executor/.env`: Конфигурация `code-executor`.
+- `RAG_DATA_VOLUME` (в `integrations/code-executor/.env`): имя volume с данными RAG (например, `docwise-dev_rag_data`).
