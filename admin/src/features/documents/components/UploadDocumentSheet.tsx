@@ -126,9 +126,19 @@ export function UploadDocumentSheet({
 
   return (
     <Sheet open={open} onOpenChange={handleClose}>
-      <SheetContent className="glass-panel border-white/10 bg-dark-900/95 backdrop-blur-xl w-full sm:max-w-lg">
+      <SheetContent className="glass-panel border-white/10 bg-dark-900/95 backdrop-blur-xl w-full sm:max-w-lg [&>button]:hidden">
         <SheetHeader>
-          <SheetTitle className="text-white text-xl">Загрузить документ</SheetTitle>
+          <div className="flex items-start justify-between gap-4">
+            <SheetTitle className="text-white text-xl">Загрузить документ</SheetTitle>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => onOpenChange(false)}
+              className="text-slate-400 hover:text-white hover:bg-white/10 flex-shrink-0"
+            >
+              <X className="w-5 h-5" />
+            </Button>
+          </div>
         </SheetHeader>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-6">

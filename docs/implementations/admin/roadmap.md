@@ -8,116 +8,105 @@
 
 ---
 
-## Фаза 1: Core Setup
+## Фаза 1: Core Setup ✅
 > Базовая конфигурация проекта
 
-- [/] **1.1 Установка зависимостей**
-  - [ ] React Router, TanStack Query, Redux Toolkit
-  - [ ] shadcn/ui + Tailwind 4
-  - [ ] Axios, laravel-echo, pusher-js
-  - [ ] ESLint plugins, Prettier
-  - Смотреть: `00_core.md` → "Зависимости"
+- [x] **1.1 Установка зависимостей**
+  - [x] React Router, TanStack Query, Redux Toolkit
+  - [x] shadcn/ui + Tailwind 4
+  - [x] Axios
+  - [x] ESLint plugins, Prettier
 
-- [ ] **1.2 Структура папок**
-  - [ ] Создать `src/app/`, `src/components/`, `src/features/`, `src/lib/`, `src/hooks/`
-  - Смотреть: `00_core.md` → "Файловая структура"
+- [x] **1.2 Структура папок**
+  - [x] Создать `src/app/`, `src/components/`, `src/features/`, `src/lib/`, `src/hooks/`
 
-- [ ] **1.3 Tailwind + Theme**
-  - [ ] Настроить `tailwind.config.ts`
-  - [ ] Создать `globals.css` с цветами из mockup
-  - Смотреть: `admin_mockup.html` → CSS variables
+- [x] **1.3 Tailwind + Theme**
+  - [x] Настроить `tailwind.config.ts`
+  - [x] Создать `globals.css` с цветами из mockup
 
-- [ ] **1.4 shadcn/ui init**
-  - [ ] `npx shadcn@latest init`
-  - [ ] Добавить базовые компоненты: Button, Card, Input, Table, Badge, Sheet
+- [x] **1.4 shadcn/ui init**
+  - [x] Добавить базовые компоненты: Button, Card, Input, Table, Badge, Sheet, ScrollArea
 
 ---
 
-## Фаза 2: Layout & Navigation
+## Фаза 2: Layout & Navigation ✅
 > Воспроизведение layout из mockup
 
-- [ ] **2.1 AppLayout**
-  - [ ] Создать `components/layout/AppLayout.tsx`
-  - [ ] Sidebar + Main content area
-  - Смотреть: `admin_mockup.html` → aside + main
+- [x] **2.1 AppLayout**
+  - [x] Создать `components/layout/AppLayout.tsx`
+  - [x] Sidebar + Main content area
 
-- [ ] **2.2 Sidebar**
-  - [ ] Навигация с секциями (Контент, Управление, Интеграции, Доступы)
-  - [ ] Active state с glow эффектом
-  - [ ] Profile dropdown внизу
-  - Смотреть: `admin_mockup.html` → nav, `.nav-active`
+- [x] **2.2 Sidebar**
+  - [x] Навигация с секциями (Контент, Управление, Интеграции, Доступы)
+  - [x] Active state с glow эффектом
+  - [x] Profile dropdown внизу
 
-- [ ] **2.3 Header**
-  - [ ] Breadcrumbs
-  - [ ] Search input (glass style)
-  - [ ] Notifications button
-  - Смотреть: `admin_mockup.html` → header
+- [x] **2.3 Header**
+  - [x] Breadcrumbs
+  - [x] Search input (glass style)
+  - [x] Notifications button
 
-- [ ] **2.4 Background Effects**
-  - [ ] `GradientBackground.tsx` (radial circles)
-  - [ ] `ParticlesCanvas.tsx` (animated particles)
-  - Смотреть: `admin_mockup.html` → `.g-circle-*`, `<script>` particles
+- [x] **2.4 Background Effects**
+  - [x] `GradientBackground.tsx` (radial circles)
+  - [x] `ParticlesCanvas.tsx` (animated particles)
 
----
-
-## Фаза 3: Auth & API
-> Аутентификация и HTTP клиент → **`08_auth.md`**
-
-- [ ] **3.1 Axios Instance**
-  - [ ] `lib/api.ts` с CSRF interceptor
-  - Смотреть: `00_core.md` → "API Client"
-
-- [ ] **3.2 Redux Store**
-  - [ ] `app/store.ts`
-  - [ ] `features/auth/authSlice.ts`
-  - Смотреть: `00_core.md` → "Auth Slice"
-
-- [ ] **3.3 Login Page**
-  - [ ] Форма email/password
-  - [ ] Sanctum flow (CSRF → login)
-  - Смотреть: `00_overview.md` → "Authentication"
-
-- [ ] **3.4 Protected Routes**
-  - [ ] `RequireAuth` component
-  - [ ] `RequireSuperAdmin` component
-  - Смотреть: `00_core.md` → "Protected Routes"
+- [x] **2.5 Mobile Navigation**
+  - [x] MobileNav с Drawer
+  - [x] Адаптивный header
 
 ---
 
-## Фаза 4: Common Components
+## Фаза 3: Auth & API ✅
+> Аутентификация и HTTP клиент
+
+- [x] **3.1 Axios Instance**
+  - [x] `lib/api.ts` с CSRF interceptor
+
+- [x] **3.2 Redux Store**
+  - [x] `app/store.ts`
+  - [x] `features/auth/authSlice.ts`
+
+- [x] **3.3 Login Page**
+  - [x] Форма email/password
+  - [x] Sanctum flow (CSRF → login)
+
+- [x] **3.4 Protected Routes**
+  - [x] `RequireAuth` component
+  - [x] `RequireSuperAdmin` component
+
+---
+
+## Фаза 4: Common Components ✅
 > Переиспользуемые компоненты
 
-- [ ] **4.1 DataTable**
-  - [ ] Sortable headers
-  - [ ] Row actions
-  - Смотреть: `admin_mockup.html` → table
+- [x] **4.1 DataTable**
+  - [x] Sortable headers
+  - [x] Row actions
+  - [x] Mobile card view
 
-- [ ] **4.2 Pagination**
-  - [ ] Page numbers + prev/next
-  - Смотреть: API specs → `meta.current_page, last_page`
+- [x] **4.2 Pagination**
+  - [x] Page numbers + prev/next
 
-- [ ] **4.3 StatCard**
-  - [ ] Glass style, icon, value
-  - Смотреть: `admin_mockup.html` → stats cards
+- [x] **4.3 StatCard**
+  - [x] Glass style, icon, value
 
-- [ ] **4.4 SearchInput**
-  - [ ] Debounced input
-  - [ ] Glass style
+- [x] **4.4 SearchInput**
+  - [x] Debounced input
+  - [x] Glass style
 
-- [ ] **4.5 Badges**
-  - [ ] Status badges (green, amber, red, blue)
-  - Смотреть: `admin_mockup.html` → `.bg-green-500/10`
+- [x] **4.5 StatusBadge**
+  - [x] Status badges (success, warning, error, info)
 
 ---
 
 ## Фаза 5: Feature Modules
 > Реализация каждого модуля
 
-- [ ] **5.1 Dashboard** → `01_dashboard.md`
-- [ ] **5.2 Organizations** → `02_organizations.md`
-- [ ] **5.3 Users** → `03_users.md`
-- [ ] **5.4 Chat History** → `04_chat_history.md`
-- [ ] **5.5 Documents** → `05_documents.md`
+- [x] **5.1 Dashboard** → `01_dashboard.md` ✅
+- [x] **5.2 Organizations** → `02_organizations.md` ✅
+- [x] **5.3 Users** → `03_users.md` ✅
+- [x] **5.4 Chat History** → `04_chat_history.md` ✅ (frontend only, backend TODO)
+- [x] **5.5 Documents** → `05_documents.md` ✅ (frontend only, backend TODO)
 - [ ] **5.6 Integrations** → `06_integrations.md`
 - [ ] **5.7 Access Control** → `07_access_control.md`
 
@@ -125,8 +114,31 @@
 
 ## Фаза 6: Polish & Testing
 
-- [ ] **6.1 Responsive design**
+- [x] **6.1 Responsive design** (mobile navigation, card tables)
 - [ ] **6.2 Error handling (toast notifications)**
-- [ ] **6.3 Loading states / skeletons**
+- [x] **6.3 Loading states / skeletons**
 - [ ] **6.4 WebSocket integration** (document updates)
 - [ ] **6.5 Final review against mockup**
+
+---
+
+## Фаза 7: Backend Integration (TODO)
+> Подключение frontend к реальному API
+
+- [ ] **7.1 Chat History Backend**
+  - [ ] Миграция БД (chats table) или виртуальная группировка
+  - [ ] Admin API Controller
+  - [ ] Переключить `USE_MOCK = false`
+  - Смотреть: `implementations/admin/chat-history.md`
+
+- [ ] **7.2 Documents Backend**
+  - [ ] Admin API для документов
+  - [ ] Переключить `USE_MOCK = false`
+
+- [ ] **7.3 Integrations Backend**
+  - [ ] Telegram settings API
+  - [ ] LLM config API
+
+- [ ] **7.4 Access Control Backend**
+  - [ ] Roles CRUD API
+  - [ ] Permissions API

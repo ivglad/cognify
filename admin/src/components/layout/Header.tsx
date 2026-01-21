@@ -43,7 +43,7 @@ export function Header() {
           />
           <input
             type="text"
-            placeholder="Поиск по базе знаний..."
+            placeholder="Спросите Docwise+"
             className="glass-input w-full pl-9 lg:pl-12 pr-3 lg:pr-4 py-2 lg:py-2.5 rounded-full text-sm"
           />
         </div>

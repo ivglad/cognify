@@ -162,18 +162,18 @@ export function DataTable<T extends { id?: string | number }>({
 
   // Десктопный вид — таблица
   return (
-    <div className={cn('glass-input rounded-[1.5rem] overflow-hidden flex flex-col max-h-[60vh]', className)}>
-      {/* Фиксированный заголовок */}
-      <div className="flex-shrink-0 bg-black/20 border-b border-white/5">
+    <div className={cn('glass-input rounded-[1.5rem] overflow-hidden', className)}>
+      <div className="max-h-[60vh] overflow-y-auto overflow-x-hidden">
         <table className="w-full">
           <thead>
-            <tr>
+            <tr className="sticky top-0 z-10 border-b border-white/5">
               {columns.map((column) => (
                 <th
                   key={column.key}
                   className={cn(
-                    'text-slate-400 text-xs uppercase font-bold tracking-wider p-6 text-left',
+                    'text-slate-400 text-xs uppercase font-bold tracking-wider p-6 text-left bg-[#161b22]',
                     column.sortable && 'cursor-pointer select-none hover:text-white transition-colors',
+                    column.className,
                     column.headerClassName
                   )}
                   onClick={column.sortable ? () => handleSort(column.key) : undefined}
@@ -186,19 +186,13 @@ export function DataTable<T extends { id?: string | number }>({
               ))}
             </tr>
           </thead>
-        </table>
-      </div>
-
-      {/* Скроллируемое тело таблицы */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden">
-        <table className="w-full">
           <tbody>
             {isLoading ? (
               // Скелетон загрузки
               Array.from({ length: 5 }).map((_, index) => (
                 <tr key={`skeleton-${index}`} className="border-b border-white/5">
                   {columns.map((column) => (
-                    <td key={column.key} className="p-6">
+                    <td key={column.key} className={cn('p-6', column.className)}>
                       <div className="h-4 bg-white/5 rounded animate-pulse" />
                     </td>
                   ))}
