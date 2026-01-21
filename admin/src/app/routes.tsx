@@ -1,7 +1,8 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { LoginPage, RequireAuth } from '@/features/auth';
+import { LoginPage, RequireAuth, RequireSuperAdmin } from '@/features/auth';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { DashboardPage } from '@/features/dashboard';
+import { OrganizationsPage } from '@/features/organizations';
 
 export function AppRoutes() {
     return (
@@ -15,7 +16,7 @@ export function AppRoutes() {
                     <Route path="/" element={<DashboardPage />} />
                     <Route path="/documents" element={<div className="text-white">Documents</div>} />
                     <Route path="/chat-history" element={<div className="text-white">Chat History</div>} />
-                    <Route path="/organizations" element={<div className="text-white">Organizations</div>} />
+                    <Route path="/organizations" element={<RequireSuperAdmin><OrganizationsPage /></RequireSuperAdmin>} />
                     <Route path="/users" element={<div className="text-white">Users</div>} />
                     <Route path="/integrations/telegram" element={<div className="text-white">Telegram</div>} />
                     <Route path="/integrations/llm" element={<div className="text-white">LLM</div>} />

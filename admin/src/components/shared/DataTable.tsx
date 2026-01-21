@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 
 export interface Column<T> {
   key: string;
-  header: string;
+  header: string | ReactNode;
   sortable?: boolean;
   className?: string;
   headerClassName?: string;
@@ -32,7 +32,7 @@ interface DataTableProps<T> {
   getRowKey?: (item: T, index: number) => string | number;
 }
 
-export function DataTable<T extends Record<string, unknown>>({
+export function DataTable<T extends { id?: string | number }>({
   data,
   columns,
   sort,
@@ -141,7 +141,7 @@ export function DataTable<T extends Record<string, unknown>>({
                   <TableCell key={column.key} className={cn('p-6', column.className)}>
                     {column.render
                       ? column.render(item, index)
-                      : (item[column.key] as ReactNode) ?? '-'}
+                      : ((item as Record<string, unknown>)[column.key] as ReactNode) ?? '-'}
                   </TableCell>
                 ))}
               </TableRow>

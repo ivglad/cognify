@@ -1,0 +1,160 @@
+import { useState } from 'react';
+import { Plus, Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { SearchInput, Pagination } from '@/components/shared';
+import { useTableState } from '@/hooks';
+import {
+  useOrganizations,
+  useCreateOrganization,
+  useUpdateOrganization,
+  useDeleteOrganization,
+} from './api';
+import {
+  OrganizationsTable,
+  OrganizationFormSheet,
+  DeleteConfirmDialog,
+  BulkDeleteDialog,
+} from './components';
+import type { Organization, CreateOrganizationDto } from './types';
+
+export function OrganizationsPage() {
+  const tableState = useTableState({ defaultSort: '-created_at' });
+
+  // Состояние модальных окон
+  const [formOpen, setFormOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [selectedOrg, setSelectedOrg] = useState<Organization | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+
+  // API
+  const { data, isLoading } = useOrganizations(tableState.queryParams);
+  const createMutation = useCreateOrganization();
+  const updateMutation = useUpdateOrganization();
+  const deleteMutation = useDeleteOrganization();
+
+  // Обработчики
+  const handleCreate = () => {
+    setSelectedOrg(null);
+    setFormOpen(true);
+  };
+
+  const handleEdit = (org: Organization) => {
+    setSelectedOrg(org);
+    setFormOpen(true);
+  };
+
+  const handleDelete = (org: Organization) => {
+    setSelectedOrg(org);
+    setDeleteOpen(true);
+  };
+
+  const handleSubmit = async (formData: CreateOrganizationDto) => {
+    if (selectedOrg) {
+      await updateMutation.mutateAsync({ id: selectedOrg.id, ...formData });
+    } else {
+      await createMutation.mutateAsync(formData);
+    }
+    setFormOpen(false);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (selectedOrg) {
+      await deleteMutation.mutateAsync(selectedOrg.id);
+      setDeleteOpen(false);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    // Удаляем по одному (можно оптимизировать через batch endpoint)
+    for (const id of selectedIds) {
+      await deleteMutation.mutateAsync(id);
+    }
+    setSelectedIds([]);
+    setBulkDeleteOpen(false);
+  };
+
+  return (
+    <div className="p-8 space-y-6">
+      {/* Заголовок */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-4xl font-bold text-white tracking-tight">Организации</h1>
+          <p className="text-slate-400 mt-1">Управление тенантами системы</p>
+        </div>
+        <div className="flex gap-3">
+          {selectedIds.length > 0 && (
+            <Button
+              onClick={() => setBulkDeleteOpen(true)}
+              variant="outline"
+              className="border-red-500/30 text-red-400 hover:bg-red-500/20"
+            >
+              <Trash2 className="w-4 h-4 mr-2" />
+              Удалить ({selectedIds.length})
+            </Button>
+          )}
+          <Button onClick={handleCreate} className="bg-primary-500 hover:bg-primary-600 text-white">
+            <Plus className="w-4 h-4 mr-2" />
+            Создать
+          </Button>
+        </div>
+      </div>
+
+      {/* Поиск */}
+      <SearchInput
+        value={tableState.search}
+        onChange={tableState.setSearch}
+        placeholder="Поиск по названию или slug..."
+        className="max-w-md"
+      />
+
+      {/* Таблица */}
+      <OrganizationsTable
+        data={data?.data ?? []}
+        isLoading={isLoading}
+        sort={tableState.sort}
+        onSortChange={tableState.setSort}
+        onEdit={handleEdit}
+        onDelete={handleDelete}
+        selectedIds={selectedIds}
+        onSelectionChange={setSelectedIds}
+      />
+
+      {/* Пагинация */}
+      {data?.meta && (
+        <Pagination
+          currentPage={data.meta.current_page}
+          lastPage={data.meta.last_page}
+          onPageChange={tableState.setPage}
+        />
+      )}
+
+      {/* Форма создания/редактирования */}
+      <OrganizationFormSheet
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        organization={selectedOrg}
+        onSubmit={handleSubmit}
+        isSubmitting={createMutation.isPending || updateMutation.isPending}
+      />
+
+      {/* Диалог подтверждения удаления */}
+      <DeleteConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        organization={selectedOrg}
+        onConfirm={handleConfirmDelete}
+        isDeleting={deleteMutation.isPending}
+      />
+
+      {/* Диалог подтверждения массового удаления */}
+      <BulkDeleteDialog
+        open={bulkDeleteOpen}
+        onOpenChange={setBulkDeleteOpen}
+        count={selectedIds.length}
+        onConfirm={handleBulkDelete}
+        isDeleting={deleteMutation.isPending}
+      />
+    </div>
+  );
+}
