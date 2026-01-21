@@ -29,12 +29,12 @@ export function DashboardPage() {
   };
 
   return (
-    <div className="p-8 space-y-8">
+    <div className="p-4 lg:p-8 space-y-4 lg:space-y-8">
       {/* Заголовок страницы */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 lg:gap-4">
         <div>
-          <h1 className="text-4xl font-bold text-white tracking-tight">Дашборд</h1>
-          <p className="text-slate-400 mt-1">Обзор активности и статистика системы</p>
+          <h1 className="text-2xl lg:text-4xl font-bold text-white tracking-tight">Дашборд</h1>
+          <p className="text-slate-400 text-sm lg:text-base mt-1">Обзор активности и статистика системы</p>
         </div>
 
         {/* Селектор организации (только для Super Admin) */}

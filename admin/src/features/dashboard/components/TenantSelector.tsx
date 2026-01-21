@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import { Building } from 'lucide-react';
 import {
   Select,
@@ -7,12 +6,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { api } from '@/lib/api';
 
 interface Tenant {
   id: number;
   name: string;
 }
+
+// Mock данные для тенантов
+const mockTenants: Tenant[] = [
+  { id: 1, name: 'GlobalTech' },
+  { id: 2, name: 'TechStart' },
+  { id: 3, name: 'Acme Corp' },
+];
 
 interface TenantSelectorProps {
   value: number | null;
@@ -20,13 +25,8 @@ interface TenantSelectorProps {
 }
 
 export function TenantSelector({ value, onChange }: TenantSelectorProps) {
-  const { data: tenants, isLoading } = useQuery({
-    queryKey: ['tenants', 'list'],
-    queryFn: async () => {
-      const { data } = await api.get<{ success: boolean; data: Tenant[] }>('/admin/tenants');
-      return data.data;
-    },
-  });
+  const tenants = mockTenants;
+  const isLoading = false;
 
   const handleChange = (val: string) => {
     onChange(val === 'all' ? null : Number(val));
