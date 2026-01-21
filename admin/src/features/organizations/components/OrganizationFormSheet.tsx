@@ -67,7 +67,7 @@ export function OrganizationFormSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="glass-panel border-l border-white/10 bg-slate-900/95 w-[400px] sm:w-[540px]">
+      <SheetContent className="glass-panel border-white/10 bg-dark-900/95 backdrop-blur-xl w-full sm:max-w-lg overflow-y-auto">
         <SheetHeader>
           <SheetTitle className="text-white text-xl">
             {isEditing ? 'Редактировать организацию' : 'Новая организация'}

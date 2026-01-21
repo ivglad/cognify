@@ -4,6 +4,7 @@ import { AppLayout } from '@/components/layout/AppLayout';
 import { DashboardPage } from '@/features/dashboard';
 import { OrganizationsPage } from '@/features/organizations';
 import { UsersPage } from '@/features/users';
+import { DocumentsPage } from '@/features/documents';
 
 export function AppRoutes() {
     return (
@@ -15,7 +16,7 @@ export function AppRoutes() {
             <Route element={<RequireAuth />}>
                 <Route element={<AppLayout />}>
                     <Route path="/" element={<DashboardPage />} />
-                    <Route path="/documents" element={<div className="text-white">Documents</div>} />
+                    <Route path="/documents" element={<DocumentsPage />} />
                     <Route path="/chat-history" element={<div className="text-white">Chat History</div>} />
                     <Route path="/organizations" element={<RequireSuperAdmin><OrganizationsPage /></RequireSuperAdmin>} />
                     <Route path="/users" element={<UsersPage />} />
