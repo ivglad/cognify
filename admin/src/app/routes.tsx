@@ -6,6 +6,8 @@ import { OrganizationsPage } from '@/features/organizations';
 import { UsersPage } from '@/features/users';
 import { DocumentsPage } from '@/features/documents';
 import { ChatHistoryPage } from '@/features/chat-history';
+import { TelegramBotsPage, LlmModelsPage } from '@/features/integrations';
+import { RolesPage, PermissionsPage } from '@/features/access-control';
 
 export function AppRoutes() {
     return (
@@ -21,10 +23,10 @@ export function AppRoutes() {
                     <Route path="/chat-history" element={<ChatHistoryPage />} />
                     <Route path="/organizations" element={<RequireSuperAdmin><OrganizationsPage /></RequireSuperAdmin>} />
                     <Route path="/users" element={<UsersPage />} />
-                    <Route path="/integrations/telegram" element={<div className="text-white">Telegram</div>} />
-                    <Route path="/integrations/llm" element={<div className="text-white">LLM</div>} />
-                    <Route path="/access/roles" element={<div className="text-white">Roles</div>} />
-                    <Route path="/access/permissions" element={<div className="text-white">Permissions</div>} />
+                    <Route path="/integrations/telegram" element={<TelegramBotsPage />} />
+                    <Route path="/integrations/llm" element={<LlmModelsPage />} />
+                    <Route path="/access/roles" element={<RolesPage />} />
+                    <Route path="/access/permissions" element={<PermissionsPage />} />
                 </Route>
             </Route>
 
