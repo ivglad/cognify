@@ -60,6 +60,8 @@ export function OrganizationsTable({
         />
       ),
       className: 'w-12',
+      headerClassName: 'w-12',
+      hideOnMobile: true,
       render: (org) => (
         <Checkbox
           checked={selectedIds.includes(org.id)}
@@ -68,23 +70,25 @@ export function OrganizationsTable({
           className="border-white/20 data-[state=checked]:bg-primary-500 data-[state=checked]:border-primary-500"
         />
       ),
-      headerClassName: 'w-12',
     },
     {
       key: 'id',
       header: 'ID',
       sortable: true,
       className: 'w-20',
+      hideOnMobile: true,
     },
     {
       key: 'name',
       header: 'Название',
       sortable: true,
+      mobileTitle: true,
       render: (org) => <span className="font-medium text-white">{org.name}</span>,
     },
     {
       key: 'slug',
       header: 'Slug',
+      mobileSubtitle: true,
       render: (org) => <code className="text-xs text-slate-400 bg-white/5 px-2 py-1 rounded">{org.slug}</code>,
     },
     {
@@ -92,7 +96,7 @@ export function OrganizationsTable({
       header: 'Пользователей',
       sortable: true,
       className: 'text-center',
-      render: (org) => <span className="text-slate-300">{org.users_count}</span>,
+      render: (org) => <span className="text-slate-300">{org.users_count} польз.</span>,
     },
     {
       key: 'is_active',
@@ -108,6 +112,7 @@ export function OrganizationsTable({
       key: 'created_at',
       header: 'Создана',
       sortable: true,
+      hideOnMobile: true,
       render: (org) => (
         <span className="text-slate-400 text-sm">
           {new Date(org.created_at).toLocaleDateString('ru-RU')}
@@ -118,6 +123,7 @@ export function OrganizationsTable({
       key: 'actions',
       header: '',
       className: 'w-24',
+      hideOnMobile: true,
       render: (org) => (
         <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
           <button

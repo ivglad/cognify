@@ -113,8 +113,8 @@ export function MobileNav() {
           </nav>
 
           {/* Profile */}
-          <div className="p-4 border-t border-white/5 space-y-3">
-            <div className="flex items-center gap-3 p-3 rounded-xl bg-white/5">
+          <div className="p-4 border-t border-white/5">
+            <div className="flex items-center gap-3 px-3 py-2 rounded-xl bg-white/5">
               <div className="h-10 w-10 flex-shrink-0 rounded-full bg-gradient-to-br from-primary-500 to-purple-600 flex items-center justify-center text-white font-bold text-sm ring-2 ring-white/10">
                 {user?.name?.charAt(0) || 'A'}
               </div>
@@ -122,14 +122,14 @@ export function MobileNav() {
                 <p className="text-sm font-semibold text-white truncate">{user?.name || 'Admin'}</p>
                 <p className="text-xs text-slate-400 truncate">{user?.email || 'admin@docwise.ru'}</p>
               </div>
+              <button
+                onClick={handleLogout}
+                className="p-2 rounded-lg text-red-400 hover:bg-red-500/10 transition"
+                title="Выйти"
+              >
+                <LogOut className="w-5 h-5" />
+              </button>
             </div>
-            <button
-              onClick={handleLogout}
-              className="w-full flex items-center gap-3 p-3 rounded-xl text-red-400 hover:bg-red-500/10 transition"
-            >
-              <LogOut className="w-5 h-5" />
-              <span className="text-sm font-medium">Выйти</span>
-            </button>
           </div>
         </div>
       </DrawerContent>

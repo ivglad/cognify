@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react';
-import { ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
+import { ArrowUp, ArrowDown, ArrowUpDown, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useMediaQuery } from '@/hooks';
 
 export interface Column<T> {
   key: string;
@@ -9,6 +10,12 @@ export interface Column<T> {
   className?: string;
   headerClassName?: string;
   render?: (item: T, index: number) => ReactNode;
+  /** Скрыть колонку на мобильных */
+  hideOnMobile?: boolean;
+  /** Показать как основной заголовок карточки на мобильных */
+  mobileTitle?: boolean;
+  /** Показать как подзаголовок карточки на мобильных */
+  mobileSubtitle?: boolean;
 }
 
 interface DataTableProps<T> {
@@ -76,6 +83,84 @@ export function DataTable<T extends { id?: string | number }>({
     return rowClassName ?? '';
   };
 
+  const isMobile = useMediaQuery('(max-width: 768px)');
+
+  // Получаем колонки для мобильного отображения
+  const titleColumn = columns.find((col) => col.mobileTitle);
+  const subtitleColumn = columns.find((col) => col.mobileSubtitle);
+  const mobileColumns = columns.filter((col) => !col.hideOnMobile && !col.mobileTitle && !col.mobileSubtitle);
+
+  // Рендер значения ячейки
+  const renderCellValue = (item: T, column: Column<T>, index: number): ReactNode => {
+    if (column.render) {
+      return column.render(item, index);
+    }
+    return ((item as Record<string, unknown>)[column.key] as ReactNode) ?? '-';
+  };
+
+  // Мобильный вид — карточки
+  if (isMobile) {
+    return (
+      <div className={cn('space-y-3', className)}>
+        {isLoading ? (
+          // Скелетон загрузки
+          Array.from({ length: 5 }).map((_, index) => (
+            <div key={`skeleton-${index}`} className="glass-input rounded-xl p-4 space-y-3">
+              <div className="h-5 w-2/3 bg-white/5 rounded animate-pulse" />
+              <div className="h-4 w-1/2 bg-white/5 rounded animate-pulse" />
+              <div className="flex gap-2">
+                <div className="h-6 w-16 bg-white/5 rounded animate-pulse" />
+                <div className="h-6 w-20 bg-white/5 rounded animate-pulse" />
+              </div>
+            </div>
+          ))
+        ) : data.length === 0 ? (
+          <div className="glass-input rounded-xl p-8 text-center text-slate-500">
+            {emptyMessage}
+          </div>
+        ) : (
+          data.map((item, index) => (
+            <div
+              key={getKey(item, index)}
+              className={cn(
+                'glass-input rounded-xl p-4 active:bg-white/10 transition cursor-pointer',
+                getRowClassName(item, index)
+              )}
+              onClick={onRowClick ? () => onRowClick(item) : undefined}
+            >
+              {/* Заголовок и подзаголовок */}
+              <div className="flex items-start justify-between gap-3 mb-3">
+                <div className="flex-1 min-w-0">
+                  {titleColumn && (
+                    <div className="text-white font-semibold truncate">
+                      {renderCellValue(item, titleColumn, index)}
+                    </div>
+                  )}
+                  {subtitleColumn && (
+                    <div className="text-slate-400 text-sm truncate mt-0.5">
+                      {renderCellValue(item, subtitleColumn, index)}
+                    </div>
+                  )}
+                </div>
+                <ChevronRight className="w-5 h-5 text-slate-500 flex-shrink-0" />
+              </div>
+
+              {/* Остальные поля */}
+              <div className="flex flex-wrap gap-2">
+                {mobileColumns.map((column) => (
+                  <div key={column.key} className="text-sm">
+                    {renderCellValue(item, column, index)}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    );
+  }
+
+  // Десктопный вид — таблица
   return (
     <div className={cn('glass-input rounded-[1.5rem] overflow-hidden flex flex-col max-h-[60vh]', className)}>
       {/* Фиксированный заголовок */}
@@ -139,9 +224,7 @@ export function DataTable<T extends { id?: string | number }>({
                 >
                   {columns.map((column) => (
                     <td key={column.key} className={cn('p-6', column.className)}>
-                      {column.render
-                        ? column.render(item, index)
-                        : ((item as Record<string, unknown>)[column.key] as ReactNode) ?? '-'}
+                      {renderCellValue(item, column, index)}
                     </td>
                   ))}
                 </tr>

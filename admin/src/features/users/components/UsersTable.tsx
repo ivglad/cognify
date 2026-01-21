@@ -66,6 +66,7 @@ export function UsersTable({
       ),
       className: 'w-12',
       headerClassName: 'w-12',
+      hideOnMobile: true,
       render: (user) => (
         <Checkbox
           checked={selectedIds.includes(user.id)}
@@ -79,6 +80,7 @@ export function UsersTable({
       key: 'name',
       header: 'Имя',
       sortable: true,
+      mobileTitle: true,
       render: (user) => (
         <div className="flex flex-col">
           <span className="font-medium text-white">{user.name}</span>
@@ -92,6 +94,7 @@ export function UsersTable({
       key: 'email',
       header: 'Email',
       sortable: true,
+      mobileSubtitle: true,
       render: (user) => (
         <div className="flex items-center gap-2">
           <span className="text-slate-300">{user.email}</span>
@@ -142,6 +145,7 @@ export function UsersTable({
     {
       key: 'email_verified_at',
       header: 'Верифицирован',
+      hideOnMobile: true,
       render: (user) => (
         user.email_verified_at ? (
           <span className="text-green-400 text-sm">
@@ -156,6 +160,7 @@ export function UsersTable({
       key: 'created_at',
       header: 'Создан',
       sortable: true,
+      hideOnMobile: true,
       render: (user) => (
         <span className="text-slate-400 text-sm">
           {new Date(user.created_at).toLocaleDateString('ru-RU')}
@@ -166,6 +171,7 @@ export function UsersTable({
       key: 'actions',
       header: '',
       className: 'w-32',
+      hideOnMobile: true,
       render: (user) => (
         <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
           <button
