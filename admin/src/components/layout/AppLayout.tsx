@@ -20,8 +20,8 @@ export function AppLayout() {
         <main className="flex-1 glass-panel rounded-[2rem] flex flex-col overflow-hidden">
           <Header />
 
-          {/* Scrollable Body */}
-          <div className="flex-1 overflow-auto p-8">
+          {/* Content Body */}
+          <div className="flex-1 min-h-0 overflow-auto">
             <AnimatedOutlet />
           </div>
         </main>

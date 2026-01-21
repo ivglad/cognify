@@ -3,6 +3,7 @@ import { LoginPage, RequireAuth, RequireSuperAdmin } from '@/features/auth';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { DashboardPage } from '@/features/dashboard';
 import { OrganizationsPage } from '@/features/organizations';
+import { UsersPage } from '@/features/users';
 
 export function AppRoutes() {
     return (
@@ -17,7 +18,7 @@ export function AppRoutes() {
                     <Route path="/documents" element={<div className="text-white">Documents</div>} />
                     <Route path="/chat-history" element={<div className="text-white">Chat History</div>} />
                     <Route path="/organizations" element={<RequireSuperAdmin><OrganizationsPage /></RequireSuperAdmin>} />
-                    <Route path="/users" element={<div className="text-white">Users</div>} />
+                    <Route path="/users" element={<UsersPage />} />
                     <Route path="/integrations/telegram" element={<div className="text-white">Telegram</div>} />
                     <Route path="/integrations/llm" element={<div className="text-white">LLM</div>} />
                     <Route path="/access/roles" element={<div className="text-white">Roles</div>} />
