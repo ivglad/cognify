@@ -1,8 +1,8 @@
-import { Outlet } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { GradientBackground } from './GradientBackground';
 import { ParticlesCanvas } from './ParticlesCanvas';
+import { AnimatedOutlet } from './AnimatedOutlet';
 
 export function AppLayout() {
   return (
@@ -22,7 +22,7 @@ export function AppLayout() {
 
           {/* Scrollable Body */}
           <div className="flex-1 overflow-auto p-8">
-            <Outlet />
+            <AnimatedOutlet />
           </div>
         </main>
       </div>
