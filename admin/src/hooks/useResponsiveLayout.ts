@@ -47,7 +47,7 @@ export function useResponsiveLayout() {
       if (mainRef.current) {
         setContentWidth(mainRef.current.offsetWidth);
       }
-    }, 350); // 300ms анимация + 50ms буфер
+    }, 250); // 200ms анимация + 50ms буфер
 
     return () => clearTimeout(timer);
   }, [isChatOpen]);

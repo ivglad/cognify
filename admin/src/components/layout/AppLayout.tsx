@@ -21,7 +21,7 @@ export function AppLayout() {
         <Sidebar />
 
         {/* Main Content */}
-        <main className="glass-panel rounded-none lg:rounded-[2rem] flex flex-col overflow-hidden min-w-0 flex-1 transition-all duration-300">
+        <main className="glass-panel rounded-none lg:rounded-[2rem] flex flex-col overflow-hidden min-w-0 flex-1 transition-[flex-grow] duration-200 ease-out">
           <Header />
 
           {/* Content Body */}
@@ -32,7 +32,8 @@ export function AppLayout() {
 
         {/* AI Chat Panel - абсолютно позиционирована на мобильных, в flex на десктопе */}
         <aside className={cn(
-          'fixed lg:static top-0 right-0 bottom-0 w-full sm:w-96 z-50 lg:z-auto transition-all duration-300 ease-out',
+          'fixed lg:static top-0 right-0 bottom-0 w-full sm:w-96 z-50 lg:z-auto will-change-transform',
+          'transition-transform duration-200 ease-out',
           isChatOpen 
             ? 'translate-x-0 lg:w-[420px] lg:flex-shrink-0' 
             : 'translate-x-full lg:w-0 lg:overflow-hidden'
