@@ -1,0 +1,180 @@
+import { useState, useEffect } from 'react';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Loader2, X } from 'lucide-react';
+import { useAppSelector } from '@/app/store';
+import { selectIsSuperAdmin } from '@/features/auth';
+import { useOrganizations } from '@/features/organizations';
+import type { Permission, CreatePermissionDto } from '../types';
+
+interface PermissionFormSheetProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  permission?: Permission | null;
+  onSubmit: (data: CreatePermissionDto) => void;
+  isSubmitting?: boolean;
+}
+
+export function PermissionFormSheet({
+  open,
+  onOpenChange,
+  permission,
+  onSubmit,
+  isSubmitting,
+}: PermissionFormSheetProps) {
+  const isSuperAdmin = useAppSelector(selectIsSuperAdmin);
+
+  const [name, setName] = useState('');
+  const [guardName, setGuardName] = useState('web');
+  const [tenantId, setTenantId] = useState<number | null>(null);
+
+  const isEditing = !!permission;
+
+  // Загрузка организаций для Super Admin
+  const { data: orgsData } = useOrganizations({ per_page: 100 });
+  const organizations = orgsData?.data ?? [];
+
+  // Заполнение формы при редактировании
+  useEffect(() => {
+    if (permission) {
+      setName(permission.name);
+      setGuardName(permission.guard_name);
+      setTenantId(permission.tenant_id);
+    } else {
+      setName('');
+      setGuardName('web');
+      setTenantId(null);
+    }
+  }, [permission, open]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSubmit({
+      name,
+      guard_name: guardName,
+      tenant_id: isSuperAdmin ? tenantId : undefined,
+    });
+  };
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="glass-panel border-white/10 bg-dark-900/95 backdrop-blur-xl w-full sm:max-w-lg overflow-y-auto [&>button]:hidden">
+        <SheetHeader>
+          <div className="flex items-start justify-between gap-4">
+            <SheetTitle className="text-white text-xl">
+              {isEditing ? 'Редактировать разрешение' : 'Новое разрешение'}
+            </SheetTitle>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => onOpenChange(false)}
+              className="text-slate-400 hover:text-white hover:bg-white/10 flex-shrink-0"
+            >
+              <X className="w-5 h-5" />
+            </Button>
+          </div>
+        </SheetHeader>
+
+        <form onSubmit={handleSubmit} className="mt-8 space-y-6">
+          {/* Название */}
+          <div className="space-y-2">
+            <Label htmlFor="name" className="text-slate-300">
+              Название
+            </Label>
+            <Input
+              id="name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="resource.action"
+              required
+              className="glass-input border-white/10 text-white placeholder:text-slate-500 font-mono"
+            />
+            <p className="text-xs text-slate-500">
+              Используйте dot notation: <code className="text-primary-400">user.view</code>, <code className="text-primary-400">document.create</code>
+            </p>
+          </div>
+
+          {/* Guard */}
+          <div className="space-y-2">
+            <Label htmlFor="guard_name" className="text-slate-300">
+              Guard
+            </Label>
+            <Input
+              id="guard_name"
+              value={guardName}
+              onChange={(e) => setGuardName(e.target.value)}
+              placeholder="web"
+              className="glass-input border-white/10 text-white placeholder:text-slate-500 font-mono"
+            />
+          </div>
+
+          {/* Организация (только для Super Admin) */}
+          {isSuperAdmin && (
+            <div className="space-y-2">
+              <Label className="text-slate-300">Организация</Label>
+              <Select
+                value={tenantId?.toString() ?? 'global'}
+                onValueChange={(v) => setTenantId(v === 'global' ? null : parseInt(v))}
+              >
+                <SelectTrigger className="glass-input border-white/10 text-white">
+                  <SelectValue placeholder="Выберите организацию" />
+                </SelectTrigger>
+                <SelectContent className="glass-panel border-white/10 bg-dark-800">
+                  <SelectItem value="global" className="text-primary-400 hover:bg-white/10">
+                    Глобальное разрешение
+                  </SelectItem>
+                  {organizations.map((org) => (
+                    <SelectItem
+                      key={org.id}
+                      value={org.id.toString()}
+                      className="text-white hover:bg-white/10"
+                    >
+                      {org.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-slate-500">
+                Глобальные разрешения доступны во всех организациях
+              </p>
+            </div>
+          )}
+
+          {/* Кнопки */}
+          <div className="flex gap-3 pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              className="flex-1 border-white/10 text-slate-300 hover:bg-white/10"
+            >
+              Отмена
+            </Button>
+            <Button
+              type="submit"
+              disabled={isSubmitting || !name}
+              className="flex-1 bg-primary-500 hover:bg-primary-600 text-white"
+            >
+              {isSubmitting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              {isEditing ? 'Сохранить' : 'Создать'}
+            </Button>
+          </div>
+        </form>
+      </SheetContent>
+    </Sheet>
+  );
+}

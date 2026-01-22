@@ -22,6 +22,7 @@ from docling.datamodel.pipeline_options import (
 from docling_core.types.doc import PictureItem, TableItem
 
 from .excel_enhancer import enhance_excel_tables
+from .excel_artifact import save_excel_as_arrow
 from .progress_pipeline import (
     ProgressLogOptions,
     ProgressPdfFormatOption,
@@ -765,6 +766,21 @@ class DoclingConverterPlugin(Converter):
             tables=len(table_context_index),
         )
 
+        # Сохраняем Excel как Arrow-артефакты для code-executor
+        arrow_artifacts = {}
+        if self._looks_like_excel(source.uri, result.document):
+            arrow_artifacts = save_excel_as_arrow(
+                source_uri=source.uri,
+                tenant_id=source.tenant_id,
+                document_id=source.document_id,
+            )
+            if arrow_artifacts:
+                self._log_stage_event(
+                    stage="excel_arrow_artifacts",
+                    source=source,
+                    sheets=len(arrow_artifacts.get("sheets", [])),
+                )
+
         self._dump_markdown(result, source)
 
         # Сбор метаданных документа
@@ -778,6 +794,10 @@ class DoclingConverterPlugin(Converter):
         # Добавляем индекс контекстов таблиц в метаданные
         if table_context_index:
             metadata["table_context_index"] = table_context_index
+
+        # Добавляем информацию об Arrow-артефактах для code-executor
+        if arrow_artifacts:
+            metadata["arrow_artifacts"] = arrow_artifacts
 
         # Сбор ассетов (изображения, таблицы)
         total_items, assets = self._collect_assets(result)

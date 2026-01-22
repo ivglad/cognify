@@ -6,7 +6,7 @@
 
 **ОБЯЗАТЕЛЬНО** изучите и применяйте "Конституцию проекта" перед началом работы:
 
-- [Навык: Project Guidelines](.windsurf/skills/project-guidelines/SKILL.md) — Язык (Русский), Commit Convention, Clean Code.
+- [Навык: Project Guidelines](.agent/skills/project-guidelines/SKILL.md) — Язык (Русский), Commit Convention, Clean Code.
 
 ## Кратко о структуре проекта
 
@@ -30,7 +30,7 @@
 
 Для любых операций с Docker, базой данных и запуском проекта используйте **Make-команды**.
 
-- **Навык**: [Docwise Ops](.windsurf/skills/docwise-ops/SKILL.md)
+- **Навык**: [Docwise Ops](.agent/skills/docwise-ops/SKILL.md)
 - **Примеры**: `make up`, `make backend-migrate`, `make backend-logs`.
 - ❌ Не используйте `docker-compose` или `php artisan` напрямую без веской причины.
 
@@ -38,31 +38,31 @@
 
 Для разработки бизнес-логики, админки и API.
 
-- **Навык**: [Backend Laravel](.windsurf/skills/backend-laravel/SKILL.md)
+- **Навык**: [Backend Laravel](.agent/skills/backend-laravel/SKILL.md)
 - **Ключевое**: Filament 4, фильтрация по `tenant_id`, тонкие контроллеры.
 
 ### ⚡ Frontend (Vue 3)
 
 Для разработки UI.
 
-- **Навык**: [Frontend Vue](.windsurf/skills/frontend-vue/SKILL.md)
+- **Навык**: [Frontend Vue](.agent/skills/frontend-vue/SKILL.md)
 - **Ключевое**: Auto Imports (не импортируйте `ref`, `computed` вручную!), TailwindCSS 4, PrimeVue 4.
 
 ### 🧠 RAG & RML
 
 Для работы с подсистемой поиска и ML.
 
-- **Навык**: [RAG Python](.windsurf/skills/rag-python/SKILL.md)
+- **Навык**: [RAG Python](.agent/skills/rag-python/SKILL.md)
 - **Ключевое**: Redis Streams Pipeline, изоляция конвертера (spawn context), валидация чанков.
 
 ### 🔌 Integrations
 
 Для работы с Telegram ботом и SpeechKit.
 
-- **Навык**: [Integrations Python](.windsurf/skills/integrations-python/SKILL.md)
+- **Навык**: [Integrations Python](.agent/skills/integrations-python/SKILL.md)
 
 ## Структура проекта
 
-Windsurf использует workspace-навыки из `.windsurf/skills/`.
+Windsurf использует workspace-навыки из `.agent/skills/`.
 
 Каталог `.agent/skills/` поддерживается как зеркало для совместимости с другими агентами/инструментами; содержимое навыков должно совпадать.
