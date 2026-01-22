@@ -1,14 +1,19 @@
 from __future__ import annotations
 
+import re
+from pathlib import Path
 from loguru import logger
 
-from typing import Annotated, Mapping
+from typing import Annotated, Mapping, Sequence
 
 from fastapi import APIRouter, Depends
 
 from api import deps, schemas
 from api.services import search as search_service
 from api.services.context_builder import get_context_planner
+from api.services.code_executor import get_code_executor_client, CodeExecutionResult
+from api.services.calculation_detector import detect_calculation_intent, build_code_generation_prompt
+from convert.docling.excel_artifact import list_artifacts
 from utils.timing import timed
 
 
@@ -63,7 +68,32 @@ async def answer(
         before=len(contexts),
         after=len(optimized_contexts),
     )
-    logger.info(f"Контекст: {context_text}")
+    logger.debug(f"Контекст: {context_text[:500]}...")
+
+    # Проверяем, нужно ли выполнение кода для аналитических расчётов
+    code_execution_result: str | None = None
+    analysis_intent = detect_calculation_intent(request.query, optimized_contexts)
+    
+    if analysis_intent.needs_code_execution:
+        logger.info(f"Обнаружен аналитический запрос, пробуем выполнить код")
+        
+        # Извлекаем document_id из контекста для поиска Arrow-артефактов
+        document_ids = _extract_document_ids(optimized_contexts)
+        
+        with timed(timings, "code_execution"):
+            code_execution_result = await _execute_analytical_code(
+                query=request.query,
+                context_text=context_text,
+                tenant_id=request.tenant_id,
+                document_ids=document_ids,
+                llm=llm,
+                llm_options=request.llm_options,
+                llm_models=request.llm_models,
+            )
+        if code_execution_result:
+            _log_stage("code_execution", timings)
+            logger.info(f"Результат выполнения кода:\n{code_execution_result}")
+
 
     # Формируем историю чата
     history_text = ""
@@ -95,6 +125,15 @@ async def answer(
     
     prompt = "\n".join(prompt_parts)
 
+    # Если код успешно выполнен - возвращаем результат напрямую без второго LLM вызова
+    if code_execution_result:
+        logger.info("Аналитический запрос выполнен, возвращаем результат напрямую")
+        return schemas.AnswerResponse(
+            answer=code_execution_result,
+            contexts=contexts,
+            usage=None,
+        )
+
     llm_runtime_options = dict(request.llm_options or {})
     llm_runtime_options["llm_models"] = request.llm_models
     with timed(timings, "llm"):
@@ -114,6 +153,295 @@ async def answer(
         usage = get_usage()
 
     return schemas.AnswerResponse(answer=answer_text, contexts=contexts, usage=usage)
+
+
+async def _execute_analytical_code(
+    query: str,
+    context_text: str,
+    tenant_id: str,
+    document_ids: list[str],
+    llm: object,
+    llm_options: dict | None,
+    llm_models: list[str] | None,
+) -> str | None:
+    """
+    Генерирует и выполняет код для аналитического запроса.
+
+    Args:
+        query: Запрос пользователя.
+        context_text: Текст контекста с таблицами.
+        tenant_id: ID тенанта.
+        document_ids: Список ID документов из контекста.
+        llm: LLM провайдер.
+        llm_options: Опции LLM.
+        llm_models: Модели LLM.
+
+    Returns:
+        Результат выполнения кода или None.
+    """
+    # Ищем Arrow-артефакты для документов из контекста (только видимые листы)
+    artifacts_info: list[dict] = []
+    for doc_id in document_ids:
+        # Сначала пробуем найти только видимые листы
+        artifacts = list_artifacts(tenant_id, doc_id, include_hidden=False)
+        
+        # FALLBACK: Если ничего не нашли (возможно это старые артефакты без метаданных)
+        # пробуем найти все (скрытые и видимые)
+        if not artifacts:
+            artifacts = list_artifacts(tenant_id, doc_id, include_hidden=True)
+            
+        for artifact in artifacts:
+            artifacts_info.append(artifact)
+    
+    arrow_paths = [a["path"] for a in artifacts_info]
+    
+    # Определяем путь к первому артефакту (для передачи в sandbox)
+    data_path = arrow_paths[0] if arrow_paths else None
+    
+    if artifacts_info:
+        logger.info(f"Найдено {len(artifacts_info)} видимых Arrow-артефактов для code-executor")
+    
+    # Генерируем подходящий промпт в зависимости от наличия артефактов
+    if data_path:
+        code_prompt = _build_arrow_code_prompt(query, artifacts_info)
+    else:
+        code_prompt = build_code_generation_prompt(query, context_text)
+    
+    llm_opts = dict(llm_options or {})
+    llm_opts["llm_models"] = llm_models
+    
+    try:
+        generated_response = await llm.complete(code_prompt, **llm_opts)
+        
+        # Извлекаем код из ответа
+        code = _extract_python_code(generated_response)
+        if not code:
+            logger.warning("Не удалось извлечь Python-код из ответа LLM")
+            return None
+        
+        logger.debug(f"Сгенерированный код:\n{code}")
+        
+        # Выполняем код в sandbox
+        executor = get_code_executor_client()
+        result: CodeExecutionResult = await executor.execute(
+            code=code,
+            data_path=data_path,
+            timeout=60,
+        )
+        
+        if result.success:
+            return result.output
+        else:
+            logger.warning(f"Ошибка выполнения кода: {result.error}")
+            if result.output:
+                logger.warning(f"Вывод sandbox:\n{result.output}")
+            return None
+            
+    except Exception as e:
+        logger.exception(f"Ошибка при генерации/выполнении кода: {e}")
+        return None
+
+
+def _extract_document_ids(contexts: Sequence[schemas.SearchResultChunk]) -> list[str]:
+    """Извлекает уникальные document_id из контекста."""
+    doc_ids = set()
+    for chunk in contexts:
+        metadata = chunk.metadata or {}
+        document = metadata.get("document") if isinstance(metadata, Mapping) else None
+        if isinstance(document, Mapping):
+            doc_id = document.get("id")
+            if doc_id:
+                doc_ids.add(str(doc_id))
+    return list(doc_ids)
+
+
+def _build_arrow_code_prompt(query: str, artifacts_info: list[dict]) -> str:
+    """Создаёт промпт для генерации кода с Arrow-файлами."""
+    # Формируем список листов с метаданными
+    sheets_info = []
+    for artifact in artifacts_info[:10]:  # Ограничиваем 10 листами
+        path = artifact["path"]
+        # Преобразуем путь для sandbox
+        sandbox_path = path.replace("/app/data/", "/data/", 1) if path.startswith("/app/data/") else path
+        name = artifact.get("name", artifact.get("filename", "unknown"))
+        rows = artifact.get("rows", "?")
+        cols = artifact.get("cols", "?")
+        sheets_info.append(f"  - {sandbox_path} (лист: \"{name}\", строк: {rows}, колонок: {cols})")
+    
+    sheets_list = "\n".join(sheets_info)
+    
+    return f"""Ты — аналитик данных и умный помощник Docwise. 
+Твоя задача — написать Python-код, который не просто посчитает цифры, а сформирует ПОЛНЫЙ И ВЕЖЛИВЫЙ ОТВЕТ пользователю на основе данных из документа.
+
+СИСТЕМНЫЕ ПРАВИЛА (СОБЛЮДАЙ СТРОГО):
+1. Ответ должен быть на русском языке.
+2. Стиль общения: профессиональный, помощь "коллеге".
+3. НЕ используй Markdown-таблицы. Используй списки.
+4. Ответ должен быть кратким и по существу.
+5. Если данных нет — так и напиши.
+
+ДОСТУПНЫЕ ДАННЫЕ (листы Excel в формате Arrow IPC):
+{sheets_list}
+
+АЛГОРИТМ РАБОТЫ:
+1. Выбери подходящий лист по имени
+2. Определи строку с заголовками (эвристика)
+3. Переименуй колонки, удали лишнее
+4. Найди данные по ключевым словам
+5. Выведи ГОТОВЫЙ ОТВЕТ через `print()`
+
+ФОРМАТ ВЫВОДА (Python код должен напечатать именно это):
+---
+**Ответ на ваш вопрос:**
+[Краткий ответ с итоговой цифрой]
+
+**Детализация:**
+1. [№ п/п или Excel строка]. [Наименование]: [Значение]
+2. ...
+
+[Дополнительная информация или пояснение, если нужно]
+---
+
+ВАЖНО: Код выполнится в sandbox. Твой `print()` — это то, что увидит пользователь. Не печатай служебный мусор (`df.head()`, `columns`).
+Печатай ТОЛЬКО ответ.
+
+ПРАВИЛА POLARS:
+- Регистронезависимый поиск: .str.to_lowercase().str.contains("text")
+- НЕ используй case_sensitive - этого параметра НЕТ!
+- Используй fill_null("") перед concat_str
+
+ПРИМЕР КОДА:
+```python
+import polars as pl
+
+# Загружаем данные (выбираем подходящий лист по вопросу)
+df = pl.read_ipc("/data/artifacts/1/32/tables/июнь.arrow")
+
+# Определяем заголовки
+header_row_idx = None
+max_text = 0
+for i in range(min(15, len(df))):
+    row = df.row(i)
+    count = sum(1 for v in row if v and str(v).strip() and len(str(v)) < 50)
+    if count > max_text and count > len(df.columns) * 0.3:
+        max_text = count  
+        header_row_idx = i
+
+# Сохраняем смещение для расчёта реальных номеров строк Excel
+excel_row_offset = header_row_idx + 2 if header_row_idx else 1  # +2: заголовок + 1-based
+
+if header_row_idx is not None:
+    header = df.row(header_row_idx)
+    new_names = {{}}
+    seen = {{}}
+    for old, new in zip(df.columns, header):
+        if new and str(new).strip():
+            name = str(new).strip()[:80]
+            if name in seen:
+                seen[name] += 1
+                name = f"{{name}}_{{seen[name]}}"
+            else:
+                seen[name] = 1
+            new_names[old] = name
+    if new_names:
+        df = df.rename(new_names)
+    df = df.slice(header_row_idx + 1)
+
+# Добавляем индекс строки для отслеживания номеров
+df = df.with_row_index("_row_idx")
+
+# Ищем целевую колонку (по ключевым словам из вопроса)
+target_col = None
+for col in df.columns:
+    cl = col.lower()
+    if "июнь" in cl and "факт" in cl:  # Адаптируй под вопрос
+        target_col = col
+        break
+
+# Создаём поисковый текст
+text_cols = [c for c in df.columns if c != "_row_idx" and df[c].dtype in (pl.Utf8, pl.String)]
+if text_cols:
+    df = df.with_columns(
+        pl.concat_str([pl.col(c).fill_null("") for c in text_cols], separator=" ").alias("_s")
+    )
+
+# Фильтруем по ключевым словам
+filtered = df.filter(pl.col("_s").str.to_lowercase().str.contains("авиадоставка"))
+
+# Считаем
+if target_col and len(filtered) > 0:
+    filtered = filtered.with_columns(
+        pl.col(target_col).cast(pl.Utf8).str.replace_all(r"[^\\d,.-]", "")
+        .str.replace(",", ".").cast(pl.Float64, strict=False).alias("_v")
+    )
+    total = filtered.select(pl.col("_v").sum()).item()
+    
+    # Ищем колонку с номером п/п или наименованием
+    num_col = next((c for c in df.columns if "№" in c or "п/п" in c.lower()), None)
+    name_col = next((c for c in df.columns if "наим" in c.lower() or "name" in c.lower()), df.columns[1] if len(df.columns) > 1 else df.columns[0])
+    
+    # ГОТОВЫЙ ОТВЕТ для пользователя
+    print(f"**Ответ на ваш вопрос:**")
+    print(f"Общая сумма расходов на авиадоставку за июнь составила **{{total:,.2f}}**.\n")
+    
+    print(f"**Детализация расходов ({{len(filtered)}} строк):**")
+    
+    for row in filtered.iter_rows(named=True):
+        idx = row.get("_row_idx", 0)
+        excel_row = idx + excel_row_offset  # Реальный номер в Excel
+        
+        # Если есть колонка № п/п - используем её, иначе номер строки Excel
+        row_num = row.get(num_col) if num_col else excel_row
+        name = row.get(name_col, "N/A")
+        value = row.get(target_col, "N/A")
+        
+        # Форматируем значение
+        if isinstance(value, (int, float)) and value is not None:
+            value = f"{{value:,.2f}}"
+        
+        print(f"{{row_num}}. {{name}}: {{value}}")
+else:
+    print("**Ответ на ваш вопрос:**")
+    print("К сожалению, мне не удалось найти данные по вашему запросу в загруженном файле.")
+    print("Пожалуйста, уточните запрос или проверьте, что нужная информация есть в таблице.")
+```
+
+ВОПРОС: {query}
+
+ВАЖНО: Твой вывод будет показан пользователю КАК ЕСТЬ. Сформируй понятный и вежливый ответ!
+
+Напиши код который:
+1. Выберет подходящий лист
+2. Определит заголовки
+3. Найдёт нужные данные
+4. Выведет ГОТОВЫЙ ответ с номерами строк
+
+```python
+"""
+
+
+
+
+def _extract_python_code(text: str) -> str | None:
+    """Извлекает Python-код из текста с markdown блоками."""
+    # Пробуем найти блок ```python ... ```
+    pattern = r"```python\s*(.*?)\s*```"
+    match = re.search(pattern, text, re.DOTALL)
+    if match:
+        return match.group(1).strip()
+    
+    # Пробуем найти блок ``` ... ```
+    pattern = r"```\s*(.*?)\s*```"
+    match = re.search(pattern, text, re.DOTALL)
+    if match:
+        return match.group(1).strip()
+    
+    # Если нет блоков кода, возвращаем весь текст
+    # (возможно LLM вернул чистый код)
+    if "print(" in text and ("import" in text or "df" in text):
+        return text.strip()
+    
+    return None
 
 
 def _log_stage(stage: str, timings: Mapping[str, float], **fields: object) -> None:
@@ -167,3 +495,4 @@ def _extract_page_label(metadata: Mapping[str, any]) -> str | None:
     if isinstance(page_name, str) and page_name.strip():
         return f"Страница: {page_name.strip()}"
     return None
+

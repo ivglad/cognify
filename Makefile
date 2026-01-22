@@ -27,6 +27,8 @@ ENV_TEMPLATE_PAIRS = \
 	integrations/telegram/.env:integrations/telegram/.env.example \
 	integrations/speech/yandex/.env:integrations/speech/yandex/.env.example \
 	integrations/llm-proxy/config.yaml:integrations/llm-proxy/config.example.yaml \
+	integrations/code-executor/.env:integrations/code-executor/.env.example \
+
 
 # Цвета для вывода
 COLOR_RESET = \033[0m
@@ -178,6 +180,11 @@ build-rag-cpu: ## Сборка CPU образа RAG
 build-rag-gpu: ## Сборка GPU образа RAG
 	@echo "Сборка GPU образа RAG..."
 	@RAG_RUNTIME=gpu $(DOCKER_COMPOSE) build rag
+
+.PHONY: build-sandbox
+build-sandbox: ## Сборка sandbox образа для Code Executor
+	@echo "Сборка sandbox образа..."
+	@docker build -t docwise-sandbox:latest -f docker/code-executor/sandbox/Dockerfile .
 
 .PHONY: frontend-logs
 frontend-logs: ## Просмотр логов фронтенда

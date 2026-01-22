@@ -11,6 +11,7 @@ from loguru import logger
 
 from api import deps
 from utils.timing import timed
+from convert.docling.excel_artifact import delete_artifacts
 
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -147,10 +148,6 @@ async def delete_documents(
                 _cleanup_redis_keys, redis_client, tenant_id, document_ids
             )
 
-        with timed(timings, "cleanup_files"):
-            deleted_count = await asyncio.to_thread(_cleanup_files, uris)
-            logger.info(f"Удалено файлов: {deleted_count} для tenant={tenant_id}")
-
         with timed(timings, "cancel_jobs"):
             await asyncio.to_thread(
                 _mark_cancelled_jobs,
@@ -160,3 +157,11 @@ async def delete_documents(
                 job_ids,
                 int(settings.redis_job_ttl_seconds),
             )
+        
+        with timed(timings, "cleanup_files"):
+            deleted_count = await asyncio.to_thread(_cleanup_files, uris)
+            logger.info(f"Удалено файлов: {deleted_count} для tenant={tenant_id}")
+
+        with timed(timings, "cleanup_artifacts"):
+            for doc_id in document_ids:
+                await asyncio.to_thread(delete_artifacts, tenant_id, doc_id)
