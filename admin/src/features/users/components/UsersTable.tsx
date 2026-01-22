@@ -3,6 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import { DataTable, type Column, StatusBadge } from '@/components/shared';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import type { ViewMode } from '@/hooks';
 import type { User } from '../types';
 
 interface UsersTableProps {
@@ -14,6 +20,7 @@ interface UsersTableProps {
   onDelete?: (user: User) => void;
   selectedIds?: number[];
   onSelectionChange?: (ids: number[]) => void;
+  viewMode?: ViewMode;
 }
 
 export function UsersTable({
@@ -25,6 +32,7 @@ export function UsersTable({
   onDelete,
   selectedIds = [],
   onSelectionChange,
+  viewMode,
 }: UsersTableProps) {
   const navigate = useNavigate();
 
@@ -99,9 +107,14 @@ export function UsersTable({
         <div className="flex items-center gap-2">
           <span className="text-slate-300">{user.email}</span>
           {user.telegram_id && (
-            <span className="text-xs text-primary-400" title={`Telegram: @${user.telegram_data?.username || user.telegram_id}`}>
-              📱
-            </span>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="text-xs text-primary-400 cursor-help">📱</span>
+              </TooltipTrigger>
+              <TooltipContent>
+                Telegram: @{user.telegram_data?.username || user.telegram_id}
+              </TooltipContent>
+            </Tooltip>
           )}
         </div>
       ),
@@ -174,37 +187,49 @@ export function UsersTable({
       hideOnMobile: true,
       render: (user) => (
         <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onEdit?.(user);
-            }}
-            className="p-2 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition"
-            title="Редактировать"
-          >
-            <Pencil className="w-4 h-4" />
-          </button>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              navigate(`/chat-history?user_id=${user.id}`);
-            }}
-            className="p-2 rounded-lg hover:bg-white/10 text-slate-400 hover:text-primary-400 transition"
-            title="История чата"
-          >
-            <MessageSquare className="w-4 h-4" />
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEdit?.(user);
+                }}
+                className="p-2 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition"
+              >
+                <Pencil className="w-4 h-4" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Редактировать</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  navigate(`/chat-history?user_id=${user.id}`);
+                }}
+                className="p-2 rounded-lg hover:bg-white/10 text-slate-400 hover:text-primary-400 transition"
+              >
+                <MessageSquare className="w-4 h-4" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>История чата</TooltipContent>
+          </Tooltip>
           {!user.is_super_admin && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onDelete?.(user);
-              }}
-              className="p-2 rounded-lg hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition"
-              title="Удалить"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDelete?.(user);
+                  }}
+                  className="p-2 rounded-lg hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>Удалить</TooltipContent>
+            </Tooltip>
           )}
         </div>
       ),
@@ -221,6 +246,7 @@ export function UsersTable({
       isLoading={isLoading}
       emptyMessage="Пользователи не найдены"
       getRowKey={(user) => user.id}
+      viewMode={viewMode}
     />
   );
 }

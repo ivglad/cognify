@@ -9,8 +9,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { SearchInput, Pagination } from '@/components/shared';
-import { useTableState } from '@/hooks';
+import { SearchInput, Pagination, ViewModeToggle } from '@/components/shared';
+import { useTableState, useViewMode } from '@/hooks';
 import { selectIsSuperAdmin } from '@/features/auth/authSlice';
 import {
   useDocuments,
@@ -37,6 +37,7 @@ const mockTenants = [
 export function DocumentsPage() {
   const isSuperAdmin = useSelector(selectIsSuperAdmin);
   const tableState = useTableState({ defaultSort: '-created_at' });
+  const { viewMode, setViewMode } = useViewMode();
 
   // Фильтр по организации (только для Super Admin)
   const [tenantFilter, setTenantFilter] = useState<string>('');
@@ -134,6 +135,7 @@ export function DocumentsPage() {
           placeholder="Поиск по названию..."
           className="max-w-md"
         />
+        <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
 
         {/* Фильтр по организации (только для Super Admin) */}
         {isSuperAdmin && (
@@ -163,6 +165,7 @@ export function DocumentsPage() {
         onDelete={handleDelete}
         selectedIds={selectedIds}
         onSelectionChange={setSelectedIds}
+        viewMode={viewMode}
       />
 
       {/* Пагинация */}

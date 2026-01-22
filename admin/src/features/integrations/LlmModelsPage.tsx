@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { SearchInput, Pagination } from '@/components/shared';
-import { useTableState } from '@/hooks';
+import { SearchInput, Pagination, ViewModeToggle } from '@/components/shared';
+import { useTableState, useViewMode } from '@/hooks';
 import {
   useLlmProfiles,
   useCreateLlmProfile,
@@ -18,6 +18,7 @@ import type { LlmRoutingProfile, CreateLlmProfileDto, UpdateLlmProfileDto } from
 
 export function LlmModelsPage() {
   const tableState = useTableState({ defaultSort: 'priority' });
+  const { viewMode, setViewMode } = useViewMode();
 
   // Состояние модальных окон
   const [formOpen, setFormOpen] = useState(false);
@@ -83,12 +84,15 @@ export function LlmModelsPage() {
       </div>
 
       {/* Поиск */}
-      <SearchInput
-        value={tableState.search}
-        onChange={tableState.setSearch}
-        placeholder="Поиск по названию модели..."
-        className="max-w-md"
-      />
+      <div className="flex flex-col sm:flex-row gap-3 lg:gap-4">
+        <SearchInput
+          value={tableState.search}
+          onChange={tableState.setSearch}
+          placeholder="Поиск по названию модели..."
+          className="max-w-md"
+        />
+        <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+      </div>
 
       {/* Таблица */}
       <LlmProfilesTable
@@ -99,6 +103,7 @@ export function LlmModelsPage() {
         onEdit={handleEdit}
         onDelete={handleDelete}
         onPriorityChange={handlePriorityChange}
+        viewMode={viewMode}
       />
 
       {/* Пагинация */}

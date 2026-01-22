@@ -1,5 +1,10 @@
 import { Mic, FileText, AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import type { ChatMessage, MessageType } from '../types';
 
 interface ChatMessageBubbleProps {
@@ -86,14 +91,17 @@ export function ChatMessageBubble({ message }: ChatMessageBubbleProps) {
           {hasContexts && (
             <div className="flex flex-wrap gap-2">
               {message.metadata!.contexts!.map((ctx, idx) => (
-                <div
-                  key={idx}
-                  className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-green-500/10 border border-green-500/20 text-green-400 text-xs"
-                  title={ctx.chunk_text}
-                >
-                  <FileText className="w-3 h-3" />
-                  <span className="truncate max-w-[150px]">{ctx.document_name || `Документ ${ctx.document_id}`}</span>
-                </div>
+                <Tooltip key={idx}>
+                  <TooltipTrigger asChild>
+                    <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-green-500/10 border border-green-500/20 text-green-400 text-xs cursor-help">
+                      <FileText className="w-3 h-3" />
+                      <span className="truncate max-w-[150px]">{ctx.document_name || `Документ ${ctx.document_id}`}</span>
+                    </div>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" className="max-w-sm">
+                    <p className="text-xs whitespace-pre-wrap">{ctx.chunk_text}</p>
+                  </TooltipContent>
+                </Tooltip>
               ))}
             </div>
           )}

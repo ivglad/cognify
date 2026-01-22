@@ -8,6 +8,11 @@ import {
 } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { ChatMessageBubble } from './ChatMessageBubble';
 import type { Chat } from '../types';
 
@@ -73,16 +78,20 @@ export function ChatViewSheet({
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
               {onDelete && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={onDelete}
-                  disabled={isDeleting}
-                  className="text-red-400 hover:text-red-300 hover:bg-red-500/10"
-                  title="Удалить чат"
-                >
-                  <Trash2 className="w-5 h-5" />
-                </Button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={onDelete}
+                      disabled={isDeleting}
+                      className="text-red-400 hover:text-red-300 hover:bg-red-500/10"
+                    >
+                      <Trash2 className="w-5 h-5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Удалить чат</TooltipContent>
+                </Tooltip>
               )}
               <Button
                 variant="ghost"

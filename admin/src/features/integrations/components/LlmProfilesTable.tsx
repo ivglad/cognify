@@ -1,7 +1,91 @@
+import { useState } from 'react';
 import { Pencil, Trash2, Check, X } from 'lucide-react';
 import { DataTable, type Column, StatusBadge } from '@/components/shared';
 import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import type { ViewMode } from '@/hooks';
 import type { LlmRoutingProfile } from '../types';
+
+// Компонент для редактирования приоритета через Popover
+function PriorityEditor({
+  profile,
+  onPriorityChange,
+}: {
+  profile: LlmRoutingProfile;
+  onPriorityChange?: (profile: LlmRoutingProfile, priority: number) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState(profile.priority.toString());
+
+  const handleSave = () => {
+    const newPriority = parseInt(value) || 0;
+    onPriorityChange?.(profile, newPriority);
+    setOpen(false);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      handleSave();
+    }
+    if (e.key === 'Escape') {
+      setValue(profile.priority.toString());
+      setOpen(false);
+    }
+  };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          onClick={(e) => e.stopPropagation()}
+          className="px-3 py-1.5 rounded-lg glass-input border-white/10 text-white text-sm hover:bg-white/10 transition-colors min-w-[3rem] text-center"
+        >
+          {profile.priority}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        className="w-56 p-3 glass-panel border-white/10"
+        align="end"
+        side="bottom"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="space-y-3">
+          <div className="text-sm text-slate-400">Приоритет</div>
+          <Input
+            type="number"
+            min={0}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={handleKeyDown}
+            className="h-9 glass-input border-white/10 text-white text-center"
+            autoFocus
+          />
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setValue(profile.priority.toString());
+                setOpen(false);
+              }}
+              className="flex-1 text-slate-400 hover:text-white text-xs"
+            >
+              Отмена
+            </Button>
+            <Button
+              size="sm"
+              onClick={handleSave}
+              className="flex-1 bg-primary-500 hover:bg-primary-600 text-white text-xs"
+            >
+              Сохранить
+            </Button>
+          </div>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 interface LlmProfilesTableProps {
   data: LlmRoutingProfile[];
@@ -11,6 +95,7 @@ interface LlmProfilesTableProps {
   onEdit?: (profile: LlmRoutingProfile) => void;
   onDelete?: (profile: LlmRoutingProfile) => void;
   onPriorityChange?: (profile: LlmRoutingProfile, priority: number) => void;
+  viewMode?: ViewMode;
 }
 
 // Форматирование больших чисел
@@ -35,6 +120,7 @@ export function LlmProfilesTable({
   onEdit,
   onDelete,
   onPriorityChange,
+  viewMode,
 }: LlmProfilesTableProps) {
   const columns: Column<LlmRoutingProfile>[] = [
     {
@@ -77,14 +163,7 @@ export function LlmProfilesTable({
       sortable: true,
       className: 'w-24',
       render: (profile) => (
-        <Input
-          type="number"
-          min={0}
-          value={profile.priority}
-          onChange={(e) => onPriorityChange?.(profile, parseInt(e.target.value) || 0)}
-          onClick={(e) => e.stopPropagation()}
-          className="w-16 h-8 text-center glass-input border-white/10 text-white text-sm"
-        />
+        <PriorityEditor profile={profile} onPriorityChange={onPriorityChange} />
       ),
     },
     {
@@ -176,6 +255,7 @@ export function LlmProfilesTable({
       isLoading={isLoading}
       emptyMessage="LLM модели не найдены"
       onRowClick={onEdit}
+      viewMode={viewMode}
     />
   );
 }

@@ -1,6 +1,12 @@
 import { MessageSquare } from 'lucide-react';
 import { DataTable, type Column } from '@/components/shared';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import type { ViewMode } from '@/hooks';
 import type { Chat } from '../types';
 
 interface ChatsTableProps {
@@ -11,6 +17,7 @@ interface ChatsTableProps {
   onRowClick?: (chat: Omit<Chat, 'messages'>) => void;
   selectedIds?: string[];
   onSelectionChange?: (ids: string[]) => void;
+  viewMode?: ViewMode;
 }
 
 export function ChatsTable({
@@ -21,6 +28,7 @@ export function ChatsTable({
   onRowClick,
   selectedIds = [],
   onSelectionChange,
+  viewMode,
 }: ChatsTableProps) {
   const allSelected = data.length > 0 && selectedIds.length === data.length;
   const someSelected = selectedIds.length > 0 && selectedIds.length < data.length;
@@ -93,9 +101,16 @@ export function ChatsTable({
       header: 'Тема',
       mobileSubtitle: true,
       render: (chat) => (
-        <span className="text-slate-300 truncate block max-w-[300px]" title={chat.title}>
-          {chat.title}
-        </span>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="text-slate-300 truncate block max-w-[300px] cursor-help">
+              {chat.title}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="top" className="max-w-md">
+            {chat.title}
+          </TooltipContent>
+        </Tooltip>
       ),
     },
     {
@@ -139,6 +154,7 @@ export function ChatsTable({
       emptyMessage="Чаты не найдены"
       onRowClick={onRowClick}
       getRowKey={(chat) => chat.id}
+      viewMode={viewMode}
     />
   );
 }

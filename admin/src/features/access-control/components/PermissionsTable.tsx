@@ -3,6 +3,7 @@ import { DataTable, type Column } from '@/components/shared';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useAppSelector } from '@/app/store';
 import { selectIsSuperAdmin } from '@/features/auth';
+import type { ViewMode } from '@/hooks';
 import type { Permission } from '../types';
 
 interface PermissionsTableProps {
@@ -14,6 +15,7 @@ interface PermissionsTableProps {
   onDelete?: (permission: Permission) => void;
   selectedIds?: number[];
   onSelectionChange?: (ids: number[]) => void;
+  viewMode?: ViewMode;
 }
 
 export function PermissionsTable({
@@ -25,6 +27,7 @@ export function PermissionsTable({
   onDelete,
   selectedIds = [],
   onSelectionChange,
+  viewMode,
 }: PermissionsTableProps) {
   const isSuperAdmin = useAppSelector(selectIsSuperAdmin);
 
@@ -160,6 +163,7 @@ export function PermissionsTable({
       isLoading={isLoading}
       emptyMessage="Разрешения не найдены"
       onRowClick={onEdit}
+      viewMode={viewMode}
     />
   );
 }

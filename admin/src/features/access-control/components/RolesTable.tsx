@@ -3,6 +3,7 @@ import { DataTable, type Column } from '@/components/shared';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useAppSelector } from '@/app/store';
 import { selectIsSuperAdmin } from '@/features/auth';
+import type { ViewMode } from '@/hooks';
 import type { Role } from '../types';
 
 interface RolesTableProps {
@@ -14,6 +15,7 @@ interface RolesTableProps {
   onDelete?: (role: Role) => void;
   selectedIds?: number[];
   onSelectionChange?: (ids: number[]) => void;
+  viewMode?: ViewMode;
 }
 
 export function RolesTable({
@@ -25,6 +27,7 @@ export function RolesTable({
   onDelete,
   selectedIds = [],
   onSelectionChange,
+  viewMode,
 }: RolesTableProps) {
   const isSuperAdmin = useAppSelector(selectIsSuperAdmin);
 
@@ -166,6 +169,7 @@ export function RolesTable({
       isLoading={isLoading}
       emptyMessage="Роли не найдены"
       onRowClick={onEdit}
+      viewMode={viewMode}
     />
   );
 }

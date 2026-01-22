@@ -2,6 +2,7 @@ import { type ReactNode } from 'react';
 import { ArrowUp, ArrowDown, ArrowUpDown, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useMediaQuery } from '@/hooks';
+import type { ViewMode } from '@/hooks/useViewMode';
 
 export interface Column<T> {
   key: string;
@@ -29,6 +30,8 @@ interface DataTableProps<T> {
   className?: string;
   rowClassName?: string | ((item: T, index: number) => string);
   getRowKey?: (item: T, index: number) => string | number;
+  /** Режим отображения (только для десктопа, на мобильных всегда grid) */
+  viewMode?: ViewMode;
 }
 
 export function DataTable<T extends { id?: string | number }>({
@@ -42,6 +45,7 @@ export function DataTable<T extends { id?: string | number }>({
   className,
   rowClassName,
   getRowKey,
+  viewMode = 'table',
 }: DataTableProps<T>) {
   // Определение текущей сортировки
   const currentSortField = sort?.replace(/^-/, '') ?? '';
@@ -85,6 +89,9 @@ export function DataTable<T extends { id?: string | number }>({
 
   const isMobile = useMediaQuery('(max-width: 768px)');
 
+  // Определяем эффективный режим отображения
+  const effectiveViewMode = isMobile ? 'grid' : viewMode;
+
   // Получаем колонки для мобильного отображения
   const titleColumn = columns.find((col) => col.mobileTitle);
   const subtitleColumn = columns.find((col) => col.mobileSubtitle);
@@ -98,14 +105,28 @@ export function DataTable<T extends { id?: string | number }>({
     return ((item as Record<string, unknown>)[column.key] as ReactNode) ?? '-';
   };
 
-  // Мобильный вид — карточки
-  if (isMobile) {
+  // Grid-вид (мобильные или десктоп с viewMode='grid')
+  if (effectiveViewMode === 'grid') {
+    // На десктопе — компактные карточки в flex-wrap
+    const isDesktopGrid = !isMobile && viewMode === 'grid';
+
     return (
-      <div className={cn('space-y-3', className)}>
+      <div
+        className={cn(
+          isDesktopGrid ? 'flex flex-wrap gap-4' : 'space-y-3',
+          className
+        )}
+      >
         {isLoading ? (
           // Скелетон загрузки
-          Array.from({ length: 5 }).map((_, index) => (
-            <div key={`skeleton-${index}`} className="glass-input rounded-xl p-4 space-y-3">
+          Array.from({ length: 6 }).map((_, index) => (
+            <div
+              key={`skeleton-${index}`}
+              className={cn(
+                'glass-input rounded-xl p-4 space-y-3',
+                isDesktopGrid && 'w-[calc(33.333%-1rem)] min-w-[280px]'
+              )}
+            >
               <div className="h-5 w-2/3 bg-white/5 rounded animate-pulse" />
               <div className="h-4 w-1/2 bg-white/5 rounded animate-pulse" />
               <div className="flex gap-2">
@@ -115,7 +136,7 @@ export function DataTable<T extends { id?: string | number }>({
             </div>
           ))
         ) : data.length === 0 ? (
-          <div className="glass-input rounded-xl p-8 text-center text-slate-500">
+          <div className="glass-input rounded-xl p-8 text-center text-slate-500 w-full">
             {emptyMessage}
           </div>
         ) : (
@@ -123,32 +144,34 @@ export function DataTable<T extends { id?: string | number }>({
             <div
               key={getKey(item, index)}
               className={cn(
-                'glass-input rounded-xl p-4 active:bg-white/10 transition cursor-pointer',
+                'glass-input rounded-xl p-4 transition cursor-pointer',
+                isMobile ? 'active:bg-white/10' : 'hover:bg-white/5',
+                isDesktopGrid && 'w-[calc(33.333%-1rem)] min-w-[280px]',
                 getRowClassName(item, index)
               )}
               onClick={onRowClick ? () => onRowClick(item) : undefined}
             >
-              {/* Заголовок и подзаголовок */}
-              <div className="flex items-start justify-between gap-3 mb-3">
+              {/* Заголовок и стрелка */}
+              <div className="flex items-center justify-between gap-3 mb-3">
                 <div className="flex-1 min-w-0">
                   {titleColumn && (
                     <div className="text-white font-semibold truncate">
                       {renderCellValue(item, titleColumn, index)}
                     </div>
                   )}
-                  {subtitleColumn && (
-                    <div className="text-slate-400 text-sm truncate mt-0.5">
-                      {renderCellValue(item, subtitleColumn, index)}
-                    </div>
-                  )}
                 </div>
                 <ChevronRight className="w-5 h-5 text-slate-500 flex-shrink-0" />
               </div>
 
-              {/* Остальные поля */}
-              <div className="flex flex-wrap gap-2">
+              {/* Подзаголовок и остальные поля в строку */}
+              <div className="flex items-center flex-wrap gap-x-3 gap-y-2">
+                {subtitleColumn && (
+                  <div className="text-slate-400 text-sm">
+                    {renderCellValue(item, subtitleColumn, index)}
+                  </div>
+                )}
                 {mobileColumns.map((column) => (
-                  <div key={column.key} className="text-sm">
+                  <div key={column.key} className="text-sm flex items-center">
                     {renderCellValue(item, column, index)}
                   </div>
                 ))}

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { SearchInput, Pagination } from '@/components/shared';
-import { useTableState } from '@/hooks';
+import { SearchInput, Pagination, ViewModeToggle } from '@/components/shared';
+import { useTableState, useViewMode } from '@/hooks';
 import { useAppSelector } from '@/app/store';
 import { selectSelectedTenantId } from '@/features/auth';
 import { useRoles, useCreateRole, useUpdateRole, useDeleteRole } from './api';
@@ -16,6 +16,7 @@ import type { Role, CreateRoleDto } from './types';
 
 export function RolesPage() {
   const tableState = useTableState({ defaultSort: '-created_at' });
+  const { viewMode, setViewMode } = useViewMode();
   const selectedTenantId = useAppSelector(selectSelectedTenantId);
 
   // Состояние модальных окон
@@ -103,12 +104,15 @@ export function RolesPage() {
       </div>
 
       {/* Поиск */}
-      <SearchInput
-        value={tableState.search}
-        onChange={tableState.setSearch}
-        placeholder="Поиск по названию..."
-        className="max-w-md"
-      />
+      <div className="flex flex-col sm:flex-row gap-3 lg:gap-4">
+        <SearchInput
+          value={tableState.search}
+          onChange={tableState.setSearch}
+          placeholder="Поиск по названию..."
+          className="max-w-md"
+        />
+        <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+      </div>
 
       {/* Таблица */}
       <RolesTable
@@ -120,6 +124,7 @@ export function RolesPage() {
         onDelete={handleDelete}
         selectedIds={selectedIds}
         onSelectionChange={setSelectedIds}
+        viewMode={viewMode}
       />
 
       {/* Пагинация */}

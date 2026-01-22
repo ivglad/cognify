@@ -2,18 +2,21 @@ import { Pencil, Check, X, AlertTriangle } from 'lucide-react';
 import { DataTable, type Column } from '@/components/shared';
 import { useAppSelector } from '@/app/store';
 import { selectIsSuperAdmin } from '@/features/auth';
+import type { ViewMode } from '@/hooks';
 import type { TelegramBot } from '../types';
 
 interface TelegramBotsTableProps {
   data: TelegramBot[];
   isLoading?: boolean;
   onEdit?: (bot: TelegramBot) => void;
+  viewMode?: ViewMode;
 }
 
 export function TelegramBotsTable({
   data,
   isLoading,
   onEdit,
+  viewMode,
 }: TelegramBotsTableProps) {
   const isSuperAdmin = useAppSelector(selectIsSuperAdmin);
 
@@ -132,6 +135,7 @@ export function TelegramBotsTable({
       isLoading={isLoading}
       emptyMessage="Telegram боты не найдены"
       onRowClick={onEdit}
+      viewMode={viewMode}
     />
   );
 }

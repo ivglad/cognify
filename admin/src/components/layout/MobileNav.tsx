@@ -9,6 +9,11 @@ import {
   DrawerTitle,
 } from '@/components/ui/drawer';
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import {
   Home,
   FileText,
   MessageSquareText,
@@ -122,13 +127,17 @@ export function MobileNav() {
                 <p className="text-sm font-semibold text-white truncate">{user?.name || 'Admin'}</p>
                 <p className="text-xs text-slate-400 truncate">{user?.email || 'admin@docwise.ru'}</p>
               </div>
-              <button
-                onClick={handleLogout}
-                className="p-2 rounded-lg text-red-400 hover:bg-red-500/10 transition"
-                title="Выйти"
-              >
-                <LogOut className="w-5 h-5" />
-              </button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    onClick={handleLogout}
+                    className="p-2 rounded-lg text-red-400 hover:bg-red-500/10 transition"
+                  >
+                    <LogOut className="w-5 h-5" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>Выйти</TooltipContent>
+              </Tooltip>
             </div>
           </div>
         </div>

@@ -1,6 +1,7 @@
 import { Pencil, Trash2 } from 'lucide-react';
 import { DataTable, type Column, StatusBadge } from '@/components/shared';
 import { Checkbox } from '@/components/ui/checkbox';
+import type { ViewMode } from '@/hooks';
 import type { Organization } from '../types';
 
 interface OrganizationsTableProps {
@@ -12,6 +13,7 @@ interface OrganizationsTableProps {
   onDelete?: (org: Organization) => void;
   selectedIds?: number[];
   onSelectionChange?: (ids: number[]) => void;
+  viewMode?: ViewMode;
 }
 
 export function OrganizationsTable({
@@ -23,6 +25,7 @@ export function OrganizationsTable({
   onDelete,
   selectedIds = [],
   onSelectionChange,
+  viewMode,
 }: OrganizationsTableProps) {
   const allSelected = data.length > 0 && selectedIds.length === data.length;
   const someSelected = selectedIds.length > 0 && selectedIds.length < data.length;
@@ -158,6 +161,7 @@ export function OrganizationsTable({
       isLoading={isLoading}
       emptyMessage="Организации не найдены"
       onRowClick={onEdit}
+      viewMode={viewMode}
     />
   );
 }

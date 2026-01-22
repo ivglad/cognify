@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useTableState } from '@/hooks';
+import { SearchInput, ViewModeToggle } from '@/components/shared';
+import { useTableState, useViewMode } from '@/hooks';
 import { useAppSelector } from '@/app/store';
 import { selectSelectedTenantId } from '@/features/auth';
 import { useTelegramBots, useUpdateTelegramBot } from './api';
@@ -8,6 +9,7 @@ import type { TelegramBot, UpdateTelegramBotDto } from './types';
 
 export function TelegramBotsPage() {
   const tableState = useTableState({ defaultSort: '-updated_at' });
+  const { viewMode, setViewMode } = useViewMode();
   const selectedTenantId = useAppSelector(selectSelectedTenantId);
 
   // Состояние модальных окон
@@ -44,11 +46,23 @@ export function TelegramBotsPage() {
         </p>
       </div>
 
+      {/* Поиск */}
+      <div className="flex flex-col sm:flex-row gap-3 lg:gap-4">
+        <SearchInput
+          value={tableState.search}
+          onChange={tableState.setSearch}
+          placeholder="Поиск по username..."
+          className="max-w-md"
+        />
+        <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+      </div>
+
       {/* Таблица */}
       <TelegramBotsTable
         data={data?.data ?? []}
         isLoading={isLoading}
         onEdit={handleEdit}
+        viewMode={viewMode}
       />
 
       {/* Форма редактирования */}

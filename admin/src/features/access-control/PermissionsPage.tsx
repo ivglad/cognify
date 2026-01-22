@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { SearchInput, Pagination } from '@/components/shared';
-import { useTableState } from '@/hooks';
+import { SearchInput, Pagination, ViewModeToggle } from '@/components/shared';
+import { useTableState, useViewMode } from '@/hooks';
 import { useAppSelector } from '@/app/store';
 import { selectSelectedTenantId } from '@/features/auth';
 import { usePermissions, useCreatePermission, useUpdatePermission, useDeletePermission } from './api';
@@ -16,6 +16,7 @@ import type { Permission, CreatePermissionDto } from './types';
 
 export function PermissionsPage() {
   const tableState = useTableState({ defaultSort: 'name' });
+  const { viewMode, setViewMode } = useViewMode();
   const selectedTenantId = useAppSelector(selectSelectedTenantId);
 
   // Состояние модальных окон
@@ -103,12 +104,15 @@ export function PermissionsPage() {
       </div>
 
       {/* Поиск */}
-      <SearchInput
-        value={tableState.search}
-        onChange={tableState.setSearch}
-        placeholder="Поиск по названию..."
-        className="max-w-md"
-      />
+      <div className="flex flex-col sm:flex-row gap-3 lg:gap-4">
+        <SearchInput
+          value={tableState.search}
+          onChange={tableState.setSearch}
+          placeholder="Поиск по названию..."
+          className="max-w-md"
+        />
+        <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+      </div>
 
       {/* Таблица */}
       <PermissionsTable
@@ -120,6 +124,7 @@ export function PermissionsPage() {
         onDelete={handleDelete}
         selectedIds={selectedIds}
         onSelectionChange={setSelectedIds}
+        viewMode={viewMode}
       />
 
       {/* Пагинация */}

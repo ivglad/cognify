@@ -1,6 +1,12 @@
 import { FileText, Trash2, Download } from 'lucide-react';
 import { DataTable, type Column, StatusBadge } from '@/components/shared';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import type { ViewMode } from '@/hooks';
 import type { Document, RagStatus } from '../types';
 
 interface DocumentsTableProps {
@@ -12,6 +18,7 @@ interface DocumentsTableProps {
   onDelete?: (doc: Document) => void;
   selectedIds?: number[];
   onSelectionChange?: (ids: number[]) => void;
+  viewMode?: ViewMode;
 }
 
 // Маппинг статусов RAG на отображение
@@ -34,6 +41,7 @@ export function DocumentsTable({
   onDelete,
   selectedIds = [],
   onSelectionChange,
+  viewMode,
 }: DocumentsTableProps) {
   const allSelected = data.length > 0 && selectedIds.length === data.length;
   const someSelected = selectedIds.length > 0 && selectedIds.length < data.length;
@@ -157,26 +165,34 @@ export function DocumentsTable({
       hideOnMobile: true,
       render: (doc) => (
         <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-          <a
-            href={doc.file_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={(e) => e.stopPropagation()}
-            className="p-2 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
-            title="Скачать"
-          >
-            <Download className="w-4 h-4" />
-          </a>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onDelete?.(doc);
-            }}
-            className="p-2 rounded-lg hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition-colors"
-            title="Удалить"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <a
+                href={doc.file_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="p-2 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+              >
+                <Download className="w-4 h-4" />
+              </a>
+            </TooltipTrigger>
+            <TooltipContent>Скачать</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDelete?.(doc);
+                }}
+                className="p-2 rounded-lg hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition-colors"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Удалить</TooltipContent>
+          </Tooltip>
         </div>
       ),
     },
@@ -191,6 +207,7 @@ export function DocumentsTable({
       isLoading={isLoading}
       emptyMessage="Документы не найдены"
       onRowClick={onEdit}
+      viewMode={viewMode}
     />
   );
 }

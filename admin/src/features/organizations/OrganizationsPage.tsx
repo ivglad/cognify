@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { SearchInput, Pagination } from '@/components/shared';
-import { useTableState } from '@/hooks';
+import { SearchInput, Pagination, ViewModeToggle } from '@/components/shared';
+import { useTableState, useViewMode } from '@/hooks';
 import {
   useOrganizations,
   useCreateOrganization,
@@ -19,6 +19,7 @@ import type { Organization, CreateOrganizationDto } from './types';
 
 export function OrganizationsPage() {
   const tableState = useTableState({ defaultSort: '-created_at' });
+  const { viewMode, setViewMode } = useViewMode();
 
   // Состояние модальных окон
   const [formOpen, setFormOpen] = useState(false);
@@ -101,12 +102,15 @@ export function OrganizationsPage() {
       </div>
 
       {/* Поиск */}
-      <SearchInput
-        value={tableState.search}
-        onChange={tableState.setSearch}
-        placeholder="Поиск по названию или slug..."
-        className="max-w-md"
-      />
+      <div className="flex flex-col sm:flex-row gap-3 lg:gap-4">
+        <SearchInput
+          value={tableState.search}
+          onChange={tableState.setSearch}
+          placeholder="Поиск по названию или slug..."
+          className="max-w-md"
+        />
+        <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+      </div>
 
       {/* Таблица */}
       <OrganizationsTable
@@ -118,6 +122,7 @@ export function OrganizationsPage() {
         onDelete={handleDelete}
         selectedIds={selectedIds}
         onSelectionChange={setSelectedIds}
+        viewMode={viewMode}
       />
 
       {/* Пагинация */}

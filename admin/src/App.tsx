@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useCurrentUser, setLoading } from '@/features/auth';
 import { useAppDispatch } from '@/app/store';
 import { AppRoutes } from '@/app/routes';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
 function App() {
   const dispatch = useAppDispatch();
@@ -13,7 +14,11 @@ function App() {
     }
   }, [isLoading, isError, dispatch]);
 
-  return <AppRoutes />;
+  return (
+    <TooltipProvider>
+      <AppRoutes />
+    </TooltipProvider>
+  );
 }
 
 export default App;
