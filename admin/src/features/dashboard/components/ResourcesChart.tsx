@@ -76,17 +76,17 @@ export function ResourcesChart({ data, isLoading, period, onPeriodChange }: Reso
 
   return (
     <Card className="glass-input border-white/10">
-      <CardHeader className="flex flex-col items-stretch space-y-0 border-b border-white/5 p-0 sm:flex-row">
-        <div className="flex flex-1 flex-col justify-center gap-1 px-6 py-5 sm:py-6">
+      <CardHeader className="flex flex-col items-stretch space-y-0 border-b border-white/5 p-0">
+        <div className="flex flex-1 flex-col justify-center gap-1 px-4 py-4 sm:px-6 sm:py-5">
           <CardTitle className="text-white">AI Ресурсы</CardTitle>
           <CardDescription className="text-slate-400">
             Потребление токенов LLM
           </CardDescription>
         </div>
-        <div className="flex">
-          <div className="flex flex-1 flex-col justify-center gap-1 border-t border-white/5 px-6 py-4 sm:border-l sm:border-t-0 sm:px-8 sm:py-6 bg-white/5">
+        <div className="flex border-t border-white/5 sm:border-t-0 sm:border-l">
+          <div className="flex flex-1 flex-col justify-center gap-1 px-4 py-3 sm:px-6 sm:py-4 bg-white/5">
             <span className="text-xs text-slate-400">Всего токенов</span>
-            <span className="text-lg font-bold leading-none text-white sm:text-xl">
+            <span className="text-base font-bold leading-none text-white sm:text-lg">
               {formatNumber(total)}
             </span>
           </div>
@@ -94,7 +94,7 @@ export function ResourcesChart({ data, isLoading, period, onPeriodChange }: Reso
       </CardHeader>
       <CardContent className="px-2 pt-4 sm:px-6 sm:pt-6">
         {/* Переключатель периода */}
-        <div className="flex gap-2 mb-4">
+        <div className="flex flex-wrap gap-2 mb-4">
           {(['7', '14', '30'] as ChartPeriod[]).map((p) => (
             <button
               key={p}

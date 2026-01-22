@@ -70,28 +70,31 @@ export function LlmModelsPage() {
   return (
     <div className="p-4 lg:p-8 space-y-4 lg:space-y-6">
       {/* Заголовок */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 lg:gap-4">
-        <div>
-          <h1 className="text-2xl lg:text-4xl font-bold text-white tracking-tight">LLM Модели</h1>
-          <p className="text-slate-400 text-sm lg:text-base mt-1">
-            Управление моделями и приоритетами маршрутизации
-          </p>
+      <div className="flex flex-col gap-3 lg:gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-2xl lg:text-4xl font-bold text-white tracking-tight">LLM Модели</h1>
+            <p className="text-slate-400 text-sm lg:text-base mt-1">
+              Управление моделями и приоритетами маршрутизации
+            </p>
+          </div>
+          <Button onClick={handleCreate} className="bg-primary-500 hover:bg-primary-600 text-white flex-shrink-0">
+            <Plus className="w-4 h-4 mr-2" />
+            <span className="hidden sm:inline">Добавить модель</span>
+            <span className="sm:hidden">Добавить</span>
+          </Button>
         </div>
-        <Button onClick={handleCreate} className="bg-primary-500 hover:bg-primary-600 text-white">
-          <Plus className="w-4 h-4 mr-2" />
-          Добавить модель
-        </Button>
-      </div>
 
-      {/* Поиск */}
-      <div className="flex flex-col sm:flex-row gap-3 lg:gap-4">
-        <SearchInput
-          value={tableState.search}
-          onChange={tableState.setSearch}
-          placeholder="Поиск по названию модели..."
-          className="max-w-md"
-        />
-        <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+        {/* Поиск */}
+        <div className="flex flex-col sm:flex-row gap-3 lg:gap-4">
+          <SearchInput
+            value={tableState.search}
+            onChange={tableState.setSearch}
+            placeholder="Поиск по названию модели..."
+            className="w-full sm:max-w-md"
+          />
+          <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+        </div>
       </div>
 
       {/* Таблица */}

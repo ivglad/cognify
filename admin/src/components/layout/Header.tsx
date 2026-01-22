@@ -24,10 +24,10 @@ export function Header() {
       <MobileNav />
 
       {/* Breadcrumbs */}
-      <nav className="flex text-sm font-medium text-slate-400 ml-3 lg:ml-0">
-        <span className="hover:text-white cursor-pointer transition hidden sm:inline">Приложение</span>
-        <span className="mx-2 hidden sm:inline">/</span>
-        <span className="text-primary-400">{currentPage}</span>
+      <nav className="flex text-sm font-medium text-slate-400 ml-3 lg:ml-0 overflow-hidden">
+        <span className="hover:text-white cursor-pointer transition hidden md:inline">Приложение</span>
+        <span className="mx-2 hidden md:inline">/</span>
+        <span className="text-primary-400 truncate">{currentPage}</span>
       </nav>
 
       {/* Spacer */}
@@ -36,7 +36,7 @@ export function Header() {
       {/* Search + Actions (прижаты справа) */}
       <div className="flex items-center gap-2 lg:gap-3">
         {/* AI Search */}
-        <div className="ai-input-wrapper w-48 sm:w-64 lg:w-96 hover:w-52 sm:hover:w-72 lg:hover:w-[420px] hidden sm:block">
+        <div className="ai-input-wrapper w-32 sm:w-48 md:w-56 lg:w-64 xl:w-80 2xl:w-96 hover:w-36 sm:hover:w-52 md:hover:w-64 lg:hover:w-72 xl:hover:w-[360px] 2xl:hover:w-[420px] hidden sm:block">
           <div className="ai-input-inner py-1.5 lg:py-2 px-3 lg:px-4">
             <Search
               className="w-4 lg:w-5 h-4 lg:h-5 text-slate-500 flex-shrink-0"

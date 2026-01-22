@@ -31,23 +31,27 @@ export function DashboardPage() {
   return (
     <div className="p-4 lg:p-8 space-y-4 lg:space-y-8">
       {/* Заголовок страницы */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 lg:gap-4">
-        <div>
-          <h1 className="text-2xl lg:text-4xl font-bold text-white tracking-tight">Дашборд</h1>
-          <p className="text-slate-400 text-sm lg:text-base mt-1">Обзор активности и статистика системы</p>
-        </div>
+      <div className="flex flex-col gap-3 lg:gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-2xl lg:text-4xl font-bold text-white tracking-tight">Дашборд</h1>
+            <p className="text-slate-400 text-sm lg:text-base mt-1">Обзор активности и статистика системы</p>
+          </div>
 
-        {/* Селектор организации (только для Super Admin) */}
-        {isSuperAdmin && (
-          <TenantSelector value={selectedTenantId} onChange={handleTenantChange} />
-        )}
+          {/* Селектор организации (только для Super Admin) */}
+          {isSuperAdmin && (
+            <div className="flex-shrink-0 w-full sm:w-auto">
+              <TenantSelector value={selectedTenantId} onChange={handleTenantChange} />
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Статистика */}
       <StatsGrid stats={stats} isLoading={statsLoading} />
 
       {/* Графики */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         <MessagesChart
           data={messagesData}
           isLoading={messagesLoading}

@@ -88,9 +88,11 @@ export function DataTable<T extends { id?: string | number }>({
   };
 
   const isMobile = useMediaQuery('(max-width: 768px)');
+  const isTablet = useMediaQuery('(max-width: 1280px)'); // Увеличиваем до xl
 
   // Определяем эффективный режим отображения
-  const effectiveViewMode = isMobile ? 'grid' : viewMode;
+  // На мобильных и планшетах всегда grid, на десктопе — по выбору
+  const effectiveViewMode = isTablet ? 'grid' : viewMode;
 
   // Получаем колонки для мобильного отображения
   const titleColumn = columns.find((col) => col.mobileTitle);
@@ -105,10 +107,10 @@ export function DataTable<T extends { id?: string | number }>({
     return ((item as Record<string, unknown>)[column.key] as ReactNode) ?? '-';
   };
 
-  // Grid-вид (мобильные или десктоп с viewMode='grid')
+  // Grid-вид (мобильные/планшеты или десктоп с viewMode='grid')
   if (effectiveViewMode === 'grid') {
     // На десктопе — компактные карточки в flex-wrap
-    const isDesktopGrid = !isMobile && viewMode === 'grid';
+    const isDesktopGrid = !isTablet && viewMode === 'grid';
 
     return (
       <div
@@ -124,7 +126,7 @@ export function DataTable<T extends { id?: string | number }>({
               key={`skeleton-${index}`}
               className={cn(
                 'glass-input rounded-xl p-4 space-y-3',
-                isDesktopGrid && 'w-[calc(33.333%-1rem)] min-w-[280px]'
+                isDesktopGrid && 'w-[calc(50%-0.5rem)] min-w-[320px]' // 2 колонки на больших экранах
               )}
             >
               <div className="h-5 w-2/3 bg-white/5 rounded animate-pulse" />
@@ -146,7 +148,7 @@ export function DataTable<T extends { id?: string | number }>({
               className={cn(
                 'glass-input rounded-xl p-4 transition cursor-pointer',
                 isMobile ? 'active:bg-white/10' : 'hover:bg-white/5',
-                isDesktopGrid && 'w-[calc(33.333%-1rem)] min-w-[280px]',
+                isDesktopGrid && 'w-[calc(50%-0.5rem)] min-w-[320px] flex-shrink-0', // 2 колонки
                 getRowClassName(item, index)
               )}
               onClick={onRowClick ? () => onRowClick(item) : undefined}
