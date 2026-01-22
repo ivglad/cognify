@@ -11,6 +11,7 @@ import {
 } from '../store/aiChatSlice';
 import { X, ArrowRight, Loader2, Sparkles, Trash2 } from 'lucide-react';
 import type { Message } from '../types';
+import ReactMarkdown from 'react-markdown';
 
 export function AIChatPanel() {
   const dispatch = useAppDispatch();
@@ -106,9 +107,52 @@ export function AIChatPanel() {
                     </div>
                   </div>
                 ) : (
-                  // Сообщение бота - без плашки, на всю ширину
-                  <div className="text-slate-200 text-sm leading-relaxed">
-                    {message.content}
+                  // Сообщение бота - без плашки, на всю ширину с markdown
+                  <div className="text-slate-200 text-sm leading-relaxed prose prose-invert prose-sm max-w-none">
+                    <ReactMarkdown
+                      components={{
+                        // Кастомные стили для элементов markdown
+                        p: ({ children }) => <p className="mb-2 last:mb-0">{children}</p>,
+                        ul: ({ children }) => <ul className="list-disc list-inside mb-2 space-y-1">{children}</ul>,
+                        ol: ({ children }) => <ol className="list-decimal list-inside mb-2 space-y-1">{children}</ol>,
+                        li: ({ children }) => <li className="text-slate-200">{children}</li>,
+                        code: ({ children, className }) => {
+                          const isInline = !className;
+                          return isInline ? (
+                            <code className="bg-slate-800 text-primary-400 px-1.5 py-0.5 rounded text-xs font-mono">
+                              {children}
+                            </code>
+                          ) : (
+                            <code className="block bg-slate-800 text-slate-200 p-3 rounded-lg text-xs font-mono overflow-x-auto">
+                              {children}
+                            </code>
+                          );
+                        },
+                        pre: ({ children }) => <pre className="mb-2">{children}</pre>,
+                        strong: ({ children }) => <strong className="font-semibold text-white">{children}</strong>,
+                        em: ({ children }) => <em className="italic">{children}</em>,
+                        a: ({ children, href }) => (
+                          <a 
+                            href={href} 
+                            target="_blank" 
+                            rel="noopener noreferrer"
+                            className="text-primary-400 hover:text-primary-300 underline"
+                          >
+                            {children}
+                          </a>
+                        ),
+                        h1: ({ children }) => <h1 className="text-lg font-bold text-white mb-2 mt-3 first:mt-0">{children}</h1>,
+                        h2: ({ children }) => <h2 className="text-base font-bold text-white mb-2 mt-3 first:mt-0">{children}</h2>,
+                        h3: ({ children }) => <h3 className="text-sm font-bold text-white mb-2 mt-2 first:mt-0">{children}</h3>,
+                        blockquote: ({ children }) => (
+                          <blockquote className="border-l-4 border-primary-500 pl-3 italic text-slate-300 my-2">
+                            {children}
+                          </blockquote>
+                        ),
+                      }}
+                    >
+                      {message.content}
+                    </ReactMarkdown>
                   </div>
                 )}
               </div>
