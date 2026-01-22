@@ -109,7 +109,7 @@ export function MobileNav() {
                     )}
                     aria-hidden="true"
                   />
-                  <span className={cn(isActive ? 'font-bold' : 'font-medium', 'text-sm')}>
+                  <span className={cn(isActive ? 'font-semibold' : 'font-medium', 'text-sm')}>
                     {item.name}
                   </span>
                 </Link>

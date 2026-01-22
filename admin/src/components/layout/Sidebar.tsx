@@ -67,11 +67,11 @@ export function Sidebar() {
               <Icon
                 className={cn(
                   isActive ? 'text-primary-400' : 'text-slate-500 group-hover:text-white',
-                  'w-6 h-6 mr-3 transition-colors'
+                  'w-5 h-5 mr-3 transition-colors'
                 )}
                 aria-hidden="true"
               />
-              <span className={cn(isActive ? 'font-bold' : 'font-medium')}>
+              <span className={cn(isActive ? 'font-semibold' : 'font-medium', 'text-sm')}>
                 {item.name}
               </span>
             </Link>
