@@ -1,5 +1,8 @@
 import { Search, Bell, ArrowRight } from 'lucide-react';
+import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useAppDispatch, useAppSelector } from '@/app/store';
+import { openChatWithMessage, selectAIChatOpen } from '@/features/ai-chat';
 import { MobileNav } from './MobileNav';
 
 const ROUTE_NAMES: Record<string, string> = {
@@ -16,7 +19,18 @@ const ROUTE_NAMES: Record<string, string> = {
 
 export function Header() {
   const location = useLocation();
+  const dispatch = useAppDispatch();
+  const isChatOpen = useAppSelector(selectAIChatOpen);
+  const [searchQuery, setSearchQuery] = useState('');
   const currentPage = ROUTE_NAMES[location.pathname] || 'Страница';
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    // Открываем чат с сообщением (если есть) или без
+    dispatch(openChatWithMessage(searchQuery.trim() || undefined));
+    setSearchQuery('');
+  };
 
   return (
     <header className="h-16 lg:h-20 flex items-center px-4 lg:px-8 border-b border-white/5">
@@ -35,26 +49,30 @@ export function Header() {
 
       {/* Search + Actions (прижаты справа) */}
       <div className="flex items-center gap-2 lg:gap-3">
-        {/* AI Search */}
-        <div className="ai-input-wrapper w-32 sm:w-48 md:w-56 lg:w-64 xl:w-80 2xl:w-96 hover:w-36 sm:hover:w-52 md:hover:w-64 lg:hover:w-72 xl:hover:w-[360px] 2xl:hover:w-[420px] hidden sm:block">
-          <div className="ai-input-inner py-1.5 lg:py-2 px-3 lg:px-4">
-            <Search
-              className="w-4 lg:w-5 h-4 lg:h-5 text-slate-500 flex-shrink-0"
-              aria-hidden="true"
-            />
-            <input
-              type="text"
-              placeholder="Спросите Docwise+"
-              className="flex-1 bg-transparent border-none outline-none text-white placeholder:text-slate-500 text-sm ml-2 lg:ml-3"
-            />
-            <button
-              type="button"
-              className="w-7 h-7 lg:w-8 lg:h-8 rounded-full bg-primary-500 hover:bg-primary-600 flex items-center justify-center text-white transition-colors flex-shrink-0"
-            >
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+        {/* AI Search - скрыт когда открыт чат */}
+        {!isChatOpen && (
+          <form onSubmit={handleSearchSubmit} className="ai-input-wrapper w-32 sm:w-48 md:w-56 lg:w-64 xl:w-80 2xl:w-96 hover:w-36 sm:hover:w-52 md:hover:w-64 lg:hover:w-72 xl:hover:w-[360px] 2xl:hover:w-[420px] hidden sm:block">
+            <div className="ai-input-inner py-1.5 lg:py-2 px-3 lg:px-4">
+              <Search
+                className="w-4 lg:w-5 h-4 lg:h-5 text-slate-500 flex-shrink-0"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Спросите Docwise+"
+                className="flex-1 bg-transparent border-none outline-none text-white placeholder:text-slate-500 text-sm ml-2 lg:ml-3"
+              />
+              <button
+                type="submit"
+                className="w-7 h-7 lg:w-8 lg:h-8 rounded-full bg-primary-500 hover:bg-primary-600 flex items-center justify-center text-white transition-colors flex-shrink-0"
+              >
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </form>
+        )}
 
         {/* Bell */}
         <button
