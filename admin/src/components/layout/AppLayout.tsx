@@ -1,7 +1,7 @@
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { GradientBackground } from './GradientBackground';
-import { ParticlesCanvas } from './ParticlesCanvas';
+// import { ParticlesCanvas } from './ParticlesCanvas';
 import { AnimatedOutlet } from './AnimatedOutlet';
 
 export function AppLayout() {
@@ -9,7 +9,8 @@ export function AppLayout() {
     <div className="h-screen bg-dark-900 overflow-hidden">
       {/* Background Layers */}
       <GradientBackground />
-      <ParticlesCanvas />
+      {/* ParticlesCanvas отключён для тестирования производительности */}
+      {/* <ParticlesCanvas /> */}
 
       {/* Layout Container */}
       <div className="relative w-full h-full flex p-0 lg:p-6 gap-0 lg:gap-6 z-10">

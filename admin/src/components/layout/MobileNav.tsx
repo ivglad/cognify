@@ -68,7 +68,7 @@ export function MobileNav() {
           <Menu className="w-5 h-5" />
         </button>
       </DrawerTrigger>
-      <DrawerContent className="h-[85vh] bg-slate-900/95 backdrop-blur" aria-describedby={undefined}>
+      <DrawerContent className="h-[85vh] bg-slate-900" aria-describedby={undefined}>
         <DrawerTitle className="sr-only">Меню навигации</DrawerTitle>
         <div className="flex flex-col h-full pt-4">
           {/* Logo */}

@@ -107,12 +107,13 @@ body {
   outline: none;
 }
 
-/* Animated Gradient Border для AI Input */
+/* AI Input Border (анимация отключена для производительности) */
 .ai-input-wrapper {
   position: relative;
   border-radius: 9999px;
   padding: 2px;
-  background: linear-gradient(
+  background: var(--color-primary-500);
+  /* background: linear-gradient(
     90deg,
     var(--color-primary-400),
     var(--color-primary-500),
@@ -123,7 +124,7 @@ body {
     var(--color-primary-400)
   );
   background-size: 400% 100%;
-  animation: gradient-shift 3s linear infinite;
+  animation: gradient-shift 3s linear infinite; */
   transition: width 0.3s ease;
 }
 
@@ -215,7 +216,7 @@ body {
   height: 600px;
   top: -10%;
   left: -10%;
-  animation: float-circle-1 20s infinite ease-in-out;
+  /* animation: float-circle-1 20s infinite ease-in-out; */
 }
 
 .g-circle-2 {
@@ -225,7 +226,7 @@ body {
   top: 30%;
   right: -20%;
   opacity: 0.4;
-  animation: float-circle-2 25s infinite ease-in-out;
+  /* animation: float-circle-2 25s infinite ease-in-out; */
 }
 
 .g-circle-3 {
@@ -234,7 +235,7 @@ body {
   height: 500px;
   bottom: -10%;
   left: 20%;
-  animation: float-circle-3 18s infinite ease-in-out;
+  /* animation: float-circle-3 18s infinite ease-in-out; */
 }
 
 .g-circle-4 {
@@ -244,7 +245,7 @@ body {
   top: 5%;
   right: 10%;
   opacity: 0.35;
-  animation: float-circle-4 22s infinite ease-in-out;
+  /* animation: float-circle-4 22s infinite ease-in-out; */
 }
 
 .g-circle-5 {
@@ -254,7 +255,7 @@ body {
   bottom: 5%;
   right: -5%;
   opacity: 0.4;
-  animation: float-circle-5 24s infinite ease-in-out;
+  /* animation: float-circle-5 24s infinite ease-in-out; */
 }
 
 .g-circle-sidebar {
@@ -265,7 +266,7 @@ body {
   left: -150px;
   filter: blur(80px);
   opacity: 0.5;
-  animation: pulse-sidebar 8s infinite alternate ease-in-out;
+  /* animation: pulse-sidebar 8s infinite alternate ease-in-out; */
 }
 
 @keyframes float-circle-1 {
