@@ -13,7 +13,6 @@ commercial-mode: false
 logging-to-file: false
 logs-max-total-size-mb: 0
 usage-statistics-enabled: true
-proxy-url: ""
 force-model-prefix: false
 request-retry: 2
 max-retry-interval: 30

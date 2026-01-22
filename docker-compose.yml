@@ -22,6 +22,8 @@ services:
     depends_on:
       frontend:
         condition: service_started
+      admin:
+        condition: service_started
       qdrant:
         condition: service_started
       llm-proxy:
@@ -62,6 +64,34 @@ services:
       - frontend_node_modules:/var/www/frontend/node_modules
     env_file:
       - ./frontend/.env
+    environment:
+      PUID: "${HOST_UID:-1000}"
+      PGID: "${HOST_GID:-1000}"
+    networks:
+      - default-network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 2G
+
+  admin:
+    image: docwise-admin:dev
+    build:
+      context: .
+      dockerfile: ./docker/admin/Dockerfile
+    container_name: admin-${DOCKER_PROJECT_NAME:-default}
+    restart: unless-stopped
+    volumes:
+      - ./admin:/var/www/admin
+      - admin_node_modules:/var/www/admin/node_modules
+    env_file:
+      - ./admin/.env
     environment:
       PUID: "${HOST_UID:-1000}"
       PGID: "${HOST_GID:-1000}"
@@ -346,6 +376,7 @@ volumes:
   backend_vendor:
   backend_bootstrap_cache:
   frontend_node_modules:
+  admin_node_modules:
   db_data:
   qdrant_data:
   redis_data:

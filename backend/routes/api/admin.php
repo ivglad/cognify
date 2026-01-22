@@ -1,0 +1,49 @@
+<?php
+
+use App\Http\Controllers\Admin\ChatController;
+use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\DocumentController;
+use App\Http\Controllers\Admin\LlmProfileController;
+use App\Http\Controllers\Admin\PermissionController;
+use App\Http\Controllers\Admin\RoleController;
+use App\Http\Controllers\Admin\TelegramBotController;
+use App\Http\Controllers\Admin\TenantController;
+use App\Http\Controllers\Admin\UserController;
+use Illuminate\Support\Facades\Route;
+
+// Dashboard
+Route::prefix('dashboard')->group(function () {
+    Route::get('/stats', [DashboardController::class, 'stats']);
+    Route::get('/charts/messages', [DashboardController::class, 'messagesChart']);
+    Route::get('/charts/resources', [DashboardController::class, 'resourcesChart']);
+});
+
+// Tenants (Organizations)
+Route::apiResource('tenants', TenantController::class);
+
+// Users
+Route::get('users/roles', [UserController::class, 'roles']);
+Route::apiResource('users', UserController::class);
+
+// Roles (для Documents и других модулей)
+Route::get('roles', [UserController::class, 'roles']);
+
+// Documents
+Route::apiResource('documents', DocumentController::class);
+
+// Chats (Chat History)
+Route::delete('chats', [ChatController::class, 'bulkDestroy']);
+Route::apiResource('chats', ChatController::class)->only(['index', 'show', 'destroy']);
+
+// Integrations
+Route::prefix('integrations')->group(function () {
+    Route::apiResource('telegram', TelegramBotController::class)->only(['index', 'show', 'update']);
+    Route::get('llm/available-models', [LlmProfileController::class, 'availableModels']);
+    Route::apiResource('llm', LlmProfileController::class);
+});
+
+// Access Control
+Route::prefix('access')->group(function () {
+    Route::apiResource('roles', RoleController::class);
+    Route::apiResource('permissions', PermissionController::class);
+});

@@ -9,6 +9,10 @@ deps-check: ## Проверка наличия зависимостей и ав�
 		echo "$(COLOR_WARNING)npm-зависимости фронтенда отсутствуют — выполняю npm install...$(COLOR_RESET)"; \
 		$(MAKE) frontend-install; \
 	fi
+	@if ! $(DOCKER_COMPOSE) run --rm --no-deps --entrypoint sh admin -c "test -x node_modules/.bin/vite" >/dev/null 2>&1; then \
+		echo "$(COLOR_WARNING)npm-зависимости admin отсутствуют — выполняю npm install...$(COLOR_RESET)"; \
+		$(MAKE) admin-install; \
+	fi
 
 .ONESHELL:
 .NOTPARALLEL:
@@ -24,6 +28,7 @@ ENV_TEMPLATE_PAIRS = \
   rag/.env:rag/.env.example \
   backend/.env:backend/.env.example \
   frontend/.env:frontend/.env.example \
+  admin/.env:admin/.env.example \
 	integrations/telegram/.env:integrations/telegram/.env.example \
 	integrations/speech/yandex/.env:integrations/speech/yandex/.env.example \
 	integrations/llm-proxy/config.yaml:integrations/llm-proxy/config.example.yaml \
@@ -196,6 +201,23 @@ frontend-logs: ## Просмотр логов фронтенда
 frontend-install: ## Установка npm-зависимостей фронтенда
 	@echo "Установка npm-зависимостей (frontend)..."
 	@$(DOCKER_COMPOSE) run --rm --no-deps frontend npm install --no-audit --no-fund
+
+.PHONY: admin-console
+admin-console: ## Открытие консоли admin
+	@$(call REQUIRE_SERVICE,admin)
+	@echo "Открытие консоли admin..."
+	@$(DOCKER_COMPOSE) exec admin sh
+
+.PHONY: admin-logs
+admin-logs: ## Просмотр логов admin
+	@$(call REQUIRE_SERVICE,admin)
+	@echo "Логи admin..."
+	@$(DOCKER_COMPOSE) logs -f admin
+
+.PHONY: admin-install
+admin-install: ## Установка npm-зависимостей admin
+	@echo "Установка npm-зависимостей (admin)..."
+	@$(DOCKER_COMPOSE) run --rm --no-deps admin npm install --no-audit --no-fund
 
 .PHONY: backend-console
 backend-console: ## Открытие консоли бэкенда

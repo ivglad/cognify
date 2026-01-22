@@ -30,3 +30,4 @@ Route::prefix('chat')->group(function () {
 Route::prefix('telegram')->group(base_path('routes/api/telegram.php'));
 Route::prefix('documents')->middleware('auth:sanctum')->group(base_path('routes/api/documents.php'));
 Route::prefix('yandex')->group(base_path('routes/api/yandex.php'));
+Route::prefix('admin')->middleware('auth:sanctum')->group(base_path('routes/api/admin.php'));
