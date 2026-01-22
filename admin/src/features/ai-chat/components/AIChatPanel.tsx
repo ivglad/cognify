@@ -12,6 +12,7 @@ import {
 import { X, ArrowRight, Loader2, Sparkles, Trash2 } from 'lucide-react';
 import type { Message } from '../types';
 import ReactMarkdown from 'react-markdown';
+import logoSmall from '/logo-small.png';
 
 export function AIChatPanel() {
   const dispatch = useAppDispatch();
@@ -56,8 +57,8 @@ export function AIChatPanel() {
       {/* Header */}
       <div className="flex items-center justify-between p-4 lg:p-6 border-b border-white/5">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary-500 to-purple-600 flex items-center justify-center ring-2 ring-white/10">
-            <Sparkles className="w-5 h-5 text-white" />
+          <div className="w-10 h-10 flex items-center justify-center">
+            <img src={logoSmall} alt="Docwise+" className="w-full h-full object-contain" />
           </div>
           <div>
             <h3 className="text-white font-semibold">Docwise+ AI</h3>

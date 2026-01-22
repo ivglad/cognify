@@ -51,18 +51,18 @@ export function DashboardPage() {
       <StatsGrid stats={stats} isLoading={statsLoading} />
 
       {/* Графики */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <MessagesChart
-          data={messagesData}
-          isLoading={messagesLoading}
-          period={messagesPeriod}
-          onPeriodChange={setMessagesPeriod}
-        />
+      <div className="grid grid-cols-1 gap-6">
         <ResourcesChart
           data={resourcesData}
           isLoading={resourcesLoading}
           period={resourcesPeriod}
           onPeriodChange={setResourcesPeriod}
+        />
+        <MessagesChart
+          data={messagesData}
+          isLoading={messagesLoading}
+          period={messagesPeriod}
+          onPeriodChange={setMessagesPeriod}
         />
       </div>
     </div>

@@ -116,9 +116,9 @@ export function MessagesChart({ data, isLoading, period, onPeriodChange }: Messa
           ))}
         </div>
       </CardHeader>
-      <CardContent className="px-2 pt-4 sm:px-6 sm:pt-6">
+      <CardContent className="px-2 pt-3 sm:px-4 sm:pt-4">
         {/* Переключатель периода */}
-        <div className="flex flex-wrap gap-2 mb-4">
+        <div className="flex flex-wrap gap-2 mb-3">
           {(['7', '14', '30'] as ChartPeriod[]).map((p) => (
             <button
               key={p}
@@ -134,7 +134,7 @@ export function MessagesChart({ data, isLoading, period, onPeriodChange }: Messa
           ))}
         </div>
 
-        <ChartContainer config={chartConfig} className="aspect-auto h-[250px] w-full">
+        <ChartContainer config={chartConfig} className="aspect-auto h-[200px] w-full">
           <AreaChart data={chartData}>
             <defs>
               <linearGradient id="fillText" x1="0" y1="0" x2="0" y2="1">
@@ -157,7 +157,7 @@ export function MessagesChart({ data, isLoading, period, onPeriodChange }: Messa
               axisLine={false}
               tickMargin={8}
               minTickGap={32}
-              tick={{ fill: '#64748b', fontSize: 12 }}
+              tick={{ fill: '#64748b', fontSize: 11 }}
             />
             <ChartTooltip
               cursor={false}
