@@ -1,7 +1,7 @@
 import { type ReactNode } from 'react';
 import { ArrowUp, ArrowDown, ArrowUpDown, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useMediaQuery } from '@/hooks';
+import { useResponsiveLayout } from '@/hooks';
 import type { ViewMode } from '@/hooks/useViewMode';
 
 export interface Column<T> {
@@ -87,8 +87,7 @@ export function DataTable<T extends { id?: string | number }>({
     return rowClassName ?? '';
   };
 
-  const isMobile = useMediaQuery('(max-width: 768px)');
-  const isTablet = useMediaQuery('(max-width: 1280px)'); // Увеличиваем до xl
+  const { isMobile, isTablet } = useResponsiveLayout();
 
   // Определяем эффективный режим отображения
   // На мобильных и планшетах всегда grid, на десктопе — по выбору
