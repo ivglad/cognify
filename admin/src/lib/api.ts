@@ -22,10 +22,10 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
     (response) => response,
     (error) => {
-        // Редирект на /login только если 401 и это не запрос авторизации
+        // Редирект на /auth только если 401 и это не запрос авторизации
         if (error.response?.status === 401 && !error.config?.url?.includes('/auth/login')) {
             localStorage.removeItem('auth_token');
-            window.location.href = '/login';
+            window.location.href = '/dashboard/auth';
         }
         return Promise.reject(error);
     }

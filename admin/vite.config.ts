@@ -5,6 +5,7 @@ import path from 'path';
 
 // https://vite.dev/config/
 export default defineConfig({
+  base: '/dashboard',
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
@@ -12,14 +13,24 @@ export default defineConfig({
     },
   },
   server: {
+    host: '0.0.0.0',
     port: 3001,
+    strictPort: true,
+    watch: {
+      usePolling:
+        process.env.CHOKIDAR_USEPOLLING === '1' ||
+        process.env.CHOKIDAR_USEPOLLING === 'true',
+      interval: process.env.CHOKIDAR_INTERVAL
+        ? Number(process.env.CHOKIDAR_INTERVAL)
+        : 100,
+    },
     proxy: {
       '/api': {
-        target: 'http://localhost:8000',
+        target: 'http://backend:8000',
         changeOrigin: true,
       },
       '/sanctum': {
-        target: 'http://localhost:8000',
+        target: 'http://backend:8000',
         changeOrigin: true,
       },
     },

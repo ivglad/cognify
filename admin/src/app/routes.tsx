@@ -13,7 +13,7 @@ export function AppRoutes() {
     return (
         <Routes>
             {/* Public */}
-            <Route path="/login" element={<LoginPage />} />
+            <Route path="/auth" element={<LoginPage />} />
 
             {/* Protected */}
             <Route element={<RequireAuth />}>

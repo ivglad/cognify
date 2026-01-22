@@ -59,7 +59,7 @@ export function LoginPage() {
                             playsInline
                             className="absolute inset-0 w-full h-full object-cover"
                         >
-                            <source src="/videos/intro.mp4" type="video/mp4" />
+                            <source src={`${import.meta.env.BASE_URL}/videos/intro.mp4`} type="video/mp4" />
                         </video>
 
                         {/* Dark overlay for better logo visibility */}
@@ -69,7 +69,7 @@ export function LoginPage() {
                         <div className="absolute inset-0 flex items-center justify-center z-10">
                             <div className="w-24 h-24 rounded-full glass-panel flex items-center justify-center">
                                 <img
-                                    src="/logo-small.png"
+                                    src={`${import.meta.env.BASE_URL}/logo-small.png`}
                                     alt="Docwise"
                                     className="w-12 h-12 object-contain"
                                 />

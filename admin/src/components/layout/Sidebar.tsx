@@ -36,7 +36,7 @@ export function Sidebar() {
     <aside className="hidden lg:flex w-72 glass-panel rounded-[2rem] flex-col overflow-hidden">
       {/* Logo */}
       <div className="h-20 flex items-center justify-center px-20 border-b border-white/5">
-        <img src="/logo.svg" alt="Docwise Logo" className="w-full h-full object-contain py-5" />
+        <img src={`${import.meta.env.BASE_URL}/logo.svg`} alt="Docwise Logo" className="w-full h-full object-contain py-5" />
       </div>
 
       {/* Navigation */}

@@ -73,7 +73,7 @@ export function MobileNav() {
         <div className="flex flex-col h-full pt-4">
           {/* Logo */}
           <div className="flex items-center justify-center pb-4 border-b border-white/5">
-            <img src="/logo.svg" alt="Docwise Logo" className="h-8" />
+            <img src={`${import.meta.env.BASE_URL}/logo.svg`} alt="Docwise Logo" className="h-8" />
           </div>
 
           {/* Navigation */}

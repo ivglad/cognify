@@ -22,7 +22,7 @@ export function Providers({ children }: ProvidersProps) {
     return (
         <Provider store={store}>
             <QueryClientProvider client={queryClient}>
-                <BrowserRouter>{children}</BrowserRouter>
+                <BrowserRouter basename="/dashboard">{children}</BrowserRouter>
             </QueryClientProvider>
         </Provider>
     );
