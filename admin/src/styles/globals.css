@@ -84,6 +84,48 @@ body {
   font-family: var(--font-sans);
 }
 
+/* Предотвращаем белый border flash при unmount/mount компонентов */
+.glass-input,
+.glass-panel,
+table,
+tr,
+td,
+th,
+tbody,
+thead {
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+/* Убираем дефолтные borders у таблиц */
+table {
+  border: none !important;
+  border-collapse: collapse !important;
+}
+
+tbody,
+thead {
+  border: none !important;
+}
+
+/* Элементы с анимацией начинаются невидимыми */
+.animate-fade-in-no-border {
+  animation: fade-in-no-border 0.2s ease-out forwards;
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* Скрываем border во время fade-in анимации */
+@keyframes fade-in-no-border {
+  from {
+    opacity: 0;
+    visibility: hidden;
+  }
+  to {
+    opacity: 1;
+    visibility: visible;
+  }
+}
+
 /* Liquid Glass Panels */
 .glass-panel {
   background: rgba(38, 38, 38, 0.4);
@@ -97,7 +139,7 @@ body {
   background: rgba(27, 27, 28, 0.6);
   border: 1px solid rgba(255, 255, 255, 0.1);
   color: white;
-  transition: all 0.3s ease;
+  transition: all 0.2s ease;
 }
 
 .glass-input:focus {
@@ -160,6 +202,7 @@ body {
   color: var(--color-primary-400);
   box-shadow: 0 0 15px rgba(34, 158, 217, 0.15);
   border: 1px solid rgba(34, 158, 217, 0.3);
+  transition: all 0.2s ease;
 }
 
 /* Buttons */

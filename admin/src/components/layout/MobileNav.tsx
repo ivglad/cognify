@@ -99,7 +99,7 @@ export function MobileNav() {
                     isActive
                       ? 'nav-active'
                       : 'text-slate-400 hover:bg-white/10 hover:text-white',
-                    'flex items-center p-3 rounded-xl transition-all group'
+                    'flex items-center p-3 rounded-xl transition-all group border border-transparent'
                   )}
                 >
                   <Icon

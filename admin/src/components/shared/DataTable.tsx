@@ -114,8 +114,10 @@ export function DataTable<T extends { id?: string | number }>({
 
     return (
       <div
+        key="grid-view"
         className={cn(
           isDesktopGrid ? 'flex flex-wrap gap-4' : 'space-y-3',
+          'animate-fade-in-no-border',
           className
         )}
       >
@@ -125,7 +127,7 @@ export function DataTable<T extends { id?: string | number }>({
             <div
               key={`skeleton-${index}`}
               className={cn(
-                'glass-input rounded-xl p-4 space-y-3',
+                'glass-input rounded-xl p-4 space-y-3 border-white/10',
                 isDesktopGrid && 'w-[calc(50%-0.5rem)] min-w-[320px]' // 2 колонки на больших экранах
               )}
             >
@@ -138,7 +140,7 @@ export function DataTable<T extends { id?: string | number }>({
             </div>
           ))
         ) : data.length === 0 ? (
-          <div className="glass-input rounded-xl p-8 text-center text-slate-500 w-full">
+          <div className="glass-input rounded-xl p-8 text-center text-slate-500 w-full border-white/10">
             {emptyMessage}
           </div>
         ) : (
@@ -146,7 +148,7 @@ export function DataTable<T extends { id?: string | number }>({
             <div
               key={getKey(item, index)}
               className={cn(
-                'glass-input rounded-xl p-4 transition cursor-pointer',
+                'glass-input rounded-xl p-4 transition cursor-pointer border-white/10',
                 isMobile ? 'active:bg-white/10' : 'hover:bg-white/5',
                 isDesktopGrid && 'w-[calc(50%-0.5rem)] min-w-[320px] flex-shrink-0', // 2 колонки
                 getRowClassName(item, index)
@@ -187,9 +189,9 @@ export function DataTable<T extends { id?: string | number }>({
 
   // Десктопный вид — таблица
   return (
-    <div className={cn('glass-input rounded-[1.5rem] overflow-hidden', className)}>
+    <div key="table-view" className={cn('glass-input rounded-[1.5rem] overflow-hidden border-white/10 animate-fade-in-no-border', className)}>
       <div className="max-h-[60vh] overflow-y-auto overflow-x-hidden">
-        <table className="w-full">
+        <table className="w-full border-collapse">
           <thead>
             <tr className="sticky top-0 z-10 border-b border-white/5">
               {columns.map((column) => (
