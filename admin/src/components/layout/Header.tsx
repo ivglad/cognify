@@ -1,4 +1,4 @@
-import { Search, Bell } from 'lucide-react';
+import { Search, Bell, ArrowRight } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { MobileNav } from './MobileNav';
 
@@ -35,17 +35,25 @@ export function Header() {
 
       {/* Search + Actions (прижаты справа) */}
       <div className="flex items-center gap-2 lg:gap-3">
-        {/* Search */}
-        <div className="relative w-48 sm:w-64 lg:w-96 hidden sm:block">
-          <Search
-            className="absolute left-3 lg:left-4 top-1/2 -translate-y-1/2 w-4 lg:w-5 h-4 lg:h-5 text-slate-500"
-            aria-hidden="true"
-          />
-          <input
-            type="text"
-            placeholder="Спросите Docwise+"
-            className="glass-input w-full pl-9 lg:pl-12 pr-3 lg:pr-4 py-2 lg:py-2.5 rounded-full text-sm"
-          />
+        {/* AI Search */}
+        <div className="ai-input-wrapper w-48 sm:w-64 lg:w-96 hover:w-52 sm:hover:w-72 lg:hover:w-[420px] hidden sm:block">
+          <div className="ai-input-inner py-1.5 lg:py-2 px-3 lg:px-4">
+            <Search
+              className="w-4 lg:w-5 h-4 lg:h-5 text-slate-500 flex-shrink-0"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              placeholder="Спросите Docwise+"
+              className="flex-1 bg-transparent border-none outline-none text-white placeholder:text-slate-500 text-sm ml-2 lg:ml-3"
+            />
+            <button
+              type="button"
+              className="w-7 h-7 lg:w-8 lg:h-8 rounded-full bg-primary-500 hover:bg-primary-600 flex items-center justify-center text-white transition-colors flex-shrink-0"
+            >
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Bell */}
