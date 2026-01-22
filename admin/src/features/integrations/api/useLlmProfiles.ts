@@ -10,7 +10,33 @@ import type {
 import { getMockLlmProfiles, getMockLlmProfile } from '../mocks';
 
 // Флаг для использования mock данных
-const USE_MOCK = true;
+const USE_MOCK = false;
+
+// Тип для доступной модели
+interface AvailableModel {
+  name: string;
+  label: string;
+  provider: string | null;
+  is_system: boolean;
+}
+
+interface AvailableModelsResponse {
+  proxy: AvailableModel[];
+  system: AvailableModel[];
+}
+
+// Получить список доступных моделей для выпадающего списка
+export function useAvailableModels() {
+  return useQuery({
+    queryKey: ['integrations', 'llm', 'available-models'],
+    queryFn: async () => {
+      const { data } = await api.get<{ success: boolean; data: AvailableModelsResponse }>(
+        '/admin/integrations/llm/available-models'
+      );
+      return data.data;
+    },
+  });
+}
 
 export function useLlmProfiles(params: ListParams) {
   return useQuery({

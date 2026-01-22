@@ -9,8 +9,21 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import type { UploadDocumentDto, Role } from '../types';
+
+// Тип организации
+interface Organization {
+  id: number;
+  name: string;
+}
 
 interface UploadDocumentSheetProps {
   open: boolean;
@@ -18,6 +31,7 @@ interface UploadDocumentSheetProps {
   onSubmit: (data: UploadDocumentDto) => Promise<void>;
   isSubmitting?: boolean;
   roles?: Role[];
+  organizations?: Organization[];
 }
 
 // Поддерживаемые форматы
@@ -30,9 +44,11 @@ export function UploadDocumentSheet({
   onSubmit,
   isSubmitting = false,
   roles = [],
+  organizations = [],
 }: UploadDocumentSheetProps) {
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState('');
+  const [tenantId, setTenantId] = useState<string>('');
   const [selectedRoles, setSelectedRoles] = useState<number[]>([]);
   const [dragActive, setDragActive] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -106,12 +122,14 @@ export function UploadDocumentSheet({
     await onSubmit({
       file,
       name: name || undefined,
+      tenant_id: tenantId ? parseInt(tenantId, 10) : undefined,
       roles: selectedRoles.length > 0 ? selectedRoles : undefined,
     });
 
     // Сброс формы
     setFile(null);
     setName('');
+    setTenantId('');
     setSelectedRoles([]);
     setError(null);
   };
@@ -119,6 +137,7 @@ export function UploadDocumentSheet({
   const handleClose = () => {
     setFile(null);
     setName('');
+    setTenantId('');
     setSelectedRoles([]);
     setError(null);
     onOpenChange(false);
@@ -224,6 +243,28 @@ export function UploadDocumentSheet({
               className="glass-input border-white/10 text-white"
             />
           </div>
+
+          {/* Организация */}
+          {organizations.length > 0 && (
+            <div className="space-y-2">
+              <Label className="text-slate-300">Организация</Label>
+              <Select value={tenantId} onValueChange={setTenantId}>
+                <SelectTrigger className="glass-input border-white/10 text-white">
+                  <SelectValue placeholder="Выберите организацию" />
+                </SelectTrigger>
+                <SelectContent className="glass-panel border-white/10 bg-dark-800">
+                  {organizations.map((org) => (
+                    <SelectItem key={org.id} value={org.id.toString()} className="text-white hover:bg-white/10">
+                      {org.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-slate-500 text-xs">
+                К какой организации привязать документ
+              </p>
+            </div>
+          )}
 
           {/* Роли доступа */}
           {roles.length > 0 && (

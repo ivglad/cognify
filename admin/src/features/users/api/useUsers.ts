@@ -11,7 +11,7 @@ import type {
 import { getMockUsers, getMockUser, getMockRoles } from '../mocks';
 
 // Флаг для использования mock данных
-const USE_MOCK = true;
+const USE_MOCK = false;
 
 // Получить список пользователей
 export function useUsers(params: UsersListParams) {
@@ -22,8 +22,8 @@ export function useUsers(params: UsersListParams) {
         await new Promise((resolve) => setTimeout(resolve, 300));
         return getMockUsers(params);
       }
-      const response = await api.get<{ data: PaginatedResponse<User> }>('/api/admin/users', { params });
-      return response.data.data;
+      const response = await api.get<{ success: boolean } & PaginatedResponse<User>>('/admin/users', { params });
+      return { data: response.data.data, meta: response.data.meta };
     },
   });
 }
@@ -37,7 +37,7 @@ export function useUser(id: number) {
         await new Promise((resolve) => setTimeout(resolve, 200));
         return getMockUser(id);
       }
-      const response = await api.get<{ data: User }>(`/api/admin/users/${id}`);
+      const response = await api.get<{ success: boolean; data: User }>(`/admin/users/${id}`);
       return response.data.data;
     },
     enabled: !!id,
@@ -53,7 +53,7 @@ export function useAvailableRoles(tenantId?: number) {
         await new Promise((resolve) => setTimeout(resolve, 100));
         return getMockRoles(tenantId);
       }
-      const response = await api.get<{ data: Role[] }>('/api/admin/users/roles', {
+      const response = await api.get<{ success: boolean; data: Role[] }>('/admin/users/roles', {
         params: { tenant_id: tenantId },
       });
       return response.data.data;
@@ -71,7 +71,7 @@ export function useCreateUser() {
         await new Promise((resolve) => setTimeout(resolve, 500));
         return { id: Date.now(), ...data } as unknown as User;
       }
-      const response = await api.post<{ data: User }>('/api/admin/users', data);
+      const response = await api.post<{ success: boolean; data: User }>('/admin/users', data);
       return response.data.data;
     },
     onSuccess: () => {
@@ -90,7 +90,7 @@ export function useUpdateUser() {
         await new Promise((resolve) => setTimeout(resolve, 500));
         return { id, ...data } as unknown as User;
       }
-      const response = await api.put<{ data: User }>(`/api/admin/users/${id}`, data);
+      const response = await api.put<{ success: boolean; data: User }>(`/admin/users/${id}`, data);
       return response.data.data;
     },
     onSuccess: (_, variables) => {
@@ -110,7 +110,7 @@ export function useDeleteUser() {
         await new Promise((resolve) => setTimeout(resolve, 300));
         return;
       }
-      await api.delete(`/api/admin/users/${id}`);
+      await api.delete(`/admin/users/${id}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users', 'list'] });
@@ -128,7 +128,7 @@ export function useUpdateApproval() {
         await new Promise((resolve) => setTimeout(resolve, 200));
         return { id, is_approved };
       }
-      const response = await api.patch<{ data: User }>(`/api/admin/users/${id}`, { is_approved });
+      const response = await api.patch<{ success: boolean; data: User }>(`/admin/users/${id}`, { is_approved });
       return response.data.data;
     },
     onSuccess: (_, variables) => {

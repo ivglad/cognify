@@ -10,7 +10,7 @@ import type {
 import { getMockOrganizations, getMockOrganization } from '../mocks';
 
 // Флаг для использования mock данных
-const USE_MOCK = true;
+const USE_MOCK = false;
 
 export function useOrganizations(params: OrganizationsListParams) {
   return useQuery({

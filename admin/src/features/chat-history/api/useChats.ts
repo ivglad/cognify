@@ -4,7 +4,7 @@ import type { Chat, ChatsListParams, PaginatedResponse } from '../types';
 import { getMockChats, getMockChat, deleteMockChat } from '../mocks';
 
 // Флаг для использования mock данных
-const USE_MOCK = true;
+const USE_MOCK = false;
 
 // Получить список чатов
 export function useChats(params: ChatsListParams) {
@@ -17,8 +17,8 @@ export function useChats(params: ChatsListParams) {
       }
       // Реальный API будет использовать существующий endpoint chat-histories
       // с группировкой на стороне backend или frontend
-      const response = await api.get<{ data: PaginatedResponse<Omit<Chat, 'messages'>> }>('/api/admin/chats', { params });
-      return response.data.data;
+      const response = await api.get<{ success: boolean } & PaginatedResponse<Omit<Chat, 'messages'>>>('/admin/chats', { params });
+      return { data: response.data.data, meta: response.data.meta };
     },
   });
 }
@@ -34,7 +34,7 @@ export function useChat(chatId: string | null) {
         await new Promise((resolve) => setTimeout(resolve, 200));
         return getMockChat(chatId);
       }
-      const response = await api.get<{ data: Chat }>(`/api/admin/chats/${chatId}`);
+      const response = await api.get<{ success: boolean; data: Chat }>(`/admin/chats/${chatId}`);
       return response.data.data;
     },
     enabled: !!chatId,
@@ -51,7 +51,7 @@ export function useDeleteChat() {
         await new Promise((resolve) => setTimeout(resolve, 300));
         return deleteMockChat(chatId);
       }
-      await api.delete(`/api/admin/chats/${chatId}`);
+      await api.delete(`/admin/chats/${chatId}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['chats', 'list'] });
@@ -70,7 +70,7 @@ export function useBulkDeleteChats() {
         chatIds.forEach((id) => deleteMockChat(id));
         return;
       }
-      await api.delete('/api/admin/chats', { data: { ids: chatIds } });
+      await api.delete('/admin/chats', { data: { ids: chatIds } });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['chats', 'list'] });

@@ -2,6 +2,7 @@ export { useTelegramBots, useTelegramBot, useUpdateTelegramBot } from './useTele
 export {
   useLlmProfiles,
   useLlmProfile,
+  useAvailableModels,
   useCreateLlmProfile,
   useUpdateLlmProfile,
   useDeleteLlmProfile,

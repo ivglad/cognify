@@ -12,15 +12,15 @@ import { Button } from '@/components/ui/button';
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
 import { Loader2, X } from 'lucide-react';
 import type { LlmRoutingProfile, CreateLlmProfileDto, UpdateLlmProfileDto } from '../types';
-
-// Системные модели Yandex
-const YANDEX_MODELS = ['yandexgpt', 'gpt-oss-120b'];
+import { useAvailableModels } from '../api';
 
 interface LlmProfileFormSheetProps {
   open: boolean;
@@ -40,6 +40,8 @@ export function LlmProfileFormSheet({
   const [modelName, setModelName] = useState('');
   const [priority, setPriority] = useState(10);
   const [isEnabled, setIsEnabled] = useState(true);
+
+  const { data: availableModels, isLoading: modelsLoading } = useAvailableModels();
 
   const isEditing = !!profile;
   const isSystem = profile?.is_system ?? false;
@@ -96,33 +98,50 @@ export function LlmProfileFormSheet({
             <Label htmlFor="model_name" className="text-slate-300">
               Модель
             </Label>
-            {isSystem ? (
-              <Select value={modelName} onValueChange={setModelName} disabled>
-                <SelectTrigger className="glass-input border-white/10 text-white">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="glass-panel border-white/10 bg-dark-800">
-                  {YANDEX_MODELS.map((model) => (
-                    <SelectItem key={model} value={model} className="text-white hover:bg-white/10">
-                      {model}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : (
-              <Input
-                id="model_name"
-                value={modelName}
-                onChange={(e) => setModelName(e.target.value)}
-                placeholder="gpt-4o, claude-3-sonnet, ..."
-                required
-                disabled={isEditing && isSystem}
-                className="glass-input border-white/10 text-white placeholder:text-slate-500"
-              />
-            )}
+            <Select 
+              value={modelName} 
+              onValueChange={setModelName} 
+              disabled={isEditing && isSystem}
+            >
+              <SelectTrigger className="glass-input border-white/10 text-white">
+                <SelectValue placeholder={modelsLoading ? 'Загрузка...' : 'Выберите модель'} />
+              </SelectTrigger>
+              <SelectContent className="glass-panel border-white/10 bg-dark-800 max-h-[300px]">
+                {/* Proxy модели */}
+                {availableModels?.proxy && availableModels.proxy.length > 0 && (
+                  <SelectGroup>
+                    <SelectLabel className="text-slate-400 text-xs px-2">LLM Proxy</SelectLabel>
+                    {availableModels.proxy.map((model) => (
+                      <SelectItem 
+                        key={model.name} 
+                        value={model.name} 
+                        className="text-white hover:bg-white/10"
+                      >
+                        {model.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                )}
+                {/* Системные модели Yandex */}
+                {availableModels?.system && availableModels.system.length > 0 && (
+                  <SelectGroup>
+                    <SelectLabel className="text-slate-400 text-xs px-2">Системные (Yandex)</SelectLabel>
+                    {availableModels.system.map((model) => (
+                      <SelectItem 
+                        key={model.name} 
+                        value={model.name} 
+                        className="text-white hover:bg-white/10"
+                      >
+                        {model.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                )}
+              </SelectContent>
+            </Select>
             {!isEditing && (
               <p className="text-xs text-slate-500">
-                Название модели из LLM Proxy (OpenAI-совместимый API)
+                Показаны только доступные модели из LLM Proxy
               </p>
             )}
             {isSystem && (

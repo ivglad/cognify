@@ -4,12 +4,7 @@ import { useAppDispatch } from '@/app/store';
 import { setUser, logout as logoutAction, setLoading } from '../authSlice';
 
 // Флаг для использования mock данных (true = mock, false = API)
-const USE_MOCK = true;
-
-// Автоматическая установка mock токена при включённом USE_MOCK
-if (USE_MOCK && !localStorage.getItem('auth_token')) {
-    localStorage.setItem('auth_token', 'mock-token-auto');
-}
+const USE_MOCK = false;
 
 // Mock пользователь (Super Admin)
 const mockUser: UserData = {
@@ -41,18 +36,14 @@ interface UserData {
 }
 
 interface LoginResponse {
-    data: {
-        success: boolean;
-        user: UserData;
-        token: string;
-    };
+    success: boolean;
+    user: UserData;
+    token: string;
 }
 
 interface ProfileResponse {
-    data: {
-        success: boolean;
-        user: UserData;
-    };
+    success: boolean;
+    user: UserData;
 }
 
 export function useLogin() {
@@ -60,7 +51,7 @@ export function useLogin() {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: async (credentials: LoginCredentials): Promise<LoginResponse['data']> => {
+        mutationFn: async (credentials: LoginCredentials): Promise<LoginResponse> => {
             if (USE_MOCK) {
                 await new Promise((resolve) => setTimeout(resolve, 500));
                 return {
@@ -70,7 +61,7 @@ export function useLogin() {
                 };
             }
 
-            const response = await api.post<LoginResponse>('/api/auth/login', credentials);
+            const response = await api.post<{ data: LoginResponse }>('/auth/login', credentials);
             return response.data.data;
         },
         onSuccess: (data) => {
@@ -102,7 +93,7 @@ export function useLogout() {
                 await new Promise((resolve) => setTimeout(resolve, 200));
                 return;
             }
-            await api.post('/api/auth/logout');
+            await api.post('/auth/logout');
         },
         onSuccess: () => {
             localStorage.removeItem('auth_token');
@@ -139,7 +130,7 @@ export function useCurrentUser() {
             }
 
             try {
-                const response = await api.get<ProfileResponse>('/api/auth/profile');
+                const response = await api.get<{ data: ProfileResponse }>('/auth/profile');
                 const data = response.data.data;
                 dispatch(setUser({
                     id: data.user.id,

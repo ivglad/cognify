@@ -4,7 +4,7 @@ import type { Permission, CreatePermissionDto, UpdatePermissionDto, ListParams, 
 import { getMockPermissions, getMockPermission, getMockAvailablePermissions } from '../mocks';
 
 // Флаг для использования mock данных
-const USE_MOCK = true;
+const USE_MOCK = false;
 
 export function usePermissions(params: ListParams) {
   return useQuery({

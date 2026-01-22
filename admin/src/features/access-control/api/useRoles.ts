@@ -4,7 +4,7 @@ import type { Role, CreateRoleDto, UpdateRoleDto, ListParams, PaginatedResponse 
 import { getMockRoles, getMockRole } from '../mocks';
 
 // Флаг для использования mock данных
-const USE_MOCK = true;
+const USE_MOCK = false;
 
 export function useRoles(params: ListParams) {
   return useQuery({

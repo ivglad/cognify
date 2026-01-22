@@ -4,7 +4,7 @@ import type { DashboardStats } from '../types';
 import { mockDashboardStats } from '../mocks';
 
 // Флаг для использования mock данных (true = mock, false = API)
-const USE_MOCK = true;
+const USE_MOCK = false;
 
 interface UseDashboardStatsParams {
   tenantId?: number | null;

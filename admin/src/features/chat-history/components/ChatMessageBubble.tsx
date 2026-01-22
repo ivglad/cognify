@@ -1,11 +1,12 @@
 import { Mic, FileText, AlertCircle } from 'lucide-react';
+import Markdown from 'react-markdown';
 import { cn } from '@/lib/utils';
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import type { ChatMessage, MessageType } from '../types';
+import type { ChatMessage, MessageType, ChatContext } from '../types';
 
 interface ChatMessageBubbleProps {
   message: ChatMessage;
@@ -19,9 +20,21 @@ const messageTypeConfig: Record<MessageType, { icon: React.ReactNode; label: str
   error: { icon: <AlertCircle className="w-3 h-3" />, label: 'Ошибка', color: 'text-red-400' },
 };
 
+// Дедупликация документов по document_id
+function deduplicateContexts(contexts: ChatContext[]): ChatContext[] {
+  const seen = new Map<number, ChatContext>();
+  for (const ctx of contexts) {
+    if (ctx.document_id && !seen.has(ctx.document_id)) {
+      seen.set(ctx.document_id, ctx);
+    }
+  }
+  return Array.from(seen.values());
+}
+
 export function ChatMessageBubble({ message }: ChatMessageBubbleProps) {
   const typeConfig = messageTypeConfig[message.message_type];
-  const hasContexts = message.metadata?.contexts && message.metadata.contexts.length > 0;
+  const contexts = message.metadata?.contexts ? deduplicateContexts(message.metadata.contexts) : [];
+  const hasContexts = contexts.length > 0;
   const isVoice = message.message_type === 'voice';
   const isError = message.message_type === 'error';
 
@@ -83,15 +96,17 @@ export function ChatMessageBubble({ message }: ChatMessageBubbleProps) {
                 <span>Не удалось получить ответ</span>
               </div>
             ) : (
-              <p className="text-slate-300 whitespace-pre-wrap">{message.bot_response}</p>
+              <div className="text-slate-300 prose prose-invert prose-sm max-w-none prose-p:my-1 prose-ul:my-1 prose-ol:my-1 prose-li:my-0.5">
+                <Markdown>{message.bot_response}</Markdown>
+              </div>
             )}
           </div>
 
-          {/* Использованные документы */}
+          {/* Использованные документы (дедуплицированные) */}
           {hasContexts && (
             <div className="flex flex-wrap gap-2">
-              {message.metadata!.contexts!.map((ctx, idx) => (
-                <Tooltip key={idx}>
+              {contexts.map((ctx) => (
+                <Tooltip key={ctx.document_id}>
                   <TooltipTrigger asChild>
                     <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-green-500/10 border border-green-500/20 text-green-400 text-xs cursor-help">
                       <FileText className="w-3 h-3" />

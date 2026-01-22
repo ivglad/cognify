@@ -19,25 +19,23 @@ import {
   useUpdateUser,
   useDeleteUser,
 } from './api';
+import { useOrganizations } from '@/features/organizations/api';
 import {
   UsersTable,
   UserFormSheet,
   DeleteUserDialog,
   BulkDeleteUsersDialog,
 } from './components';
-import type { User, CreateUserDto, Tenant } from './types';
-
-// Mock тенанты для Super Admin фильтра
-const mockTenants: Tenant[] = [
-  { id: 1, name: 'Acme Corp', slug: 'acme-corp' },
-  { id: 2, name: 'TechStart', slug: 'techstart' },
-  { id: 3, name: 'GlobalTech', slug: 'globaltech' },
-];
+import type { User, CreateUserDto } from './types';
 
 export function UsersPage() {
   const isSuperAdmin = useSelector(selectIsSuperAdmin);
   const tableState = useTableState({ defaultSort: '-created_at' });
   const { viewMode, setViewMode } = useViewMode();
+
+  // Загрузка организаций (для Super Admin)
+  const { data: organizationsData } = useOrganizations({ per_page: 100 });
+  const tenants = organizationsData?.data ?? [];
 
   // Фильтр по организации (только для Super Admin)
   const [tenantFilter, setTenantFilter] = useState<string>('');
@@ -145,7 +143,7 @@ export function UsersPage() {
             </SelectTrigger>
             <SelectContent className="glass-panel border-white/10">
               <SelectItem value="all">Все организации</SelectItem>
-              {mockTenants.map((tenant) => (
+              {tenants.map((tenant) => (
                 <SelectItem key={tenant.id} value={tenant.id.toString()}>
                   {tenant.name}
                 </SelectItem>
@@ -185,7 +183,7 @@ export function UsersPage() {
         onSubmit={handleSubmit}
         isSubmitting={createMutation.isPending || updateMutation.isPending}
         roles={roles}
-        tenants={mockTenants}
+        tenants={tenants}
       />
 
       {/* Диалог подтверждения удаления */}

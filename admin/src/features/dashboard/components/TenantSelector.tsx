@@ -6,18 +6,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-
-interface Tenant {
-  id: number;
-  name: string;
-}
-
-// Mock данные для тенантов
-const mockTenants: Tenant[] = [
-  { id: 1, name: 'GlobalTech' },
-  { id: 2, name: 'TechStart' },
-  { id: 3, name: 'Acme Corp' },
-];
+import { useOrganizations } from '@/features/organizations/api';
 
 interface TenantSelectorProps {
   value: number | null;
@@ -25,8 +14,8 @@ interface TenantSelectorProps {
 }
 
 export function TenantSelector({ value, onChange }: TenantSelectorProps) {
-  const tenants = mockTenants;
-  const isLoading = false;
+  const { data, isLoading } = useOrganizations({ per_page: 100 });
+  const tenants = data?.data ?? [];
 
   const handleChange = (val: string) => {
     onChange(val === 'all' ? null : Number(val));

@@ -4,7 +4,7 @@ import type { TelegramBot, UpdateTelegramBotDto, ListParams, PaginatedResponse }
 import { getMockTelegramBots, getMockTelegramBot } from '../mocks';
 
 // Флаг для использования mock данных
-const USE_MOCK = true;
+const USE_MOCK = false;
 
 export function useTelegramBots(params: ListParams) {
   return useQuery({

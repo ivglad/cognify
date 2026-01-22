@@ -11,7 +11,10 @@ import type {
 import { getMockDocuments, getMockDocument, getMockRoles } from '../mocks';
 
 // Флаг для использования mock данных
-const USE_MOCK = true;
+const USE_MOCK = false;
+
+// Статусы документов, которые находятся в процессе обработки
+const PROCESSING_STATUSES = ['queued', 'converted', 'chunked', 'embedded', 'retrying'];
 
 // Получить список документов
 export function useDocuments(params: DocumentsListParams) {
@@ -22,8 +25,17 @@ export function useDocuments(params: DocumentsListParams) {
         await new Promise((resolve) => setTimeout(resolve, 300));
         return getMockDocuments(params);
       }
-      const response = await api.get<{ data: PaginatedResponse<Document> }>('/api/admin/documents', { params });
-      return response.data.data;
+      const response = await api.get<{ success: boolean } & PaginatedResponse<Document>>('/admin/documents', { params });
+      return { data: response.data.data, meta: response.data.meta };
+    },
+    // Автообновление: 5 сек если есть документы в обработке, иначе 30 сек для новых документов
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (!data?.data) return 30000; // 30 сек по умолчанию
+      const hasProcessing = data.data.some((doc: Document) => 
+        PROCESSING_STATUSES.includes(doc.rag_status)
+      );
+      return hasProcessing ? 5000 : 30000;
     },
   });
 }
@@ -37,7 +49,7 @@ export function useDocument(id: number) {
         await new Promise((resolve) => setTimeout(resolve, 200));
         return getMockDocument(id);
       }
-      const response = await api.get<{ data: Document }>(`/api/admin/documents/${id}`);
+      const response = await api.get<{ success: boolean; data: Document }>(`/admin/documents/${id}`);
       return response.data.data;
     },
     enabled: !!id,
@@ -53,7 +65,7 @@ export function useAvailableRoles() {
         await new Promise((resolve) => setTimeout(resolve, 100));
         return getMockRoles();
       }
-      const response = await api.get<{ data: Role[] }>('/api/admin/roles');
+      const response = await api.get<{ success: boolean; data: Role[] }>('/admin/roles');
       return response.data.data;
     },
   });
@@ -83,7 +95,7 @@ export function useUploadDocument() {
       if (data.permissions) {
         data.permissions.forEach((permId) => formData.append('permissions[]', permId.toString()));
       }
-      const response = await api.post<{ data: Document }>('/api/admin/documents', formData, {
+      const response = await api.post<{ success: boolean; data: Document }>('/admin/documents', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       return response.data.data;
@@ -104,7 +116,7 @@ export function useUpdateDocument() {
         await new Promise((resolve) => setTimeout(resolve, 500));
         return { id, ...data } as unknown as Document;
       }
-      const response = await api.put<{ data: Document }>(`/api/admin/documents/${id}`, data);
+      const response = await api.put<{ success: boolean; data: Document }>(`/admin/documents/${id}`, data);
       return response.data.data;
     },
     onSuccess: (_, variables) => {
@@ -124,7 +136,7 @@ export function useDeleteDocument() {
         await new Promise((resolve) => setTimeout(resolve, 300));
         return;
       }
-      await api.delete(`/api/admin/documents/${id}`);
+      await api.delete(`/admin/documents/${id}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['documents', 'list'] });

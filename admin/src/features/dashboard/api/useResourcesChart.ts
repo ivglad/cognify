@@ -4,7 +4,7 @@ import type { ChartData, ChartPeriod } from '../types';
 import { getMockResourcesChart } from '../mocks';
 
 // Флаг для использования mock данных (true = mock, false = API)
-const USE_MOCK = true;
+const USE_MOCK = false;
 
 interface UseResourcesChartParams {
   period?: ChartPeriod;

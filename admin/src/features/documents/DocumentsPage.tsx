@@ -12,6 +12,7 @@ import {
 import { SearchInput, Pagination, ViewModeToggle } from '@/components/shared';
 import { useTableState, useViewMode } from '@/hooks';
 import { selectIsSuperAdmin } from '@/features/auth/authSlice';
+import { useOrganizations } from '@/features/organizations/api';
 import {
   useDocuments,
   useAvailableRoles,
@@ -27,17 +28,14 @@ import {
 } from './components';
 import type { Document, UploadDocumentDto, UpdateDocumentDto } from './types';
 
-// Mock тенанты для Super Admin фильтра
-const mockTenants = [
-  { id: 1, name: 'Acme Corp' },
-  { id: 2, name: 'TechStart' },
-  { id: 3, name: 'GlobalTech' },
-];
-
 export function DocumentsPage() {
   const isSuperAdmin = useSelector(selectIsSuperAdmin);
   const tableState = useTableState({ defaultSort: '-created_at' });
   const { viewMode, setViewMode } = useViewMode();
+
+  // Получаем список организаций
+  const { data: organizationsData } = useOrganizations({ per_page: 100 });
+  const organizations = organizationsData?.data ?? [];
 
   // Фильтр по организации (только для Super Admin)
   const [tenantFilter, setTenantFilter] = useState<string>('');
@@ -145,9 +143,9 @@ export function DocumentsPage() {
             </SelectTrigger>
             <SelectContent className="glass-panel border-white/10">
               <SelectItem value="all">Все организации</SelectItem>
-              {mockTenants.map((tenant) => (
-                <SelectItem key={tenant.id} value={tenant.id.toString()}>
-                  {tenant.name}
+              {organizations.map((org) => (
+                <SelectItem key={org.id} value={org.id.toString()}>
+                  {org.name}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -184,6 +182,7 @@ export function DocumentsPage() {
         onSubmit={handleUploadSubmit}
         isSubmitting={uploadMutation.isPending}
         roles={roles}
+        organizations={organizations}
       />
 
       {/* Форма редактирования */}
