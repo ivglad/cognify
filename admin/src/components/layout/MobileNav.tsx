@@ -19,12 +19,10 @@ import {
   ShieldCheck,
   KeyRound,
   LogOut,
-  Search,
   ArrowRight,
   Bell
 } from 'lucide-react';
 import { useCurrentUser, useLogout } from '@/features/auth';
-import logoSmall from '/logo-empty.png';
 
 
 const navigation = [
@@ -130,7 +128,10 @@ export function MobileNav() {
           height: '85vh',
         }}
       >
-        <div className="h-full bg-slate-900 rounded-t-[20px] flex flex-col shadow-2xl border-t border-white/10">
+        <div className={cn(
+          "h-full rounded-t-[20px] flex flex-col shadow-2xl border-t border-white/10 transition-all duration-300",
+          isOpen ? "bg-slate-900" : "bg-[#111111]/50"
+        )}>
           {/* Handle area - для свайпа */}
           <div
             className="relative flex items-center justify-between px-4 py-4 cursor-grab active:cursor-grabbing touch-none select-none"
