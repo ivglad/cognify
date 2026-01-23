@@ -130,7 +130,7 @@ export function MobileNav() {
       >
         <div className={cn(
           "h-full rounded-t-[20px] flex flex-col shadow-2xl border-t border-white/10 transition-all duration-300",
-          isOpen ? "bg-slate-900" : "bg-[#111111]/50"
+          isOpen ? "bg-slate-900" : "bg-[#111111]/50 backdrop-blur-md"
         )}>
           {/* Handle area - для свайпа */}
           <div

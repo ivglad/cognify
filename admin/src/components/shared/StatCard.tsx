@@ -18,14 +18,14 @@ const variantStyles = {
 
 export function StatCard({ label, value, icon, variant = 'primary', className }: StatCardProps) {
   return (
-    <div className={cn('glass-input p-4 rounded-3xl flex items-center justify-between', className)}>
+    <div className={cn('glass-input p-3 rounded-2xl flex items-center justify-between', className)}>
       <div>
-        <div className="text-slate-400 text-xs font-bold uppercase">{label}</div>
-        <div className="text-2xl font-bold text-white mt-1">
+        <div className="text-slate-400 text-[10px] sm:text-xs font-bold uppercase">{label}</div>
+        <div className="text-lg sm:text-xl font-bold text-white mt-0.5">
           {typeof value === 'number' ? value.toLocaleString('ru-RU') : value}
         </div>
       </div>
-      <div className={cn('w-10 h-10 rounded-full flex items-center justify-center', variantStyles[variant])}>
+      <div className={cn('w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0', variantStyles[variant])}>
         {icon}
       </div>
     </div>

@@ -10,38 +10,38 @@ interface StatsGridProps {
 export function StatsGrid({ stats, isLoading }: StatsGridProps) {
   if (isLoading) {
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3">
         {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="glass-input p-4 rounded-3xl h-[88px] animate-pulse" />
+          <div key={i} className="glass-input p-3 rounded-2xl h-[72px] animate-pulse" />
         ))}
       </div>
     );
   }
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+    <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3">
       <StatCard
         label="Сообщений сегодня"
         value={stats?.today_messages ?? 0}
-        icon={<MessageSquare className="w-5 h-5" />}
+        icon={<MessageSquare className="w-4 h-4" />}
         variant="primary"
       />
       <StatCard
         label="Всего сообщений"
         value={stats?.total_messages ?? 0}
-        icon={<TrendingUp className="w-5 h-5" />}
+        icon={<TrendingUp className="w-4 h-4" />}
         variant="green"
       />
       <StatCard
         label="Документов"
         value={stats?.documents_count ?? 0}
-        icon={<FileText className="w-5 h-5" />}
+        icon={<FileText className="w-4 h-4" />}
         variant="amber"
       />
       <StatCard
         label="Пользователей"
         value={stats?.users_count ?? 0}
-        icon={<Users className="w-5 h-5" />}
+        icon={<Users className="w-4 h-4" />}
         variant="primary"
       />
     </div>
