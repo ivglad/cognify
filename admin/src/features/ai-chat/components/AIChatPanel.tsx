@@ -13,7 +13,7 @@ import {
 import { X, ArrowRight, Loader2, Sparkles, Trash2 } from 'lucide-react';
 import type { Message } from '../types';
 import ReactMarkdown from 'react-markdown';
-import logoSmall from '/logo-small.png';
+import logoEmpty from '/logo-empty.png';
 import {
   Sheet,
   SheetContent,
@@ -73,7 +73,7 @@ export function AIChatPanel() {
           <SheetHeader className="flex-row items-center justify-between p-4 lg:p-6 border-b border-white/5 space-y-0">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 flex items-center justify-center">
-                <img src={logoSmall} alt="Docwise+" className="w-full h-full object-contain" />
+                <img src={logoEmpty} alt="Docwise+" className="w-full h-full object-contain" />
               </div>
               <div>
                 <SheetTitle className="text-white font-semibold text-base">Docwise+ AI</SheetTitle>
