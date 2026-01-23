@@ -19,6 +19,8 @@ import {
   ShieldCheck,
   KeyRound,
   LogOut,
+  Search,
+  ArrowRight,
   Bell
 } from 'lucide-react';
 import { useCurrentUser, useLogout } from '@/features/auth';
@@ -41,7 +43,7 @@ const navigation = [
   { name: 'Разрешения', href: '/access/permissions', icon: KeyRound },
 ];
 
-const PEEK_HEIGHT = 60; // Высота peek-области в пикселях
+const PEEK_HEIGHT = 80; // Высота peek-области в пикселях
 
 export function MobileNav() {
   const [isOpen, setIsOpen] = useState(false);
@@ -145,38 +147,46 @@ export function MobileNav() {
                 <div className="w-10" /> {/* Spacer */}
               </>
             ) : (
-              // Когда закрыто (peek) - логотип по центру, кнопка AI справа
+              // Когда закрыто (peek) - логотип слева, инпут по центру, уведомления справа
               <>
                 {/* Линия-handle сверху по центру */}
                 <div className="absolute top-2 left-1/2 -translate-x-1/2 h-1 w-10 rounded-full bg-white/20" />
 
-                {/* Spacer слева для баланса с кнопками справа */}
-                <div className="w-[72px]" />
+                <div className="flex items-center w-full px-2 mt-2 gap-3">
+                  {/* Логотип слева */}
+                  <img
+                    src={logoSmall}
+                    alt="Docwise+"
+                    className="w-10 h-10 object-contain flex-shrink-0"
+                  />
 
-                {/* Логотип Docwise+ по центру */}
-                <img
-                  src={`${import.meta.env.BASE_URL}/logo.svg`}
-                  alt="Docwise+"
-                  className="h-5 object-contain"
-                />
+                  {/* Инпут "Спросите Docwise" */}
+                  <div
+                    onClick={handleOpenAIChat}
+                    className="flex-1 cursor-pointer ai-input-wrapper"
+                  >
+                    <div className="ai-input-inner py-1 px-1 flex items-center justify-between h-10">
+                      <div className="flex items-center min-w-0 ml-2">
+                        <span className="text-sm text-slate-500">Спросите</span>
+                        <img
+                          src={`${import.meta.env.BASE_URL}/logo.svg`}
+                          alt="Docwise"
+                          className="h-3 mx-1.5 opacity-60"
+                        />
+                        <span className="text-sm text-slate-500"></span>
+                      </div>
+                      <div className="w-7 h-7 rounded-full bg-primary-500 flex items-center justify-center text-white flex-shrink-0 ml-1">
+                        <ArrowRight className="w-4 h-4" />
+                      </div>
+                    </div>
+                  </div>
 
-                {/* Кнопки справа: уведомления + AI чат */}
-                <div className="flex items-center gap-2">
                   {/* Кнопка уведомлений */}
                   <button
-                    className="w-8 h-8 rounded-full glass-input flex items-center justify-center hover:bg-white/10 transition border border-white/10"
+                    className="w-10 h-10 rounded-full glass-input flex items-center justify-center hover:bg-white/10 transition border border-white/10 flex-shrink-0"
                     title="Уведомления"
                   >
-                    <Bell className="w-4 h-4 text-slate-300" />
-                  </button>
-
-                  {/* Кнопка AI чата */}
-                  <button
-                    onClick={handleOpenAIChat}
-                    className="w-8 h-8 rounded-full glass-input flex items-center justify-center hover:bg-white/10 transition border border-white/10"
-                    title="Открыть AI чат"
-                  >
-                    <img src={logoSmall} alt="AI" className="w-4 h-4 object-contain" />
+                    <Bell className="w-5 h-5 text-slate-300" />
                   </button>
                 </div>
               </>
