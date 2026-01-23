@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '@/app/store';
 import { openChatWithMessage, selectAIChatOpen } from '@/features/ai-chat';
 import { MobileNav } from './MobileNav';
+import logoSmall from '/logo-small.png';
 
 const ROUTE_NAMES: Record<string, string> = {
   '/': 'Дашборд',
@@ -26,7 +27,7 @@ export function Header() {
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     // Открываем чат с сообщением (если есть) или без
     dispatch(openChatWithMessage(searchQuery.trim() || undefined));
     setSearchQuery('');
@@ -49,7 +50,7 @@ export function Header() {
 
       {/* Search + Actions (прижаты справа) */}
       <div className="flex items-center gap-2 lg:gap-3">
-        {/* AI Search - скрыт когда открыт чат */}
+        {/* AI Search - скрыт когда открыт чат, только на sm+ */}
         {!isChatOpen && (
           <form onSubmit={handleSearchSubmit} className="ai-input-wrapper w-32 sm:w-48 md:w-56 lg:w-64 xl:w-80 2xl:w-96 hover:w-36 sm:hover:w-52 md:hover:w-64 lg:hover:w-72 xl:hover:w-[360px] 2xl:hover:w-[420px] hidden sm:block">
             <div className="ai-input-inner py-1.5 lg:py-2 px-3 lg:px-4">
@@ -72,6 +73,18 @@ export function Header() {
               </button>
             </div>
           </form>
+        )}
+
+        {/* Mobile AI Logo - только на xs, открывает чат */}
+        {!isChatOpen && (
+          <button
+            type="button"
+            onClick={() => dispatch(openChatWithMessage(undefined))}
+            className="w-9 h-9 rounded-full glass-input flex items-center justify-center hover:bg-white/10 transition sm:hidden"
+            title="Открыть Docwise+ AI"
+          >
+            <img src={logoSmall} alt="Docwise+ AI" className="w-5 h-5 object-contain" />
+          </button>
         )}
 
         {/* Bell */}

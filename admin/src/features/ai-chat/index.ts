@@ -1,9 +1,10 @@
 export { AIChatPanel } from './components/AIChatPanel';
 export { default as aiChatReducer } from './store/aiChatSlice';
-export { 
+export {
   openChat,
   openChatWithMessage,
-  closeChat, 
+  closeChat,
+  setOpen,
   selectAIChatOpen,
   sendMessage,
   loadChatHistory,

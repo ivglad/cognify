@@ -3,13 +3,8 @@ import { Header } from './Header';
 import { GradientBackground } from './GradientBackground';
 import { AnimatedOutlet } from './AnimatedOutlet';
 import { AIChatPanel } from '@/features/ai-chat';
-import { useAppSelector } from '@/app/store';
-import { selectAIChatOpen } from '@/features/ai-chat';
-import { cn } from '@/lib/utils';
 
 export function AppLayout() {
-  const isChatOpen = useAppSelector(selectAIChatOpen);
-
   return (
     <div className="h-screen bg-dark-900 overflow-hidden">
       {/* Background Layers */}
@@ -21,7 +16,7 @@ export function AppLayout() {
         <Sidebar />
 
         {/* Main Content */}
-        <main className="glass-panel rounded-none lg:rounded-[2rem] flex flex-col overflow-hidden min-w-0 flex-1 transition-[flex-grow] duration-200 ease-out">
+        <main className="glass-panel rounded-none lg:rounded-[2rem] flex flex-col overflow-hidden min-w-0 flex-1">
           <Header />
 
           {/* Content Body */}
@@ -29,20 +24,10 @@ export function AppLayout() {
             <AnimatedOutlet />
           </div>
         </main>
-
-        {/* AI Chat Panel - абсолютно позиционирована на мобильных, в flex на десктопе */}
-        <aside className={cn(
-          'fixed lg:static top-0 right-0 bottom-0 w-full sm:w-96 z-50 lg:z-auto will-change-transform',
-          'transition-transform duration-200 ease-out',
-          isChatOpen 
-            ? 'translate-x-0 lg:w-[420px] lg:flex-shrink-0' 
-            : 'translate-x-full lg:w-0 lg:overflow-hidden'
-        )}>
-          <div className="h-full lg:py-0">
-            <AIChatPanel />
-          </div>
-        </aside>
       </div>
+
+      {/* AI Chat Panel - Sheet renders its own portal */}
+      <AIChatPanel />
     </div>
   );
 }

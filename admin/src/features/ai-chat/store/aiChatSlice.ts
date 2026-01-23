@@ -23,7 +23,7 @@ export const openChatWithMessage = createAsyncThunk(
   async (message: string | undefined, { dispatch }) => {
     // Открываем чат
     dispatch(openChat(message));
-    
+
     // Если есть сообщение - отправляем его
     if (message?.trim()) {
       await dispatch(sendMessage(message));
@@ -73,7 +73,7 @@ const aiChatSlice = createSlice({
     openChat: (state, action: PayloadAction<string | undefined>) => {
       state.isOpen = true;
       state.error = null;
-      
+
       // Если есть начальное сообщение и нет текущей сессии
       if (action.payload && !state.currentSession) {
         state.currentSession = {
@@ -85,6 +85,12 @@ const aiChatSlice = createSlice({
     },
     closeChat: (state) => {
       state.isOpen = false;
+    },
+    setOpen: (state, action: PayloadAction<boolean>) => {
+      state.isOpen = action.payload;
+      if (!action.payload) {
+        state.error = null;
+      }
     },
     addMessage: (state, action: PayloadAction<Message>) => {
       if (state.currentSession) {
@@ -108,7 +114,7 @@ const aiChatSlice = createSlice({
     builder.addCase(sendMessage.pending, (state, action) => {
       state.isLoading = true;
       state.error = null;
-      
+
       // Оптимистичное обновление: сразу показываем сообщение пользователя
       if (!state.currentSession) {
         state.currentSession = {
@@ -117,7 +123,7 @@ const aiChatSlice = createSlice({
           createdAt: new Date(),
         };
       }
-      
+
       // Добавляем временное сообщение пользователя
       state.currentSession.messages.push({
         id: `temp-${Date.now()}`,
@@ -128,7 +134,7 @@ const aiChatSlice = createSlice({
     });
     builder.addCase(sendMessage.fulfilled, (state, action) => {
       state.isLoading = false;
-      
+
       if (!state.currentSession) {
         state.currentSession = {
           id: Date.now().toString(),
@@ -136,12 +142,12 @@ const aiChatSlice = createSlice({
           createdAt: new Date(),
         };
       }
-      
+
       // Удаляем временное сообщение пользователя
       state.currentSession.messages = state.currentSession.messages.filter(
         msg => !msg.id.startsWith('temp-')
       );
-      
+
       // Добавляем реальное сообщение пользователя
       state.currentSession.messages.push({
         id: `${action.payload.id}-user`,
@@ -149,7 +155,7 @@ const aiChatSlice = createSlice({
         content: action.payload.user_message,
         timestamp: new Date(action.payload.created_at),
       });
-      
+
       // Добавляем ответ бота
       if (action.payload.bot_response) {
         state.currentSession.messages.push({
@@ -163,7 +169,7 @@ const aiChatSlice = createSlice({
     builder.addCase(sendMessage.rejected, (state, action) => {
       state.isLoading = false;
       state.error = action.payload as string;
-      
+
       // Удаляем временное сообщение при ошибке
       if (state.currentSession) {
         state.currentSession.messages = state.currentSession.messages.filter(
@@ -171,7 +177,7 @@ const aiChatSlice = createSlice({
         );
       }
     });
-    
+
     // loadChatHistory
     builder.addCase(loadChatHistory.pending, (state) => {
       state.isLoading = true;
@@ -179,7 +185,7 @@ const aiChatSlice = createSlice({
     });
     builder.addCase(loadChatHistory.fulfilled, (state, action) => {
       state.isLoading = false;
-      
+
       if (action.payload.length > 0) {
         state.currentSession = {
           id: Date.now().toString(),
@@ -192,7 +198,7 @@ const aiChatSlice = createSlice({
       state.isLoading = false;
       state.error = action.payload as string;
     });
-    
+
     // clearChatHistory
     builder.addCase(clearChatHistory.fulfilled, (state) => {
       state.currentSession = null;
@@ -204,7 +210,7 @@ const aiChatSlice = createSlice({
   },
 });
 
-export const { openChat, closeChat, addMessage, setLoading, clearSession, setError } = aiChatSlice.actions;
+export const { openChat, closeChat, setOpen, addMessage, setLoading, clearSession, setError } = aiChatSlice.actions;
 
 export const selectAIChatOpen = (state: RootState) => (state.aiChat as AIChatState).isOpen;
 export const selectCurrentSession = (state: RootState) => (state.aiChat as AIChatState).currentSession;
