@@ -165,14 +165,19 @@ thead {
   background: rgba(27, 27, 28, 0.6);
   border: 1px solid rgba(255, 255, 255, 0.1);
   color: white;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .glass-input:focus {
   background: rgba(27, 27, 28, 0.9);
   border-color: var(--color-primary-500);
-  box-shadow: 0 0 15px rgba(34, 158, 217, 0.3);
   outline: none;
+}
+
+@media (min-width: 768px) {
+  .glass-input:focus {
+    box-shadow: 0 0 15px rgba(34, 158, 217, 0.3);
+  }
 }
 
 /* AI Input Border (анимация отключена для производительности) */
@@ -181,24 +186,19 @@ thead {
   border-radius: 9999px;
   padding: 2px;
   background: var(--color-primary-500);
-  /* background: linear-gradient(
-    90deg,
-    var(--color-primary-400),
-    var(--color-primary-500),
-    var(--color-primary-400),
-    var(--color-primary-600),
-    var(--color-primary-400),
-    var(--color-primary-500),
-    var(--color-primary-400)
-  );
-  background-size: 400% 100%;
-  animation: gradient-shift 3s linear infinite; */
-  transition: width 0.3s ease, box-shadow 0.3s ease;
+  transition: width 0.3s ease;
+  /* Removed box-shadow transition for mobile */
 }
 
-.ai-input-wrapper:hover {
-  box-shadow: 0 0 25px rgba(34, 158, 217, 0.5);
-  padding: 2px;
+@media (min-width: 768px) {
+  .ai-input-wrapper {
+    transition: width 0.3s ease, box-shadow 0.3s ease;
+  }
+
+  .ai-input-wrapper:hover {
+    box-shadow: 0 0 25px rgba(34, 158, 217, 0.5);
+    padding: 2px;
+  }
 }
 
 .ai-input-inner {
@@ -230,7 +230,7 @@ thead {
   color: var(--color-primary-400);
   box-shadow: 0 0 15px rgba(34, 158, 217, 0.15);
   border: 1px solid rgba(34, 158, 217, 0.3);
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 /* Buttons */
