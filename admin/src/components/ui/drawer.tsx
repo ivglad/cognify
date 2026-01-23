@@ -3,15 +3,39 @@ import { Drawer as DrawerPrimitive } from "vaul"
 
 import { cn } from "@/lib/utils"
 
+interface DrawerContextValue {
+  activeSnapPoint: number | string | null;
+}
+
+const DrawerContext = React.createContext<DrawerContextValue>({
+  activeSnapPoint: null,
+});
+
+export const useDrawerContext = () => React.useContext(DrawerContext);
+
+interface DrawerProps extends React.ComponentProps<typeof DrawerPrimitive.Root> {
+  shouldScaleBackground?: boolean;
+}
+
 const Drawer = ({
   shouldScaleBackground = false,
   ...props
-}: React.ComponentProps<typeof DrawerPrimitive.Root>) => (
-  <DrawerPrimitive.Root
-    shouldScaleBackground={shouldScaleBackground}
-    {...props}
-  />
-)
+}: DrawerProps) => {
+  const [activeSnapPoint, setActiveSnapPoint] = React.useState<number | string | null>(
+    props.snapPoints?.[0] ?? null
+  );
+
+  return (
+    <DrawerContext.Provider value={{ activeSnapPoint }}>
+      <DrawerPrimitive.Root
+        shouldScaleBackground={shouldScaleBackground}
+        activeSnapPoint={activeSnapPoint}
+        setActiveSnapPoint={setActiveSnapPoint}
+        {...props}
+      />
+    </DrawerContext.Provider>
+  )
+}
 Drawer.displayName = "Drawer"
 
 const DrawerTrigger = DrawerPrimitive.Trigger
@@ -32,10 +56,14 @@ const DrawerOverlay = React.forwardRef<
 ))
 DrawerOverlay.displayName = DrawerPrimitive.Overlay.displayName
 
+interface DrawerContentProps extends React.ComponentPropsWithoutRef<typeof DrawerPrimitive.Content> {
+  hideHandle?: boolean;
+}
+
 const DrawerContent = React.forwardRef<
   React.ElementRef<typeof DrawerPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DrawerPrimitive.Content>
->(({ className, children, ...props }, ref) => (
+  DrawerContentProps
+>(({ className, children, hideHandle = false, ...props }, ref) => (
   <DrawerPortal>
     <DrawerOverlay />
     <DrawerPrimitive.Content
@@ -46,7 +74,9 @@ const DrawerContent = React.forwardRef<
       )}
       {...props}
     >
-      <div className="mx-auto mt-3 h-1.5 w-12 rounded-full bg-white/20" />
+      {!hideHandle && (
+        <div className="mx-auto mt-3 h-1.5 w-12 rounded-full bg-white/20" />
+      )}
       {children}
     </DrawerPrimitive.Content>
   </DrawerPortal>
