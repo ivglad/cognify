@@ -154,11 +154,12 @@ export function MobileNav() {
 
                 <div className="flex items-center w-full px-2 mt-2 gap-3">
                   {/* Логотип слева */}
-                  <img
+
+                  {/* <img
                     src={logoSmall}
                     alt="Docwise+"
                     className="w-10 h-10 object-contain flex-shrink-0"
-                  />
+                  /> */}
 
                   {/* Инпут "Спросите Docwise" */}
                   <div
@@ -167,7 +168,6 @@ export function MobileNav() {
                   >
                     <div className="ai-input-inner py-1 px-1 flex items-center justify-between h-10">
                       <div className="flex items-center min-w-0 ml-2">
-                        <span className="text-sm text-slate-500">Спросите</span>
                         <img
                           src={`${import.meta.env.BASE_URL}/logo.svg`}
                           alt="Docwise"
