@@ -95,6 +95,7 @@ services:
     environment:
       PUID: "${HOST_UID:-1000}"
       PGID: "${HOST_GID:-1000}"
+      HOST_FRONTEND_PORT: "${HOST_FRONTEND_PORT:-8001}"
     networks:
       - default-network
     logging:

@@ -10,28 +10,42 @@ import { TelegramBotsPage, LlmModelsPage } from '@/features/integrations';
 import { RolesPage, PermissionsPage } from '@/features/access-control';
 
 export function AppRoutes() {
-    return (
-        <Routes>
-            {/* Public */}
-            <Route path="/auth" element={<LoginPage />} />
+  return (
+    <Routes>
+      {/* Public */}
+      <Route path="/auth" element={<LoginPage />} />
 
-            {/* Protected */}
-            <Route element={<RequireAuth />}>
-                <Route element={<AppLayout />}>
-                    <Route path="/" element={<DashboardPage />} />
-                    <Route path="/documents" element={<DocumentsPage />} />
-                    <Route path="/chat-history" element={<ChatHistoryPage />} />
-                    <Route path="/organizations" element={<RequireSuperAdmin><OrganizationsPage /></RequireSuperAdmin>} />
-                    <Route path="/users" element={<UsersPage />} />
-                    <Route path="/integrations/telegram" element={<TelegramBotsPage />} />
-                    <Route path="/integrations/llm" element={<LlmModelsPage />} />
-                    <Route path="/access/roles" element={<RolesPage />} />
-                    <Route path="/access/permissions" element={<PermissionsPage />} />
-                </Route>
-            </Route>
+      {/* Protected */}
+      <Route element={<RequireAuth />}>
+        <Route element={<AppLayout />}>
+          <Route path="/" element={<DashboardPage />} />
+          <Route path="/documents" element={<DocumentsPage />} />
+          <Route path="/chat-history" element={<ChatHistoryPage />} />
+          <Route
+            path="/organizations"
+            element={
+              <RequireSuperAdmin>
+                <OrganizationsPage />
+              </RequireSuperAdmin>
+            }
+          />
+          <Route path="/users" element={<UsersPage />} />
+          <Route path="/integrations/telegram" element={<TelegramBotsPage />} />
+          <Route
+            path="/integrations/llm"
+            element={
+              <RequireSuperAdmin>
+                <LlmModelsPage />
+              </RequireSuperAdmin>
+            }
+          />
+          <Route path="/access/roles" element={<RolesPage />} />
+          <Route path="/access/permissions" element={<PermissionsPage />} />
+        </Route>
+      </Route>
 
-            {/* Fallback */}
-            <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-    );
+      {/* Fallback */}
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
 }

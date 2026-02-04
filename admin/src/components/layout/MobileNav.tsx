@@ -2,17 +2,8 @@ import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Menu } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import {
-  Drawer,
-  DrawerContent,
-  DrawerTrigger,
-  DrawerTitle,
-} from '@/components/ui/drawer';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
+import { Drawer, DrawerContent, DrawerTrigger, DrawerTitle } from '@/components/ui/drawer';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   Home,
   FileText,
@@ -22,7 +13,7 @@ import {
   Send,
   Cpu,
   ShieldCheck,
-  KeyRound
+  KeyRound,
 } from 'lucide-react';
 import { useCurrentUser, useLogout } from '@/features/auth';
 import { LogOut } from 'lucide-react';
@@ -62,26 +53,37 @@ export function MobileNav() {
     <Drawer open={open} onOpenChange={setOpen}>
       <DrawerTrigger asChild>
         <button
-          className="lg:hidden w-10 h-10 rounded-full glass-input flex items-center justify-center hover:bg-white/10 text-slate-300 transition"
+          className="glass-input flex h-10 w-10 items-center justify-center rounded-full text-slate-300 transition hover:bg-white/10 lg:hidden"
           aria-label="Открыть меню"
         >
-          <Menu className="w-5 h-5" />
+          <Menu className="h-5 w-5" />
         </button>
       </DrawerTrigger>
       <DrawerContent className="h-[85vh] bg-slate-900" aria-describedby={undefined}>
         <DrawerTitle className="sr-only">Меню навигации</DrawerTitle>
-        <div className="flex flex-col h-full pt-4">
+        <div className="flex h-full flex-col pt-4">
           {/* Logo */}
-          <div className="flex items-center justify-center pb-4 border-b border-white/5">
+          <div className="flex items-center justify-center border-b border-white/5 pb-4">
             <img src={`${import.meta.env.BASE_URL}/logo.svg`} alt="Docwise Logo" className="h-8" />
           </div>
 
           {/* Navigation */}
-          <nav className="flex-1 py-4 px-4 space-y-1 overflow-y-auto">
+          <nav className="flex-1 space-y-1 overflow-y-auto px-4 py-4">
             {navigation.map((item, index) => {
+              // Filter items for non-super admins
+              if (!user?.is_super_admin) {
+                // Hide Organizations
+                if (item.href === '/organizations') return null;
+                // Hide LLM Models
+                if (item.href === '/integrations/llm') return null;
+              }
+
               if (item.type === 'section') {
                 return (
-                  <div key={`section-${index}`} className="pt-4 pb-2 px-2 text-xs font-bold text-slate-500 uppercase tracking-widest">
+                  <div
+                    key={`section-${index}`}
+                    className="px-2 pt-4 pb-2 text-xs font-bold tracking-widest text-slate-500 uppercase"
+                  >
                     {item.name}
                   </div>
                 );
@@ -96,16 +98,14 @@ export function MobileNav() {
                   to={item.href!}
                   onClick={handleNavClick}
                   className={cn(
-                    isActive
-                      ? 'nav-active'
-                      : 'text-slate-400 hover:bg-white/10 hover:text-white',
-                    'flex items-center p-3 rounded-xl transition-all group'
+                    isActive ? 'nav-active' : 'text-slate-400 hover:bg-white/10 hover:text-white',
+                    'group flex items-center rounded-xl p-3 transition-all'
                   )}
                 >
                   <Icon
                     className={cn(
                       isActive ? 'text-primary-400' : 'text-slate-500 group-hover:text-white',
-                      'w-5 h-5 mr-3 transition-colors'
+                      'mr-3 h-5 w-5 transition-colors'
                     )}
                     aria-hidden="true"
                   />
@@ -118,22 +118,24 @@ export function MobileNav() {
           </nav>
 
           {/* Profile */}
-          <div className="p-4 border-t border-white/5">
-            <div className="flex items-center gap-3 px-3 py-2 rounded-xl bg-white/5">
-              <div className="h-10 w-10 flex-shrink-0 rounded-full bg-gradient-to-br from-primary-500 to-purple-600 flex items-center justify-center text-white font-bold text-sm ring-2 ring-white/10">
+          <div className="border-t border-white/5 p-4">
+            <div className="flex items-center gap-3 rounded-xl bg-white/5 px-3 py-2">
+              <div className="from-primary-500 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-linear-to-br to-purple-600 text-sm font-bold text-white ring-2 ring-white/10">
                 {user?.name?.charAt(0) || 'A'}
               </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-white truncate">{user?.name || 'Admin'}</p>
-                <p className="text-xs text-slate-400 truncate">{user?.email || 'admin@docwise.ru'}</p>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-white">{user?.name || 'Admin'}</p>
+                <p className="truncate text-xs text-slate-400">
+                  {user?.email || 'admin@docwise.ru'}
+                </p>
               </div>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <button
                     onClick={handleLogout}
-                    className="p-2 rounded-lg text-red-400 hover:bg-red-500/10 transition"
+                    className="rounded-lg p-2 text-red-400 transition hover:bg-red-500/10"
                   >
-                    <LogOut className="w-5 h-5" />
+                    <LogOut className="h-5 w-5" />
                   </button>
                 </TooltipTrigger>
                 <TooltipContent>Выйти</TooltipContent>

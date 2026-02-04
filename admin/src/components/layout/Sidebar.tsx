@@ -1,4 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
+import { useSelector } from 'react-redux';
+import { selectIsSuperAdmin } from '@/features/auth/authSlice';
 import { cn } from '@/lib/utils';
 import {
   Home,
@@ -9,7 +11,7 @@ import {
   Send,
   Cpu,
   ShieldCheck,
-  KeyRound
+  KeyRound,
 } from 'lucide-react';
 import { ProfileDropdown } from './ProfileDropdown';
 
@@ -31,20 +33,36 @@ const navigation = [
 
 export function Sidebar() {
   const location = useLocation();
+  const isSuperAdmin = useSelector(selectIsSuperAdmin);
 
   return (
-    <aside className="hidden lg:flex w-72 glass-panel rounded-[2rem] flex-col overflow-hidden">
+    <aside className="glass-panel hidden w-72 flex-col overflow-hidden rounded-[2rem] lg:flex">
       {/* Logo */}
-      <div className="h-20 flex items-center justify-center px-20 border-b border-white/5">
-        <img src={`${import.meta.env.BASE_URL}/logo.svg`} alt="Docwise Logo" className="w-full h-full object-contain py-5" />
+      <div className="flex h-20 items-center justify-center border-b border-white/5 px-20">
+        <img
+          src={`${import.meta.env.BASE_URL}/logo.svg`}
+          alt="Docwise Logo"
+          className="h-full w-full object-contain py-5"
+        />
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 py-6 px-4 space-y-2 overflow-y-auto">
+      <nav className="flex-1 space-y-2 overflow-y-auto px-4 py-6">
         {navigation.map((item, index) => {
+          // Filter items for non-super admins
+          if (!isSuperAdmin) {
+            // Hide Organizations
+            if (item.href === '/organizations') return null;
+            // Hide LLM Models
+            if (item.href === '/integrations/llm') return null;
+          }
+
           if (item.type === 'section') {
             return (
-              <div key={`section-${index}`} className="pt-4 pb-2 px-2 text-xs font-bold text-slate-500 uppercase tracking-widest">
+              <div
+                key={`section-${index}`}
+                className="px-2 pt-4 pb-2 text-xs font-bold tracking-widest text-slate-500 uppercase"
+              >
                 {item.name}
               </div>
             );
@@ -58,29 +76,25 @@ export function Sidebar() {
               key={item.name}
               to={item.href!}
               className={cn(
-                isActive
-                  ? 'nav-active'
-                  : 'text-slate-400 hover:bg-white/10 hover:text-white',
-                'flex items-center p-3 rounded-2xl transition-all group'
+                isActive ? 'nav-active' : 'text-slate-400 hover:bg-white/10 hover:text-white',
+                'group flex items-center rounded-2xl p-3 transition-all'
               )}
             >
               <Icon
                 className={cn(
                   isActive ? 'text-primary-400' : 'text-slate-500 group-hover:text-white',
-                  'w-6 h-6 mr-3 transition-colors'
+                  'mr-3 h-6 w-6 transition-colors'
                 )}
                 aria-hidden="true"
               />
-              <span className={cn(isActive ? 'font-bold' : 'font-medium')}>
-                {item.name}
-              </span>
+              <span className={cn(isActive ? 'font-bold' : 'font-medium')}>{item.name}</span>
             </Link>
           );
         })}
       </nav>
 
       {/* Profile */}
-      <div className="p-4 mt-auto border-t border-white/5">
+      <div className="mt-auto border-t border-white/5 p-4">
         <ProfileDropdown />
       </div>
     </aside>

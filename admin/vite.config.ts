@@ -18,11 +18,8 @@ export default defineConfig({
     strictPort: true,
     watch: {
       usePolling:
-        process.env.CHOKIDAR_USEPOLLING === '1' ||
-        process.env.CHOKIDAR_USEPOLLING === 'true',
-      interval: process.env.CHOKIDAR_INTERVAL
-        ? Number(process.env.CHOKIDAR_INTERVAL)
-        : 100,
+        process.env.CHOKIDAR_USEPOLLING === '1' || process.env.CHOKIDAR_USEPOLLING === 'true',
+      interval: process.env.CHOKIDAR_INTERVAL ? Number(process.env.CHOKIDAR_INTERVAL) : 100,
     },
     proxy: {
       '/api': {
@@ -33,6 +30,10 @@ export default defineConfig({
         target: 'http://backend:8000',
         changeOrigin: true,
       },
+    },
+    hmr: {
+      path: '/dashboard/ws',
+      clientPort: process.env.HOST_FRONTEND_PORT ? Number(process.env.HOST_FRONTEND_PORT) : 8001,
     },
   },
 });
