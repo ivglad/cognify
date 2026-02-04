@@ -3,7 +3,11 @@ import { Link, useLocation } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { Drawer, DrawerContent, DrawerTrigger, DrawerTitle } from '@/components/ui/drawer';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useAppDispatch } from '@/app/store';
+import { openChatWithMessage } from '@/features/ai-chat';
 import {
+  Menu,
+  LogOut,
   Home,
   FileText,
   MessageSquareText,
@@ -95,7 +99,7 @@ export function MobileNav() {
   };
 
   return (
-    <Drawer open={open} onOpenChange={setOpen}>
+    <Drawer open={isOpen} onOpenChange={setIsOpen}>
       <DrawerTrigger asChild>
         <button
           className="glass-input flex h-10 w-10 items-center justify-center rounded-full text-slate-300 transition hover:bg-white/10 lg:hidden"

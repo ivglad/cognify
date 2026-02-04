@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { type ReactNode, useState, useEffect } from 'react';
 import { ArrowUp, ArrowDown, ArrowUpDown, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useResponsiveLayout } from '@/hooks';
@@ -65,12 +65,12 @@ export function DataTable<T extends { id?: string | number }>({
 
   const renderSortIcon = (columnKey: string) => {
     if (currentSortField !== columnKey) {
-      return <ArrowUpDown className="w-4 h-4 text-slate-600" />;
+      return <ArrowUpDown className="h-4 w-4 text-slate-600" />;
     }
     return isDescending ? (
-      <ArrowDown className="w-4 h-4 text-primary-400" />
+      <ArrowDown className="text-primary-400 h-4 w-4" />
     ) : (
-      <ArrowUp className="w-4 h-4 text-primary-400" />
+      <ArrowUp className="text-primary-400 h-4 w-4" />
     );
   };
 
@@ -96,7 +96,9 @@ export function DataTable<T extends { id?: string | number }>({
   // Получаем колонки для мобильного отображения
   const titleColumn = columns.find((col) => col.mobileTitle);
   const subtitleColumn = columns.find((col) => col.mobileSubtitle);
-  const mobileColumns = columns.filter((col) => !col.hideOnMobile && !col.mobileTitle && !col.mobileSubtitle);
+  const mobileColumns = columns.filter(
+    (col) => !col.hideOnMobile && !col.mobileTitle && !col.mobileSubtitle
+  );
 
   // Рендер значения ячейки
   const renderCellValue = (item: T, column: Column<T>, index: number): ReactNode => {
@@ -105,6 +107,19 @@ export function DataTable<T extends { id?: string | number }>({
     }
     return ((item as Record<string, unknown>)[column.key] as ReactNode) ?? '-';
   };
+
+  // Delay loading skeleton to avoid flashing
+  const [showSkeleton, setShowSkeleton] = useState(false);
+
+  useEffect(() => {
+    let timeout: NodeJS.Timeout;
+    if (isLoading) {
+      timeout = setTimeout(() => setShowSkeleton(true), 200);
+    } else {
+      setShowSkeleton(false);
+    }
+    return () => clearTimeout(timeout);
+  }, [isLoading]);
 
   // Grid-вид (мобильные/планшеты или десктоп с viewMode='grid')
   if (effectiveViewMode === 'grid') {
@@ -121,25 +136,27 @@ export function DataTable<T extends { id?: string | number }>({
         )}
       >
         {isLoading ? (
-          // Скелетон загрузки
-          Array.from({ length: 6 }).map((_, index) => (
-            <div
-              key={`skeleton-${index}`}
-              className={cn(
-                'glass-input rounded-xl p-4 space-y-3 border-white/10',
-                isDesktopGrid && 'w-[calc(50%-0.5rem)] min-w-[320px]' // 2 колонки на больших экранах
-              )}
-            >
-              <div className="h-5 w-2/3 bg-white/5 rounded animate-pulse" />
-              <div className="h-4 w-1/2 bg-white/5 rounded animate-pulse" />
-              <div className="flex gap-2">
-                <div className="h-6 w-16 bg-white/5 rounded animate-pulse" />
-                <div className="h-6 w-20 bg-white/5 rounded animate-pulse" />
+          // Скелетон загрузки (только после задержки)
+          showSkeleton ? (
+            Array.from({ length: 6 }).map((_, index) => (
+              <div
+                key={`skeleton-${index}`}
+                className={cn(
+                  'glass-input space-y-3 rounded-xl border-white/10 p-4',
+                  isDesktopGrid && 'w-[calc(50%-0.5rem)] min-w-[320px]' // 2 колонки на больших экранах
+                )}
+              >
+                <div className="h-5 w-2/3 animate-pulse rounded bg-white/5" />
+                <div className="h-4 w-1/2 animate-pulse rounded bg-white/5" />
+                <div className="flex gap-2">
+                  <div className="h-6 w-16 animate-pulse rounded bg-white/5" />
+                  <div className="h-6 w-20 animate-pulse rounded bg-white/5" />
+                </div>
               </div>
-            </div>
-          ))
+            ))
+          ) : null
         ) : data.length === 0 ? (
-          <div className="glass-input rounded-xl p-8 text-center text-slate-500 w-full border-white/10">
+          <div className="glass-input w-full rounded-xl border-white/10 p-8 text-center text-slate-500">
             {emptyMessage}
           </div>
         ) : (
@@ -147,7 +164,7 @@ export function DataTable<T extends { id?: string | number }>({
             <div
               key={getKey(item, index)}
               className={cn(
-                'glass-input rounded-xl p-4 transition cursor-pointer border-white/10',
+                'glass-input cursor-pointer rounded-xl border-white/10 p-4 transition',
                 isMobile ? 'active:bg-white/10' : 'hover:bg-white/5',
                 isDesktopGrid && 'w-[calc(50%-0.5rem)] min-w-[320px] flex-shrink-0', // 2 колонки
                 getRowClassName(item, index)
@@ -155,26 +172,26 @@ export function DataTable<T extends { id?: string | number }>({
               onClick={onRowClick ? () => onRowClick(item) : undefined}
             >
               {/* Заголовок и стрелка */}
-              <div className="flex items-center justify-between gap-3 mb-3">
-                <div className="flex-1 min-w-0">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
                   {titleColumn && (
-                    <div className="text-white font-semibold truncate">
+                    <div className="truncate font-semibold text-white">
                       {renderCellValue(item, titleColumn, index)}
                     </div>
                   )}
                 </div>
-                <ChevronRight className="w-5 h-5 text-slate-500 flex-shrink-0" />
+                <ChevronRight className="h-5 w-5 flex-shrink-0 text-slate-500" />
               </div>
 
               {/* Подзаголовок и остальные поля в строку */}
-              <div className="flex items-center flex-wrap gap-x-3 gap-y-2">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 {subtitleColumn && (
-                  <div className="text-slate-400 text-sm">
+                  <div className="text-sm text-slate-400">
                     {renderCellValue(item, subtitleColumn, index)}
                   </div>
                 )}
                 {mobileColumns.map((column) => (
-                  <div key={column.key} className="text-sm flex items-center">
+                  <div key={column.key} className="flex items-center text-sm">
                     {renderCellValue(item, column, index)}
                   </div>
                 ))}
@@ -188,8 +205,14 @@ export function DataTable<T extends { id?: string | number }>({
 
   // Десктопный вид — таблица
   return (
-    <div key="table-view" className={cn('glass-input rounded-[1.5rem] overflow-hidden border-white/10 animate-fade-in-no-border', className)}>
-      <div className="max-h-[60vh] overflow-y-auto overflow-x-hidden">
+    <div
+      key="table-view"
+      className={cn(
+        'glass-input animate-fade-in-no-border overflow-hidden rounded-[1.5rem] border-white/10',
+        className
+      )}
+    >
+      <div className="max-h-[60vh] overflow-x-hidden overflow-y-auto">
         <table className="w-full border-collapse">
           <thead>
             <tr className="sticky top-0 z-10 border-b border-white/5">
@@ -197,8 +220,9 @@ export function DataTable<T extends { id?: string | number }>({
                 <th
                   key={column.key}
                   className={cn(
-                    'text-slate-400 text-xs uppercase font-bold tracking-wider p-6 text-left bg-[#161b22]',
-                    column.sortable && 'cursor-pointer select-none hover:text-white transition-colors',
+                    'bg-[#161b22] p-6 text-left text-xs font-bold tracking-wider text-slate-400 uppercase',
+                    column.sortable &&
+                      'cursor-pointer transition-colors select-none hover:text-white',
                     column.className,
                     column.headerClassName
                   )}
@@ -214,16 +238,18 @@ export function DataTable<T extends { id?: string | number }>({
           </thead>
           <tbody>
             {isLoading ? (
-              // Скелетон загрузки
-              Array.from({ length: 5 }).map((_, index) => (
-                <tr key={`skeleton-${index}`} className="border-b border-white/5">
-                  {columns.map((column) => (
-                    <td key={column.key} className={cn('p-6', column.className)}>
-                      <div className="h-4 bg-white/5 rounded animate-pulse" />
-                    </td>
-                  ))}
-                </tr>
-              ))
+              // Скелетон загрузки (только после задержки)
+              showSkeleton ? (
+                Array.from({ length: 5 }).map((_, index) => (
+                  <tr key={`skeleton-${index}`} className="border-b border-white/5">
+                    {columns.map((column) => (
+                      <td key={column.key} className={cn('p-6', column.className)}>
+                        <div className="h-4 animate-pulse rounded bg-white/5" />
+                      </td>
+                    ))}
+                  </tr>
+                ))
+              ) : null
             ) : data.length === 0 ? (
               // Пустое состояние
               <tr>
@@ -237,7 +263,7 @@ export function DataTable<T extends { id?: string | number }>({
                 <tr
                   key={getKey(item, index)}
                   className={cn(
-                    'border-b border-white/5 hover:bg-white/5 transition cursor-pointer group',
+                    'group cursor-pointer border-b border-white/5 transition hover:bg-white/5',
                     getRowClassName(item, index)
                   )}
                   onClick={onRowClick ? () => onRowClick(item) : undefined}
