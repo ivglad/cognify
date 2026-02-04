@@ -99,7 +99,7 @@ export function MobileNav() {
                   onClick={handleNavClick}
                   className={cn(
                     isActive ? 'nav-active' : 'text-slate-400 hover:bg-white/10 hover:text-white',
-                    'group flex items-center rounded-xl p-3 transition-all'
+                    'group flex items-center rounded-xl border border-transparent p-3 transition-all outline-none focus:outline-none focus-visible:ring-0 focus-visible:outline-none'
                   )}
                 >
                   <Icon
@@ -133,7 +133,7 @@ export function MobileNav() {
                 <TooltipTrigger asChild>
                   <button
                     onClick={handleLogout}
-                    className="rounded-lg p-2 text-red-400 transition hover:bg-red-500/10"
+                    className="rounded-lg p-2 text-red-400 transition outline-none hover:bg-red-500/10 focus:outline-none"
                   >
                     <LogOut className="h-5 w-5" />
                   </button>

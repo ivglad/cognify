@@ -77,7 +77,7 @@ export function Sidebar() {
               to={item.href!}
               className={cn(
                 isActive ? 'nav-active' : 'text-slate-400 hover:bg-white/10 hover:text-white',
-                'group flex items-center rounded-2xl p-3 transition-all'
+                'group flex items-center rounded-2xl border border-transparent p-3 transition-all outline-none focus:outline-none focus-visible:ring-0 focus-visible:outline-none'
               )}
             >
               <Icon
