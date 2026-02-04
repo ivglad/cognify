@@ -54,28 +54,24 @@ def resolve_limits_for_answer(
     request: schemas.SearchRequest,
     settings,
     reranker,
-) -> tuple[int, int, int]:
-    """Возвращает (search_limit, context_limit, retrieval_limit) для /answer."""
-    search_cfg, answer_cfg = _get_search_config()
+) -> tuple[int, int]:
+    """Возвращает (search_limit, retrieval_limit) для /answer."""
+    search_cfg, _ = _get_search_config()
 
     default_limit = int(search_cfg.get("default_limit", settings.search_default_limit))
     max_limit = int(search_cfg.get("max_limit", settings.search_max_limit))
     retrieval_factor = float(search_cfg.get("retrieval_factor", settings.search_retrieval_factor))
-    default_context_limit = int(answer_cfg.get("context_limit", settings.answer_context_limit))
 
-    context_limit_raw = request.context_limit or default_context_limit
-    context_limit = max(1, int(context_limit_raw))
-
-    search_limit_raw = request.limit or default_limit
+    search_limit_raw = request.limit or request.context_limit or default_limit
     search_limit = max(1, min(int(search_limit_raw), max_limit))
 
     factor_limit = ceil(search_limit * retrieval_factor)
     candidate_pool = _get_candidate_pool(reranker)
 
-    retrieval_limit = max(search_limit, factor_limit, context_limit, candidate_pool)
-    retrieval_ceiling = max(max_limit, candidate_pool, context_limit)
+    retrieval_limit = max(search_limit, factor_limit, candidate_pool)
+    retrieval_ceiling = max(max_limit, candidate_pool)
     retrieval_limit = min(retrieval_limit, retrieval_ceiling)
-    return search_limit, context_limit, retrieval_limit
+    return search_limit, retrieval_limit
 
 
 def prepare_plan(

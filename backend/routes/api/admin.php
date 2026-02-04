@@ -39,6 +39,8 @@ Route::apiResource('chats', ChatController::class)->only(['index', 'show', 'dest
 Route::prefix('integrations')->group(function () {
     Route::apiResource('telegram', TelegramBotController::class)->only(['index', 'show', 'update']);
     Route::get('llm/available-models', [LlmProfileController::class, 'availableModels']);
+    Route::get('llm/system-settings', [LlmProfileController::class, 'getSystemSettings']);
+    Route::post('llm/system-settings', [LlmProfileController::class, 'updateSystemSettings']);
     Route::apiResource('llm', LlmProfileController::class);
 });
 

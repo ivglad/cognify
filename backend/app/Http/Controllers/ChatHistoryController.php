@@ -15,7 +15,7 @@ use App\Http\Responses\NoContentResponse;
 use App\Repositories\UserRepository;
 use App\Repositories\ChatHistoryRepository;
 use App\Services\AiUsageService;
-use App\Services\LlmRoutingService;
+use App\Services\LlmSettingsService;
 use App\Support\AiUsage;
 use App\Services\AudioConverterService;
 use Illuminate\Http\Request;
@@ -64,7 +64,7 @@ class ChatHistoryController extends Controller
         // Получаем последние 6 сообщений для контекста (3 пары вопрос-ответ)
         $history = $this->chatHistoryRepository->getRecentChatContext($user, 3);
 
-        $llmModels = app(LlmRoutingService::class)->getActiveModels();
+        $llmModels = app(LlmSettingsService::class)->getActiveModels();
 
         try {
             $result = RAG::answerSync(
@@ -243,7 +243,7 @@ class ChatHistoryController extends Controller
         // Получаем последние 6 сообщений для контекста (3 пары вопрос-ответ)
         $history = $this->chatHistoryRepository->getRecentChatContext($user, 3);
 
-        $llmModels = app(LlmRoutingService::class)->getActiveModels();
+        $llmModels = app(LlmSettingsService::class)->getActiveModels();
         $result = RAG::answerSync(
             $request->query,
             $tenantId,
@@ -496,7 +496,7 @@ class ChatHistoryController extends Controller
                 'transcription' => $transcription,
             ]);
             
-            $llmModels = app(LlmRoutingService::class)->getActiveModels();
+            $llmModels = app(LlmSettingsService::class)->getActiveModels();
             $ragResult = RAG::answerSync(
                 $transcription,
                 $chatHistory->getTenantIdForRag(),

@@ -47,6 +47,11 @@ export interface UpdateLlmProfileDto {
   is_enabled?: boolean;
 }
 
+export interface LlmSystemSettings {
+  context_token_limit: number;
+  history_token_limit: number;
+}
+
 // Общие типы
 export interface ListParams {
   page?: number;

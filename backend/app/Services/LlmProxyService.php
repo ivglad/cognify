@@ -3,7 +3,7 @@
 namespace App\Services;
 
 use App\Models\LlmProxyModel;
-use App\Models\LlmRoutingProfile;
+use App\Models\LlmSettings;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -58,9 +58,9 @@ class LlmProxyService
      */
     private function disableRoutesForUnavailableModels(array $availableNames): void
     {
-        $affectedCount = LlmRoutingProfile::query()
+        $affectedCount = LlmSettings::query()
             ->where('is_enabled', true)
-            ->where('provider_type', LlmRoutingProfile::PROVIDER_TYPE_PROXY)
+            ->where('provider_type', LlmSettings::PROVIDER_TYPE_PROXY)
             ->whereNotIn('model_name', $availableNames)
             ->update(['is_enabled' => false]);
 

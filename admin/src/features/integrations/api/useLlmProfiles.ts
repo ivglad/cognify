@@ -6,6 +6,7 @@ import type {
   UpdateLlmProfileDto,
   ListParams,
   PaginatedResponse,
+  LlmSystemSettings,
 } from '../types';
 import { getMockLlmProfiles, getMockLlmProfile } from '../mocks';
 
@@ -150,6 +151,37 @@ export function useDeleteLlmProfile() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['integrations', 'llm'] });
+    },
+  });
+}
+
+// Получить системные настройки
+export function useLlmSystemSettings() {
+  return useQuery({
+    queryKey: ['integrations', 'llm', 'system-settings'],
+    queryFn: async () => {
+      const { data } = await api.get<{ success: boolean; data: LlmSystemSettings }>(
+        '/admin/integrations/llm/system-settings'
+      );
+      return data.data;
+    },
+  });
+}
+
+// Обновить системные настройки
+export function useUpdateLlmSystemSettings() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (settings: LlmSystemSettings) => {
+      const { data } = await api.post<{ success: boolean; data: LlmSystemSettings }>(
+        '/admin/integrations/llm/system-settings',
+        settings
+      );
+      return data.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['integrations', 'llm', 'system-settings'] });
     },
   });
 }

@@ -89,6 +89,8 @@ class AnswerRequest(SearchRequest):
     llm_models: List[str] = Field(default_factory=list)
     llm_options: Optional[Dict[str, Any]] = None
     messages: List[ChatMessage] = Field(default_factory=list)
+    context_token_limit: Optional[int] = Field(default=None, ge=256, le=65536)
+    history_token_limit: Optional[int] = Field(default=None, ge=0, le=65536)
 
 
 class AnswerResponse(BaseModel):

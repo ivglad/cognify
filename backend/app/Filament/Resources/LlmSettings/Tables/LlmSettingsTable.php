@@ -1,9 +1,9 @@
 <?php
 
-namespace App\Filament\Resources\LlmRoutingProfiles\Tables;
+namespace App\Filament\Resources\LlmSettings\Tables;
 
 use App\Models\AiUsageEvent;
-use App\Models\LlmRoutingProfile;
+use App\Models\LlmSettings;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -12,7 +12,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Table;
 
-class LlmRoutingProfilesTable
+class LlmSettingsTable
 {
     public static function configure(Table $table): Table
     {
@@ -26,7 +26,7 @@ class LlmRoutingProfilesTable
                 TextColumn::make('proxyModel.metadata.owned_by')
                     ->label('Провайдер')
                     ->getStateUsing(fn ($record) => $record->is_system
-                        ? LlmRoutingProfile::PROVIDER_YANDEX
+                        ? LlmSettings::PROVIDER_YANDEX
                         : (data_get($record->proxyModel, 'metadata.owned_by') ?: '-')
                     )
                     ->sortable(),
@@ -86,9 +86,6 @@ class LlmRoutingProfilesTable
             ]);
     }
 
-    /**
-     * Получить агрегированную статистику модели из ai_usage_events
-     */
     private static function getModelStats(string $modelName, string $type): int
     {
         static $statsCache = null;

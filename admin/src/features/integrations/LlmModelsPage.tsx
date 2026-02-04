@@ -13,6 +13,7 @@ import {
   LlmProfilesTable,
   LlmProfileFormSheet,
   DeleteLlmProfileDialog,
+  LlmSystemSettingsCard,
 } from './components';
 import type { LlmRoutingProfile, CreateLlmProfileDto, UpdateLlmProfileDto } from './types';
 
@@ -68,23 +69,28 @@ export function LlmModelsPage() {
   };
 
   return (
-    <div className="p-4 lg:p-8 space-y-4 lg:space-y-6">
+    <div className="space-y-4 p-4 lg:space-y-6 lg:p-8">
       {/* Заголовок */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 lg:gap-4">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center lg:gap-4">
         <div>
-          <h1 className="text-2xl lg:text-4xl font-bold text-white tracking-tight">LLM Модели</h1>
-          <p className="text-slate-400 text-sm lg:text-base mt-1">
+          <h1 className="text-2xl font-bold tracking-tight text-white lg:text-4xl">LLM Модели</h1>
+          <p className="mt-1 text-sm text-slate-400 lg:text-base">
             Управление моделями и приоритетами маршрутизации
           </p>
         </div>
         <Button onClick={handleCreate} className="bg-primary-500 hover:bg-primary-600 text-white">
-          <Plus className="w-4 h-4 mr-2" />
+          <Plus className="mr-2 h-4 w-4" />
           Добавить модель
         </Button>
       </div>
 
+      {/* Системные настройки */}
+      <LlmSystemSettingsCard />
+
       {/* Поиск */}
-      <div className="flex flex-col sm:flex-row gap-3 lg:gap-4">
+
+      {/* Поиск */}
+      <div className="flex flex-col gap-3 sm:flex-row lg:gap-4">
         <SearchInput
           value={tableState.search}
           onChange={tableState.setSearch}

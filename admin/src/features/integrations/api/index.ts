@@ -6,4 +6,6 @@ export {
   useCreateLlmProfile,
   useUpdateLlmProfile,
   useDeleteLlmProfile,
+  useLlmSystemSettings,
+  useUpdateLlmSystemSettings,
 } from './useLlmProfiles';

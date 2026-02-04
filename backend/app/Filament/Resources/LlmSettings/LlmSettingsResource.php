@@ -1,22 +1,22 @@
 <?php
 
-namespace App\Filament\Resources\LlmRoutingProfiles;
+namespace App\Filament\Resources\LlmSettings;
 
-use App\Filament\Resources\LlmRoutingProfiles\Pages\CreateLlmRoutingProfile;
-use App\Filament\Resources\LlmRoutingProfiles\Pages\EditLlmRoutingProfile;
-use App\Filament\Resources\LlmRoutingProfiles\Pages\ListLlmRoutingProfiles;
-use App\Filament\Resources\LlmRoutingProfiles\Schemas\LlmRoutingProfileForm;
-use App\Filament\Resources\LlmRoutingProfiles\Tables\LlmRoutingProfilesTable;
-use App\Models\LlmRoutingProfile;
+use App\Filament\Resources\LlmSettings\Pages\CreateLlmSettings;
+use App\Filament\Resources\LlmSettings\Pages\EditLlmSettings;
+use App\Filament\Resources\LlmSettings\Pages\ListLlmSettings;
+use App\Filament\Resources\LlmSettings\Schemas\LlmSettingsForm;
+use App\Filament\Resources\LlmSettings\Tables\LlmSettingsTable;
+use App\Models\LlmSettings;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
-class LlmRoutingProfileResource extends Resource
+class LlmSettingsResource extends Resource
 {
-    protected static ?string $model = LlmRoutingProfile::class;
+    protected static ?string $model = LlmSettings::class;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-cpu-chip';
 
@@ -40,20 +40,20 @@ class LlmRoutingProfileResource extends Resource
 
     public static function form(Schema $schema): Schema
     {
-        return LlmRoutingProfileForm::configure($schema);
+        return LlmSettingsForm::configure($schema);
     }
 
     public static function table(Table $table): Table
     {
-        return LlmRoutingProfilesTable::configure($table);
+        return LlmSettingsTable::configure($table);
     }
 
     public static function getPages(): array
     {
         return [
-            'index' => ListLlmRoutingProfiles::route('/'),
-            'create' => CreateLlmRoutingProfile::route('/create'),
-            'edit' => EditLlmRoutingProfile::route('/{record}/edit'),
+            'index' => ListLlmSettings::route('/'),
+            'create' => CreateLlmSettings::route('/create'),
+            'edit' => EditLlmSettings::route('/{record}/edit'),
         ];
     }
 }

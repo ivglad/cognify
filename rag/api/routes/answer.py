@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends
 from api import deps, schemas
 from api.services import search as search_service
 from api.services.context_builder import get_context_planner
+from api.services.token_counter import get_token_counter
 from api.services.code_executor import get_code_executor_client, CodeExecutionResult
 from api.services.calculation_detector import detect_calculation_intent, build_code_generation_prompt
 from convert.docling.excel_artifact import list_artifacts
@@ -36,7 +37,11 @@ async def answer(
     """Генерирует ответ на вопрос на основе найденных документов."""
     app_config = deps.get_app_config()
     vector_db_config = app_config.get("vector_db", {}) if isinstance(app_config, dict) else {}
-    search_limit, context_limit, retrieval_limit = search_service.resolve_limits_for_answer(request, settings, reranker)
+    search_limit, retrieval_limit = search_service.resolve_limits_for_answer(request, settings, reranker)
+
+    context_token_limit = _resolve_token_limit(request, "context_token_limit", 8192)
+    history_token_limit = _resolve_token_limit(request, "history_token_limit", 4096)
+    token_counter = get_token_counter()
 
     with timed(timings, "search"):
         results, normalized_query, _limit = await search_service.execute_search_async(
@@ -49,26 +54,23 @@ async def answer(
         )
     _log_stage("search", timings, documents=len(results))
 
-    # Переупорядочиваем результаты для улучшения релевантности
+    # Переупорядочиваем результаты для улучшения релевантности (берём широкий пул)
+    rerank_pool_limit = min(len(results), 100)
     with timed(timings, "rerank"):
         import asyncio
-        reranked = await asyncio.to_thread(reranker.rerank, normalized_query, results, context_limit)
-    contexts = search_service.serialize_results(reranked)
+        reranked = await asyncio.to_thread(reranker.rerank, normalized_query, results, rerank_pool_limit)
+    all_contexts = search_service.serialize_results(reranked)
     _log_stage("rerank", timings, candidates=len(results), selected=len(reranked))
 
     # Оптимизируем контекст: объединяем табличные чанки, удаляем дублирующиеся шапки
     context_planner = get_context_planner()
-    optimized_contexts = context_planner.optimize(contexts)
+    optimized_contexts = context_planner.optimize(all_contexts)
 
-    # Формируем контекстный текст для LLM с богатой метаинформацией
-    context_text = "\n\n".join(_format_context_entry(item) for item in optimized_contexts)
-    
-    logger.info(
-        f"Оптимизированных чанков в контексе: {len(contexts) - len(optimized_contexts)}",
-        before=len(contexts),
-        after=len(optimized_contexts),
+    # Собираем контекст по бюджету токенов
+    selected_contexts, context_tokens_used = _select_contexts_by_token_budget(
+        optimized_contexts, context_token_limit, token_counter
     )
-    logger.debug(f"Контекст: {context_text[:500]}...")
+    context_text = "\n\n".join(_format_context_entry(item) for item in selected_contexts)
 
     # Проверяем, нужно ли выполнение кода для аналитических расчётов
     code_execution_result: str | None = None
@@ -95,14 +97,10 @@ async def answer(
             logger.info(f"Результат выполнения кода:\n{code_execution_result}")
 
 
-    # Формируем историю чата
-    history_text = ""
-    if request.messages:
-        history_parts = []
-        for msg in request.messages:
-            role_name = "Пользователь" if msg.role == "user" else "Ассистент"
-            history_parts.append(f"{role_name}: {msg.content}")
-        history_text = "\n".join(history_parts)
+    # Формируем историю чата по бюджету токенов
+    history_text, history_tokens_used = _select_history_by_token_budget(
+        request.messages, history_token_limit, token_counter
+    )
 
     # Создаём промпт для LLM с инструкциями и контекстом
     prompt_parts = [
@@ -124,13 +122,22 @@ async def answer(
     prompt_parts.append(f"Текущий вопрос: {request.query}")
     
     prompt = "\n".join(prompt_parts)
+    
+    prompt_tokens_count = token_counter.count(prompt)
+    logger.info(
+        f"Отправка промпта в LLM: {prompt_tokens_count} токенов (Контекст: {len(selected_contexts)} шт / {context_tokens_used} ток, История: {history_tokens_used} ток)",
+        tokens_total=prompt_tokens_count,
+        tokens_context=context_tokens_used,
+        tokens_history=history_tokens_used,
+        chunks_count=len(selected_contexts),
+    )
 
     # Если код успешно выполнен - возвращаем результат напрямую без второго LLM вызова
     if code_execution_result:
         logger.info("Аналитический запрос выполнен, возвращаем результат напрямую")
         return schemas.AnswerResponse(
             answer=code_execution_result,
-            contexts=contexts,
+            contexts=selected_contexts,
             usage=None,
         )
 
@@ -152,7 +159,7 @@ async def answer(
     if callable(get_usage):
         usage = get_usage()
 
-    return schemas.AnswerResponse(answer=answer_text, contexts=contexts, usage=usage)
+    return schemas.AnswerResponse(answer=answer_text, contexts=selected_contexts, usage=usage)
 
 
 async def _execute_analytical_code(
@@ -496,3 +503,63 @@ def _extract_page_label(metadata: Mapping[str, any]) -> str | None:
         return f"Страница: {page_name.strip()}"
     return None
 
+
+def _resolve_token_limit(request: schemas.AnswerRequest, key: str, default: int) -> int:
+    """Извлекает лимит токенов из request или llm_options."""
+    value = getattr(request, key, None)
+    if value is not None:
+        return int(value)
+
+    if request.llm_options and key in request.llm_options:
+        return int(request.llm_options[key])
+
+    return default
+
+
+def _select_contexts_by_token_budget(
+    contexts: Sequence[schemas.SearchResultChunk],
+    token_limit: int,
+    token_counter: object,
+) -> tuple[list[schemas.SearchResultChunk], int]:
+    """Собирает чанки пока не превышен лимит токенов."""
+    selected: list[schemas.SearchResultChunk] = []
+    total_tokens = 0
+
+    for chunk in contexts:
+        formatted = _format_context_entry(chunk)
+        chunk_tokens = token_counter.count(formatted)
+
+        if total_tokens + chunk_tokens > token_limit:
+            break
+
+        selected.append(chunk)
+        total_tokens += chunk_tokens
+
+    return selected, total_tokens
+
+
+def _select_history_by_token_budget(
+    messages: Sequence[schemas.ChatMessage],
+    token_limit: int,
+    token_counter: object,
+) -> tuple[str, int]:
+    """Собирает историю с конца пока не превышен лимит токенов."""
+    if not messages or token_limit <= 0:
+        return "", 0
+
+    selected_parts: list[str] = []
+    total_tokens = 0
+
+    for msg in reversed(messages):
+        role_name = "Пользователь" if msg.role == "user" else "Ассистент"
+        part = f"{role_name}: {msg.content}"
+        part_tokens = token_counter.count(part)
+
+        if total_tokens + part_tokens > token_limit:
+            break
+
+        selected_parts.append(part)
+        total_tokens += part_tokens
+
+    selected_parts.reverse()
+    return "\n".join(selected_parts), total_tokens

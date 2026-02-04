@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AiUsageEvent;
 use App\Models\LlmProxyModel;
-use App\Models\LlmRoutingProfile;
+use App\Models\LlmSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +17,7 @@ class LlmProfileController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $query = LlmRoutingProfile::query()->with('proxyModel');
+        $query = LlmSettings::query()->with('proxyModel');
 
         // Поиск
         if ($search = $request->query('search')) {
@@ -65,7 +65,7 @@ class LlmProfileController extends Controller
      */
     public function show(int $id): JsonResponse
     {
-        $profile = LlmRoutingProfile::with('proxyModel')->findOrFail($id);
+        $profile = LlmSettings::with('proxyModel')->findOrFail($id);
 
         $stats = AiUsageEvent::query()
             ->where('model', $profile->model_name)
@@ -84,15 +84,15 @@ class LlmProfileController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'model_name' => 'required|string|max:255|unique:llm_routing_profiles,model_name',
+            'model_name' => 'required|string|max:255|unique:llm_settings,model_name',
             'priority' => 'required|integer|min:0',
         ]);
 
-        $profile = LlmRoutingProfile::create([
+        $profile = LlmSettings::create([
             'model_name' => $validated['model_name'],
             'priority' => $validated['priority'],
-            'provider_type' => LlmRoutingProfile::PROVIDER_TYPE_PROXY,
-            'provider' => LlmRoutingProfile::PROVIDER_PROXY,
+            'provider_type' => LlmSettings::PROVIDER_TYPE_PROXY,
+            'provider' => LlmSettings::PROVIDER_PROXY,
             'is_enabled' => true,
             'is_system' => false,
         ]);
@@ -110,10 +110,10 @@ class LlmProfileController extends Controller
      */
     public function update(Request $request, int $id): JsonResponse
     {
-        $profile = LlmRoutingProfile::findOrFail($id);
+        $profile = LlmSettings::findOrFail($id);
 
         $validated = $request->validate([
-            'model_name' => 'sometimes|required|string|max:255|unique:llm_routing_profiles,model_name,' . $id,
+            'model_name' => 'sometimes|required|string|max:255|unique:llm_settings,model_name,' . $id,
             'priority' => 'sometimes|required|integer|min:0',
             'is_enabled' => 'sometimes|boolean',
         ]);
@@ -137,7 +137,7 @@ class LlmProfileController extends Controller
      */
     public function destroy(int $id): JsonResponse
     {
-        $profile = LlmRoutingProfile::findOrFail($id);
+        $profile = LlmSettings::findOrFail($id);
 
         if ($profile->is_system) {
             return response()->json([
@@ -162,7 +162,7 @@ class LlmProfileController extends Controller
         // Модели из llm-proxy (доступные)
         $proxyModels = LlmProxyModel::query()
             ->where('status', 'available')
-            ->whereNotIn('name', LlmRoutingProfile::YANDEX_MODELS)
+            ->whereNotIn('name', LlmSettings::YANDEX_MODELS)
             ->orderBy('name')
             ->get()
             ->map(fn($model) => [
@@ -173,7 +173,7 @@ class LlmProfileController extends Controller
             ]);
 
         // Системные модели Yandex
-        $yandexModels = collect(LlmRoutingProfile::YANDEX_MODELS)->map(fn($name) => [
+        $yandexModels = collect(LlmSettings::YANDEX_MODELS)->map(fn($name) => [
             'name' => $name,
             'label' => $name . ' (Yandex)',
             'provider' => 'yandex',
@@ -190,9 +190,48 @@ class LlmProfileController extends Controller
     }
 
     /**
+     * Получить системные настройки (лимиты токенов)
+     */
+    public function getSystemSettings(): JsonResponse
+    {
+        $settings = LlmSettings::where('is_system', true)->firstOrFail();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'context_token_limit' => $settings->context_token_limit,
+                'history_token_limit' => $settings->history_token_limit,
+            ],
+        ]);
+    }
+
+    /**
+     * Обновить системные настройки
+     */
+    public function updateSystemSettings(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'context_token_limit' => 'required|integer|min:256|max:65536',
+            'history_token_limit' => 'required|integer|min:0|max:65536',
+        ]);
+
+        $settings = LlmSettings::where('is_system', true)->firstOrFail();
+        $settings->update($validated);
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'context_token_limit' => $settings->context_token_limit,
+                'history_token_limit' => $settings->history_token_limit,
+            ],
+            'message' => 'Настройки обновлены',
+        ]);
+    }
+
+    /**
      * Форматировать профиль для ответа
      */
-    private function formatProfile(LlmRoutingProfile $profile, $stats): array
+    private function formatProfile(LlmSettings $profile, $stats): array
     {
         $modelStats = $stats->get($profile->model_name);
 

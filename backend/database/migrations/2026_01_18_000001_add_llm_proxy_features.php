@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Schema;
  * 
  * Создаёт таблицы:
  * - llm_proxy_models: кэш доступных моделей из llm-proxy
- * - llm_routing_profiles: профили маршрутизации LLM запросов
+ * - llm_settings: настройки LLM (модели, лимиты токенов)
  * 
  * Добавляет колонку model в ai_usage_events для отслеживания статистики.
  */
@@ -27,8 +27,8 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        // Профили маршрутизации LLM
-        Schema::create('llm_routing_profiles', function (Blueprint $table) {
+        // Настройки LLM (модели, лимиты токенов)
+        Schema::create('llm_settings', function (Blueprint $table) {
             $table->id();
             $table->string('model_name');
             $table->string('provider_type')->default('proxy');
@@ -37,6 +37,8 @@ return new class extends Migration
             $table->unsignedInteger('priority')->default(0);
             $table->boolean('is_enabled')->default(true);
             $table->boolean('is_system')->default(false);
+            $table->unsignedInteger('context_token_limit')->default(8192);
+            $table->unsignedInteger('history_token_limit')->default(4096);
             $table->timestamps();
 
             $table->unique(['model_name']);
@@ -57,7 +59,7 @@ return new class extends Migration
             $table->dropColumn('model');
         });
 
-        Schema::dropIfExists('llm_routing_profiles');
+        Schema::dropIfExists('llm_settings');
         Schema::dropIfExists('llm_proxy_models');
     }
 };

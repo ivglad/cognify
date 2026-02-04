@@ -6,7 +6,7 @@ use App\Models\Document;
 use App\Enums\DocumentStatus;
 use App\Jobs\GenerateAnswerInRAG;
 use App\Jobs\PublishDocumentToRAG;
-use App\Services\LlmRoutingService;
+use App\Services\LlmSettingsService;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Exception;
@@ -38,10 +38,10 @@ class RAGService
     {
         $tenantId = $tenantId ?? $this->getCurrentTenantId();
         $userId = $userId ?? auth()->id();
-        $llmOptions = app(LlmRoutingService::class)->getDefaultModelOption();
+        $llmOptions = app(LlmSettingsService::class)->getDefaultModelOption();
 
         if (empty($llmModels)) {
-            $llmModels = app(LlmRoutingService::class)->getActiveModels();
+            $llmModels = app(LlmSettingsService::class)->getActiveModels();
         }
 
         GenerateAnswerInRAG::dispatch($query, $tenantId, $contextLimit, $userId, $llmModels, $llmOptions);
@@ -95,10 +95,10 @@ class RAGService
     ): ?array
     {
         $tenantId = $tenantId ?? $this->getCurrentTenantId();
-        $llmOptions = app(LlmRoutingService::class)->getDefaultModelOption();
+        $llmOptions = app(LlmSettingsService::class)->getDefaultModelOption();
 
         if (empty($llmModels)) {
-            $llmModels = app(LlmRoutingService::class)->getActiveModels();
+            $llmModels = app(LlmSettingsService::class)->getActiveModels();
         }
         
         $payload = [
