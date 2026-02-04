@@ -1,6 +1,10 @@
+import { useState } from 'react';
 import { Bell } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
+import { useAppDispatch, useAppSelector } from '@/app/store';
+import { openChatWithMessage, selectAIChatOpen } from '@/features/ai-chat';
 import { MobileNav } from './MobileNav';
+import logoSmall from '/logo-small.png';
 
 const ROUTE_NAMES: Record<string, string> = {
   '/': 'Дашборд',
@@ -16,7 +20,18 @@ const ROUTE_NAMES: Record<string, string> = {
 
 export function Header() {
   const location = useLocation();
+  const dispatch = useAppDispatch();
+  const isChatOpen = useAppSelector(selectAIChatOpen);
+  const [searchQuery, setSearchQuery] = useState('');
   const currentPage = ROUTE_NAMES[location.pathname] || 'Страница';
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+
+    // Открываем чат с сообщением (если есть) или без
+    dispatch(openChatWithMessage(searchQuery.trim() || undefined));
+    setSearchQuery('');
+  };
 
   return (
     <header className="flex h-16 items-center border-b border-white/5 px-4 lg:h-20 lg:px-8">

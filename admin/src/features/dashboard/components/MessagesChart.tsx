@@ -89,34 +89,36 @@ export function MessagesChart({ data, isLoading, period, onPeriodChange }: Messa
 
   return (
     <Card className="glass-input border-white/10">
-      <CardHeader className="flex flex-col items-stretch space-y-0 border-b border-white/5 p-0 sm:flex-row">
-        <div className="flex flex-1 flex-col justify-center gap-1 px-6 py-5 sm:py-6">
+      <CardHeader className="flex flex-col items-stretch space-y-0 border-b border-white/5 p-0">
+        <div className="flex flex-1 flex-col justify-center gap-1 px-4 py-4 sm:px-6 sm:py-5">
           <CardTitle className="text-white">Сообщения</CardTitle>
           <CardDescription className="text-slate-400">
             Динамика сообщений по типам
           </CardDescription>
         </div>
-        <div className="flex">
-          {(['text', 'voice', 'rag'] as const).map((key) => (
+        <div className="flex flex-wrap border-t border-white/5 sm:border-t-0">
+          {(['text', 'voice', 'rag'] as const).map((key, index) => (
             <button
               key={key}
               data-active={activeChart === key}
-              className="relative z-30 flex flex-1 flex-col justify-center gap-1 border-t border-white/5 px-6 py-4 text-left even:border-l sm:border-l sm:border-t-0 sm:px-8 sm:py-6 hover:bg-white/5 transition-colors data-[active=true]:bg-white/10"
+              className={`relative z-30 flex flex-1 min-w-[100px] flex-col justify-center gap-1 px-4 py-3 text-left transition-colors hover:bg-white/5 data-[active=true]:bg-white/10 ${
+                index > 0 ? 'border-l border-white/5' : ''
+              } ${index === 0 ? 'border-t border-white/5 sm:border-t-0' : ''}`}
               onClick={() => setActiveChart(activeChart === key ? 'all' : key)}
             >
-              <span className="text-xs text-slate-400">
+              <span className="text-xs text-slate-400 truncate">
                 {chartConfig[key].label}
               </span>
-              <span className="text-lg font-bold leading-none text-white sm:text-xl">
+              <span className="text-base font-bold leading-none text-white sm:text-lg">
                 {totals[key].toLocaleString('ru-RU')}
               </span>
             </button>
           ))}
         </div>
       </CardHeader>
-      <CardContent className="px-2 pt-4 sm:px-6 sm:pt-6">
+      <CardContent className="px-2 pt-3 sm:px-4 sm:pt-4">
         {/* Переключатель периода */}
-        <div className="flex gap-2 mb-4">
+        <div className="flex flex-wrap gap-2 mb-3">
           {(['7', '14', '30'] as ChartPeriod[]).map((p) => (
             <button
               key={p}
@@ -132,7 +134,7 @@ export function MessagesChart({ data, isLoading, period, onPeriodChange }: Messa
           ))}
         </div>
 
-        <ChartContainer config={chartConfig} className="aspect-auto h-[250px] w-full">
+        <ChartContainer config={chartConfig} className="aspect-auto h-[200px] w-full">
           <AreaChart data={chartData}>
             <defs>
               <linearGradient id="fillText" x1="0" y1="0" x2="0" y2="1">
@@ -155,7 +157,7 @@ export function MessagesChart({ data, isLoading, period, onPeriodChange }: Messa
               axisLine={false}
               tickMargin={8}
               minTickGap={32}
-              tick={{ fill: '#64748b', fontSize: 12 }}
+              tick={{ fill: '#64748b', fontSize: 11 }}
             />
             <ChartTooltip
               cursor={false}

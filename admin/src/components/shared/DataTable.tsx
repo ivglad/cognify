@@ -1,7 +1,7 @@
 import { type ReactNode } from 'react';
 import { ArrowUp, ArrowDown, ArrowUpDown, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useMediaQuery } from '@/hooks';
+import { useResponsiveLayout } from '@/hooks';
 import type { ViewMode } from '@/hooks/useViewMode';
 
 export interface Column<T> {
@@ -87,10 +87,11 @@ export function DataTable<T extends { id?: string | number }>({
     return rowClassName ?? '';
   };
 
-  const isMobile = useMediaQuery('(max-width: 768px)');
+  const { isMobile, isTablet } = useResponsiveLayout();
 
   // Определяем эффективный режим отображения
-  const effectiveViewMode = isMobile ? 'grid' : viewMode;
+  // На мобильных и планшетах всегда grid, на десктопе — по выбору
+  const effectiveViewMode = isTablet ? 'grid' : viewMode;
 
   // Получаем колонки для мобильного отображения
   const titleColumn = columns.find((col) => col.mobileTitle);
@@ -105,15 +106,17 @@ export function DataTable<T extends { id?: string | number }>({
     return ((item as Record<string, unknown>)[column.key] as ReactNode) ?? '-';
   };
 
-  // Grid-вид (мобильные или десктоп с viewMode='grid')
+  // Grid-вид (мобильные/планшеты или десктоп с viewMode='grid')
   if (effectiveViewMode === 'grid') {
     // На десктопе — компактные карточки в flex-wrap
-    const isDesktopGrid = !isMobile && viewMode === 'grid';
+    const isDesktopGrid = !isTablet && viewMode === 'grid';
 
     return (
       <div
+        key="grid-view"
         className={cn(
           isDesktopGrid ? 'flex flex-wrap gap-4' : 'space-y-3',
+          'animate-fade-in-no-border',
           className
         )}
       >
@@ -123,8 +126,8 @@ export function DataTable<T extends { id?: string | number }>({
             <div
               key={`skeleton-${index}`}
               className={cn(
-                'glass-input rounded-xl p-4 space-y-3',
-                isDesktopGrid && 'w-[calc(33.333%-1rem)] min-w-[280px]'
+                'glass-input rounded-xl p-4 space-y-3 border-white/10',
+                isDesktopGrid && 'w-[calc(50%-0.5rem)] min-w-[320px]' // 2 колонки на больших экранах
               )}
             >
               <div className="h-5 w-2/3 bg-white/5 rounded animate-pulse" />
@@ -136,7 +139,7 @@ export function DataTable<T extends { id?: string | number }>({
             </div>
           ))
         ) : data.length === 0 ? (
-          <div className="glass-input rounded-xl p-8 text-center text-slate-500 w-full">
+          <div className="glass-input rounded-xl p-8 text-center text-slate-500 w-full border-white/10">
             {emptyMessage}
           </div>
         ) : (
@@ -144,9 +147,9 @@ export function DataTable<T extends { id?: string | number }>({
             <div
               key={getKey(item, index)}
               className={cn(
-                'glass-input rounded-xl p-4 transition cursor-pointer',
+                'glass-input rounded-xl p-4 transition cursor-pointer border-white/10',
                 isMobile ? 'active:bg-white/10' : 'hover:bg-white/5',
-                isDesktopGrid && 'w-[calc(33.333%-1rem)] min-w-[280px]',
+                isDesktopGrid && 'w-[calc(50%-0.5rem)] min-w-[320px] flex-shrink-0', // 2 колонки
                 getRowClassName(item, index)
               )}
               onClick={onRowClick ? () => onRowClick(item) : undefined}
@@ -185,9 +188,9 @@ export function DataTable<T extends { id?: string | number }>({
 
   // Десктопный вид — таблица
   return (
-    <div className={cn('glass-input rounded-[1.5rem] overflow-hidden', className)}>
+    <div key="table-view" className={cn('glass-input rounded-[1.5rem] overflow-hidden border-white/10 animate-fade-in-no-border', className)}>
       <div className="max-h-[60vh] overflow-y-auto overflow-x-hidden">
-        <table className="w-full">
+        <table className="w-full border-collapse">
           <thead>
             <tr className="sticky top-0 z-10 border-b border-white/5">
               {columns.map((column) => (

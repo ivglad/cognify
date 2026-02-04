@@ -26,7 +26,7 @@ export function ViewModeToggle({ viewMode, onChange, className }: ViewModeToggle
             type="button"
             onClick={() => onChange('table')}
             className={cn(
-              'p-2 rounded-full transition-colors',
+              'p-2 rounded-full transition-all',
               viewMode === 'table'
                 ? 'bg-primary-500 text-white'
                 : 'text-slate-400 hover:text-white hover:bg-white/10'
@@ -43,7 +43,7 @@ export function ViewModeToggle({ viewMode, onChange, className }: ViewModeToggle
             type="button"
             onClick={() => onChange('grid')}
             className={cn(
-              'p-2 rounded-full transition-colors',
+              'p-2 rounded-full transition-all',
               viewMode === 'grid'
                 ? 'bg-primary-500 text-white'
                 : 'text-slate-400 hover:text-white hover:bg-white/10'

@@ -1,6 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef, type TouchEvent as ReactTouchEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Menu } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Drawer, DrawerContent, DrawerTrigger, DrawerTitle } from '@/components/ui/drawer';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -16,7 +15,6 @@ import {
   KeyRound,
 } from 'lucide-react';
 import { useCurrentUser, useLogout } from '@/features/auth';
-import { LogOut } from 'lucide-react';
 
 const navigation = [
   { name: 'Дашборд', href: '/', icon: Home },
@@ -34,19 +32,66 @@ const navigation = [
   { name: 'Разрешения', href: '/access/permissions', icon: KeyRound },
 ];
 
+const PEEK_HEIGHT = 80; // Высота peek-области в пикселях
+
 export function MobileNav() {
-  const [open, setOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragOffset, setDragOffset] = useState(0);
+  const startYRef = useRef(0);
   const location = useLocation();
+  const dispatch = useAppDispatch();
   const { data: user } = useCurrentUser();
   const logout = useLogout();
 
+  // Закрываем drawer при смене роута
+  useEffect(() => {
+    setIsOpen(false);
+  }, [location.pathname]);
+
   const handleNavClick = () => {
-    setOpen(false);
+    setIsOpen(false);
   };
 
   const handleLogout = () => {
     logout.mutate();
-    setOpen(false);
+    setIsOpen(false);
+  };
+
+  const handleTouchStart = (e: ReactTouchEvent) => {
+    startYRef.current = e.touches[0].clientY;
+    setIsDragging(true);
+  };
+
+  const handleTouchMove = (e: ReactTouchEvent) => {
+    if (!isDragging) return;
+    const currentY = e.touches[0].clientY;
+    const diff = startYRef.current - currentY;
+    setDragOffset(diff);
+  };
+
+  const handleTouchEnd = () => {
+    setIsDragging(false);
+    // Если свайпнули вверх больше чем на 50px — открываем
+    if (dragOffset > 50) {
+      setIsOpen(true);
+    } else if (dragOffset < -50) {
+      setIsOpen(false);
+    }
+    setDragOffset(0);
+  };
+
+  const handlePeekClick = () => {
+    setIsOpen(true);
+  };
+
+  const handleOverlayClick = () => {
+    setIsOpen(false);
+  };
+
+  const handleOpenAIChat = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    dispatch(openChatWithMessage(undefined));
   };
 
   return (
@@ -70,14 +115,6 @@ export function MobileNav() {
           {/* Navigation */}
           <nav className="flex-1 space-y-1 overflow-y-auto px-4 py-4">
             {navigation.map((item, index) => {
-              // Filter items for non-super admins
-              if (!user?.is_super_admin) {
-                // Hide Organizations
-                if (item.href === '/organizations') return null;
-                // Hide LLM Models
-                if (item.href === '/integrations/llm') return null;
-              }
-
               if (item.type === 'section') {
                 return (
                   <div
@@ -99,7 +136,7 @@ export function MobileNav() {
                   onClick={handleNavClick}
                   className={cn(
                     isActive ? 'nav-active' : 'text-slate-400 hover:bg-white/10 hover:text-white',
-                    'group flex items-center rounded-xl border border-transparent p-3 transition-all outline-none focus:outline-none focus-visible:ring-0 focus-visible:outline-none'
+                    'group flex items-center rounded-xl p-3 transition-all'
                   )}
                 >
                   <Icon
@@ -120,7 +157,7 @@ export function MobileNav() {
           {/* Profile */}
           <div className="border-t border-white/5 p-4">
             <div className="flex items-center gap-3 rounded-xl bg-white/5 px-3 py-2">
-              <div className="from-primary-500 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-linear-to-br to-purple-600 text-sm font-bold text-white ring-2 ring-white/10">
+              <div className="from-primary-500 flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-gradient-to-br to-purple-600 text-sm font-bold text-white ring-2 ring-white/10">
                 {user?.name?.charAt(0) || 'A'}
               </div>
               <div className="min-w-0 flex-1">
@@ -133,7 +170,7 @@ export function MobileNav() {
                 <TooltipTrigger asChild>
                   <button
                     onClick={handleLogout}
-                    className="rounded-lg p-2 text-red-400 transition outline-none hover:bg-red-500/10 focus:outline-none"
+                    className="rounded-lg p-2 text-red-400 transition hover:bg-red-500/10"
                   >
                     <LogOut className="h-5 w-5" />
                   </button>

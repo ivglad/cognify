@@ -20,6 +20,7 @@
 Homestead.json
 Homestead.yaml
 Thumbs.db
+docwise
 
 # Storage framework directories - ignore all except .gitkeep
 /storage/framework/cache/*

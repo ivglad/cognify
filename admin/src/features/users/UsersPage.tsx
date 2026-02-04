@@ -102,55 +102,59 @@ export function UsersPage() {
   return (
     <div className="p-4 lg:p-8 space-y-4 lg:space-y-6">
       {/* Заголовок */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 lg:gap-4">
-        <div>
-          <h1 className="text-2xl lg:text-4xl font-bold text-white tracking-tight">Пользователи</h1>
-          <p className="text-slate-400 text-sm lg:text-base mt-1">Управление пользователями системы</p>
-        </div>
-        <div className="flex gap-3">
-          {selectedIds.length > 0 && (
-            <Button
-              onClick={() => setBulkDeleteOpen(true)}
-              variant="outline"
-              className="border-red-500/30 text-red-400 hover:bg-red-500/20"
-            >
-              <Trash2 className="w-4 h-4 mr-2" />
-              Удалить ({selectedIds.length})
+      <div className="flex flex-col gap-3 lg:gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-2xl lg:text-4xl font-bold text-white tracking-tight">Пользователи</h1>
+            <p className="text-slate-400 text-sm lg:text-base mt-1">Управление пользователями системы</p>
+          </div>
+          <div className="flex gap-3 flex-shrink-0">
+            {selectedIds.length > 0 && (
+              <Button
+                onClick={() => setBulkDeleteOpen(true)}
+                variant="outline"
+                className="border-red-500/30 text-red-400 hover:bg-red-500/20 flex-1 sm:flex-initial"
+              >
+                <Trash2 className="w-4 h-4 mr-2" />
+                <span className="hidden xs:inline">Удалить </span>({selectedIds.length})
+              </Button>
+            )}
+            <Button onClick={handleCreate} className="bg-primary-500 hover:bg-primary-600 text-white flex-1 sm:flex-initial">
+              <Plus className="w-4 h-4 mr-2" />
+              Создать
             </Button>
-          )}
-          <Button onClick={handleCreate} className="bg-primary-500 hover:bg-primary-600 text-white">
-            <Plus className="w-4 h-4 mr-2" />
-            Создать
-          </Button>
+          </div>
         </div>
-      </div>
 
-      {/* Фильтры */}
-      <div className="flex flex-col sm:flex-row gap-3 lg:gap-4">
-        <SearchInput
-          value={tableState.search}
-          onChange={tableState.setSearch}
-          placeholder="Поиск по имени или email..."
-          className="max-w-md"
-        />
-        <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+        {/* Фильтры */}
+        <div className="flex flex-col sm:flex-row gap-3 lg:gap-4 flex-wrap">
+          <SearchInput
+            value={tableState.search}
+            onChange={tableState.setSearch}
+            placeholder="Поиск по имени или email..."
+            className="w-full sm:max-w-md"
+          />
+          <div className="flex gap-3 flex-1 sm:flex-initial">
+            <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
 
-        {/* Фильтр по организации (только для Super Admin) */}
-        {isSuperAdmin && (
-          <Select value={tenantFilter} onValueChange={(v) => setTenantFilter(v === 'all' ? '' : v)}>
-            <SelectTrigger className="w-[200px] glass-input border-white/10 text-white">
-              <SelectValue placeholder="Все организации" />
-            </SelectTrigger>
-            <SelectContent className="glass-panel border-white/10">
-              <SelectItem value="all">Все организации</SelectItem>
-              {tenants.map((tenant) => (
-                <SelectItem key={tenant.id} value={tenant.id.toString()}>
-                  {tenant.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
+            {/* Фильтр по организации (только для Super Admin) */}
+            {isSuperAdmin && (
+              <Select value={tenantFilter} onValueChange={(v) => setTenantFilter(v === 'all' ? '' : v)}>
+                <SelectTrigger className="w-full sm:w-[200px] glass-input border-white/10 text-white">
+                  <SelectValue placeholder="Все организации" />
+                </SelectTrigger>
+                <SelectContent className="glass-panel border-white/10">
+                  <SelectItem value="all">Все организации</SelectItem>
+                  {tenants.map((tenant) => (
+                    <SelectItem key={tenant.id} value={tenant.id.toString()}>
+                      {tenant.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Таблица */}

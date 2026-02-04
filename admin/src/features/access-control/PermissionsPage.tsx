@@ -78,40 +78,43 @@ export function PermissionsPage() {
   return (
     <div className="p-4 lg:p-8 space-y-4 lg:space-y-6">
       {/* Заголовок */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 lg:gap-4">
-        <div>
-          <h1 className="text-2xl lg:text-4xl font-bold text-white tracking-tight">Разрешения</h1>
-          <p className="text-slate-400 text-sm lg:text-base mt-1">
-            Управление разрешениями системы
-          </p>
-        </div>
-        <div className="flex gap-3">
-          {selectedIds.length > 0 && (
-            <Button
-              onClick={() => setBulkDeleteOpen(true)}
-              variant="outline"
-              className="border-red-500/30 text-red-400 hover:bg-red-500/20"
-            >
-              <Trash2 className="w-4 h-4 mr-2" />
-              Удалить ({selectedIds.length})
+      <div className="flex flex-col gap-3 lg:gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-2xl lg:text-4xl font-bold text-white tracking-tight">Разрешения</h1>
+            <p className="text-slate-400 text-sm lg:text-base mt-1">
+              Управление разрешениями системы
+            </p>
+          </div>
+          <div className="flex gap-3 flex-shrink-0">
+            {selectedIds.length > 0 && (
+              <Button
+                onClick={() => setBulkDeleteOpen(true)}
+                variant="outline"
+                className="border-red-500/30 text-red-400 hover:bg-red-500/20 flex-1 sm:flex-initial"
+              >
+                <Trash2 className="w-4 h-4 mr-2" />
+                <span className="hidden xs:inline">Удалить </span>({selectedIds.length})
+              </Button>
+            )}
+            <Button onClick={handleCreate} className="bg-primary-500 hover:bg-primary-600 text-white flex-1 sm:flex-initial">
+              <Plus className="w-4 h-4 mr-2" />
+              <span className="hidden sm:inline">Создать разрешение</span>
+              <span className="sm:hidden">Создать</span>
             </Button>
-          )}
-          <Button onClick={handleCreate} className="bg-primary-500 hover:bg-primary-600 text-white">
-            <Plus className="w-4 h-4 mr-2" />
-            Создать разрешение
-          </Button>
+          </div>
         </div>
-      </div>
 
-      {/* Поиск */}
-      <div className="flex flex-col sm:flex-row gap-3 lg:gap-4">
-        <SearchInput
-          value={tableState.search}
-          onChange={tableState.setSearch}
-          placeholder="Поиск по названию..."
-          className="max-w-md"
-        />
-        <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+        {/* Поиск */}
+        <div className="flex flex-col sm:flex-row gap-3 lg:gap-4">
+          <SearchInput
+            value={tableState.search}
+            onChange={tableState.setSearch}
+            placeholder="Поиск по названию..."
+            className="w-full sm:max-w-md"
+          />
+          <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+        </div>
       </div>
 
       {/* Таблица */}
