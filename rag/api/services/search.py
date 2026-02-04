@@ -56,13 +56,29 @@ def resolve_limits_for_answer(
     reranker,
 ) -> tuple[int, int]:
     """Возвращает (search_limit, retrieval_limit) для /answer."""
-    search_cfg, _ = _get_search_config()
+    search_cfg, answer_cfg = _get_search_config()
 
-    default_limit = int(search_cfg.get("default_limit", settings.search_default_limit))
+    # Лимиты для /answer берём из соответствующей секции или настроек
+    default_limit = int(answer_cfg.get("context_limit", settings.answer_context_limit))
     max_limit = int(search_cfg.get("max_limit", settings.search_max_limit))
     retrieval_factor = float(search_cfg.get("retrieval_factor", settings.search_retrieval_factor))
 
-    search_limit_raw = request.limit or request.context_limit or default_limit
+    # Приоритет: явный limit > context_limit из запроса
+    search_limit_raw = request.limit or request.context_limit
+
+    # Если лимиты чанков не указаны явно, пробуем вычислить на основе бюджета токенов (если это AnswerRequest)
+    if not search_limit_raw:
+        token_limit = getattr(request, "context_token_limit", None)
+        # fallback на llm_options если основной параметр пуст
+        if token_limit is None and hasattr(request, "llm_options") and request.llm_options:
+            token_limit = request.llm_options.get("context_token_limit")
+        
+        if token_limit:
+            # Эвристика: 1 чанк (512 токенов) + системные промпты и мета ~ 400 токенов "полезного" места на чанк
+            search_limit_raw = ceil(int(token_limit) / 400)
+
+    # Итоговый лимит с учётом fallback на default и ограничений сверху/снизу
+    search_limit_raw = search_limit_raw or default_limit
     search_limit = max(1, min(int(search_limit_raw), max_limit))
 
     factor_limit = ceil(search_limit * retrieval_factor)

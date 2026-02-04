@@ -124,6 +124,14 @@ class RAGService
 
         if (!empty($llmOptions)) {
             $payload['llm_options'] = $llmOptions;
+            
+            // Пробрасываем лимиты на верхний уровень для совместимости со схемой AnswerRequest
+            if (isset($llmOptions['context_token_limit'])) {
+                $payload['context_token_limit'] = $llmOptions['context_token_limit'];
+            }
+            if (isset($llmOptions['history_token_limit'])) {
+                $payload['history_token_limit'] = $llmOptions['history_token_limit'];
+            }
         }
 
         $response = $this->call('post', 'answer', $payload);
