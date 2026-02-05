@@ -350,7 +350,10 @@ services:
           memory: 1G
 
   llm-proxy:
-    image: eceasy/cli-proxy-api:latest
+    image: docwise-llm-proxy:dev
+    build:
+      context: .
+      dockerfile: docker/llm-proxy/Dockerfile
     restart: unless-stopped
     volumes:
       - ./integrations/llm-proxy/config.yaml:/CLIProxyAPI/config.yaml
@@ -360,6 +363,7 @@ services:
       MANAGEMENT_STATIC_PATH: /CLIProxyAPI/static
     networks:
       - default-network
+    depends_on: []
     logging:
       driver: "json-file"
       options:
