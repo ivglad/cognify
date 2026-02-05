@@ -7,3 +7,4 @@ docker/db/data
 tmp
 backups/
 integrations/qwen-cli/accounts/
+integrations/llm-proxy/static/management.html
