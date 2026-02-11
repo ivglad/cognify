@@ -131,6 +131,7 @@ async def answer(
         tokens_history=history_tokens_used,
         chunks_count=len(selected_contexts),
     )
+    logger.info(f"Контекст, переданный в LLM:\n{context_text}")
 
     # Если код успешно выполнен - возвращаем результат напрямую без второго LLM вызова
     if code_execution_result:
@@ -530,12 +531,53 @@ def _select_contexts_by_token_budget(
         chunk_tokens = token_counter.count(formatted)
 
         if total_tokens + chunk_tokens > token_limit:
+            # Гарантируем хотя бы 1 чанк — обрезаем до бюджета если нужно
+            if not selected:
+                truncated = _truncate_chunk_to_token_budget(chunk, token_limit, token_counter)
+                truncated_tokens = token_counter.count(_format_context_entry(truncated))
+                selected.append(truncated)
+                total_tokens += truncated_tokens
             break
 
         selected.append(chunk)
         total_tokens += chunk_tokens
 
     return selected, total_tokens
+
+
+def _truncate_chunk_to_token_budget(
+    chunk: schemas.SearchResultChunk,
+    token_limit: int,
+    token_counter: object,
+) -> schemas.SearchResultChunk:
+    """Обрезает текст чанка до бюджета токенов."""
+    chunk_tokens = token_counter.count(chunk.text)
+    if chunk_tokens <= token_limit:
+        return chunk
+
+    # Пропорциональная обрезка с запасом на метаданные
+    ratio = (token_limit * 0.95) / chunk_tokens
+    cut_pos = int(len(chunk.text) * ratio)
+
+    # Обрезаем по последнему переводу строки для аккуратности
+    last_newline = chunk.text.rfind('\n', 0, cut_pos)
+    if last_newline > cut_pos // 2:
+        cut_pos = last_newline
+
+    truncated_text = chunk.text[:cut_pos]
+    logger.warning(
+        f"Чанк обрезан до бюджета: {chunk_tokens} → ~{token_counter.count(truncated_text)} токенов (лимит: {token_limit})"
+    )
+
+    return schemas.SearchResultChunk(
+        chunk_id=chunk.chunk_id,
+        document_id=chunk.document_id,
+        tenant_id=chunk.tenant_id,
+        text=truncated_text,
+        modality=chunk.modality,
+        metadata=dict(chunk.metadata),
+        score=chunk.score,
+    )
 
 
 def _select_history_by_token_budget(

@@ -26,8 +26,6 @@ services:
         condition: service_started
       qdrant:
         condition: service_started
-      llm-proxy:
-        condition: service_started
     logging:
       driver: "json-file"
       options:
