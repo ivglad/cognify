@@ -4,7 +4,6 @@ namespace App\Observers;
 
 use App\Models\Document;
 use App\Facades\RAG;
-use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Log;
 
 class DocumentObserver
@@ -15,11 +14,11 @@ class DocumentObserver
     public function created(Document $document): void
     {
         RAG::publish($document);
-        
-        Notification::make()
-            ->info()
-            ->body('Документ отправлен на обработку')
-            ->send();
+
+        Log::info('Документ отправлен на обработку RAG', [
+            'document_id' => $document->id,
+            'tenant_id' => $document->tenant_id,
+        ]);
     }
 
 

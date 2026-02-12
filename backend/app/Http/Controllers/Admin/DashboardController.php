@@ -49,7 +49,7 @@ class DashboardController extends Controller
     }
 
     /**
-     * Получить данные для графика сообщений (как в Filament MessagesChart)
+     * Получить данные для графика сообщений
      */
     public function messagesChart(Request $request): JsonResponse
     {
@@ -110,7 +110,7 @@ class DashboardController extends Controller
     }
 
     /**
-     * Получить данные для графика AI ресурсов (токены из AiUsageEvent, как в Filament AIResourcesChart)
+     * Получить данные для графика AI ресурсов (токены из AiUsageEvent)
      */
     public function resourcesChart(Request $request): JsonResponse
     {

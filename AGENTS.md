@@ -1,68 +1,91 @@
 # AGENTS.md
 
-Этот файл содержит инструкции для всех AI-агентов, работающих с данным проектом.
+Этот файл содержит инструкции для всех AI-агентов, работающих с проектом `docwise-dev`.
 
 ## Основные правила
 
-**ОБЯЗАТЕЛЬНО** изучите и применяйте "Конституцию проекта" перед началом работы:
+**ОБЯЗАТЕЛЬНО** изучите и применяйте «Конституцию проекта» перед началом работы:
 
-- [Навык: Project Guidelines](.agent/skills/project-guidelines/SKILL.md) — Язык (Русский), Commit Convention, Clean Code.
+- [Навык: Project Guidelines](.agent/skills/project-guidelines/SKILL.md) — язык коммуникации, commit convention, clean code, правила ревью.
 
 ## Кратко о структуре проекта
 
-- `backend/` — Laravel (бизнес-логика, API, Filament)
-- `frontend/` — Vue 3 (UI)
-- `rag/` — Python (RAG/поиск/воркеры)
-- `integrations/` — интеграционные сервисы и конфиги (Telegram, SpeechKit, LLM Proxy)
+- `backend/` — Laravel 12 (бизнес-логика, API, мульти-тенантность, интеграции)
+- `frontend/` — Vue 3 (пользовательский UI)
+- `admin/` — React 19 (административная панель `/dashboard`)
+- `rag/` — Python/FastAPI (RAG API + Redis Streams воркеры)
+- `integrations/` — интеграционные сервисы и конфиги (Telegram, SpeechKit, LLM Proxy, Code Executor)
 
 Запуск/инфраструктура проекта завязаны на `Makefile` и `docker-compose.yml`.
 
-`llm-proxy` поднимается как отдельный сервис в docker-compose и доступен через nginx по префиксу `/api/llm/`.
+`llm-proxy` поднимается отдельным сервисом и доступен через nginx по префиксу `/api/llm/`.
 Конфигурация прокси хранится в `integrations/llm-proxy/config.yaml` (шаблон: `config.example.yaml`).
 
 ## Доступные навыки (Skills)
 
-Проект оснащен набором процедурных навыков (`Agent Skills Standards`). Используйте их для выполнения специфических задач вместо того, чтобы "изобретать велосипед".
+Проект оснащен набором процедурных навыков (`Agent Skills Standards`). Используйте их для специфических задач вместо импровизации.
 
-Навыки можно активировать вручную через `@skill-name` (например, `@docwise-ops`) или они могут быть выбраны автоматически по описанию (`description`) в `SKILL.md`.
+Навыки можно активировать вручную через `@skill-name` (например, `@docwise-ops`) или они могут быть выбраны автоматически по `description` в `SKILL.md`.
+
+### 📜 Базовые правила
+
+- **Навык**: [Project Guidelines](.agent/skills/project-guidelines/SKILL.md)
+- Используется всегда в начале работы.
 
 ### 🧱 DevOps & Infrastructure
 
-Для любых операций с Docker, базой данных и запуском проекта используйте **Make-команды**.
+Для операций с Docker/БД/окружением используйте **Make-команды**.
 
 - **Навык**: [Docwise Ops](.agent/skills/docwise-ops/SKILL.md)
-- **Примеры**: `make up`, `make backend-migrate`, `make backend-logs`.
-- ❌ Не используйте `docker-compose` или `php artisan` напрямую без веской причины.
+- **Примеры**: `make up`, `make backend-migrate`, `make admin-logs`, `make build-sandbox`.
+- ❌ Не используйте `docker compose`/`php artisan` напрямую без веской причины.
 
 ### 🐘 Backend (Laravel)
 
-Для разработки бизнес-логики, админки и API.
+Для разработки API, доменной логики и админских backend-контрактов.
 
 - **Навык**: [Backend Laravel](.agent/skills/backend-laravel/SKILL.md)
-- **Ключевое**: Filament 4, фильтрация по `tenant_id`, тонкие контроллеры.
+- **Ключевое**: tenant isolation (`tenant_id`), тонкие контроллеры, сервисы/репозитории.
 
 ### ⚡ Frontend (Vue 3)
 
-Для разработки UI.
+Для пользовательского UI.
 
 - **Навык**: [Frontend Vue](.agent/skills/frontend-vue/SKILL.md)
-- **Ключевое**: Auto Imports (не импортируйте `ref`, `computed` вручную!), TailwindCSS 4, PrimeVue 4.
+- **Ключевое**: auto imports, PrimeVue 4, TailwindCSS 4, Vue Router/Pinia.
 
-### 🧠 RAG & RML
+### 🧩 Admin (React)
 
-Для работы с подсистемой поиска и ML.
+Для административной панели `/dashboard`.
+
+- **Навык**: [Admin React](.agent/skills/admin-react/SKILL.md)
+- **Ключевое**: React Router 7, TanStack Query, Redux Toolkit, Axios.
+
+### 🧠 RAG & ML
+
+Для работы с поисковым контуром и ML-пайплайном.
 
 - **Навык**: [RAG Python](.agent/skills/rag-python/SKILL.md)
-- **Ключевое**: Redis Streams Pipeline, изоляция конвертера (spawn context), валидация чанков.
+- **Ключевое**: Redis Streams pipeline, артефакты, retries, DLQ, валидация чанков.
 
 ### 🔌 Integrations
 
-Для работы с Telegram ботом и SpeechKit.
+Для Telegram, SpeechKit, LLM Proxy и Code Executor.
 
 - **Навык**: [Integrations Python](.agent/skills/integrations-python/SKILL.md)
 
-## Структура проекта
+### 🔍 Code Review
 
-Windsurf использует workspace-навыки из `.agent/skills/`.
+Для глубокого ревью качества и согласованности кода.
 
-Каталог `.agent/skills/` поддерживается как зеркало для совместимости с другими агентами/инструментами; содержимое навыков должно совпадать.
+- **Навык**: [Code Review](.agent/skills/code-review/SKILL.md)
+- **Ключевое**: баги, риски, антипаттерны, узкие места, SOLID/DRY/KISS/YAGNI, производительность.
+
+## Структура навыков
+
+Навыки должны быть синхронизированы между каталогами:
+
+- основной каталог: `.agent/skills/`
+- зеркало для совместимости: `.windsurf/skills/`
+
+При изменении навыков обновляйте оба каталога, чтобы содержимое совпадало.

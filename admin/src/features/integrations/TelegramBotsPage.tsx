@@ -46,9 +46,9 @@ export function TelegramBotsPage() {
     <div className="p-4 lg:p-8 space-y-4 lg:space-y-6">
       {/* Заголовок */}
       <div className="min-w-0">
-        <h1 className="text-2xl lg:text-4xl font-bold text-white tracking-tight">Telegram боты</h1>
+        <h1 className="text-2xl lg:text-4xl font-bold text-white tracking-tight">Telegram бот</h1>
         <p className="text-slate-400 text-sm lg:text-base mt-1">
-          Настройка интеграции с Telegram для каждой организации
+          Настройка интеграции с Telegram
         </p>
       </div>
 

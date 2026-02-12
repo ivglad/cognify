@@ -83,7 +83,7 @@ class DocumentController extends Controller
             'rag_status' => 'queued',
         ]);
 
-        // Загрузка файла через Spatie MediaLibrary (как в Filament)
+        // Загрузка файла через Spatie MediaLibrary
         $document->addMedia($file)
             ->toMediaCollection('documents', 'documents');
 
