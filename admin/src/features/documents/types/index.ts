@@ -35,6 +35,7 @@ export interface Document {
   rag_indexed_at: string | null;
   roles: Role[];
   permissions: Role[];
+  file_name: string | null;
   file_url: string;
   created_at: string;
 }

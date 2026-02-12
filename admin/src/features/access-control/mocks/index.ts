@@ -1,7 +1,7 @@
-import type { Role, Permission, ListParams, PaginatedResponse } from '../types';
+import type { Role, ListParams, PaginatedResponse } from '../types';
 
 // Mock Permissions
-const mockPermissions: Permission[] = [
+const mockPermissions = [
   { id: 1, name: 'user.view', guard_name: 'web', tenant_id: null, tenant: null, created_at: '2024-01-01T00:00:00Z' },
   { id: 2, name: 'user.create', guard_name: 'web', tenant_id: null, tenant: null, created_at: '2024-01-01T00:00:00Z' },
   { id: 3, name: 'user.update', guard_name: 'web', tenant_id: null, tenant: null, created_at: '2024-01-01T00:00:00Z' },
@@ -28,6 +28,8 @@ const mockRoles: Role[] = [
     tenant: null,
     permissions: mockPermissions.slice(0, 12),
     permissions_count: 12,
+    users: [],
+    users_count: 0,
     created_at: '2024-01-01T00:00:00Z',
   },
   {
@@ -38,6 +40,8 @@ const mockRoles: Role[] = [
     tenant: null,
     permissions: mockPermissions.slice(0, 8),
     permissions_count: 8,
+    users: [],
+    users_count: 0,
     created_at: '2024-01-05T00:00:00Z',
   },
   {
@@ -48,6 +52,8 @@ const mockRoles: Role[] = [
     tenant: null,
     permissions: [mockPermissions[0], mockPermissions[4], mockPermissions[8]],
     permissions_count: 3,
+    users: [],
+    users_count: 0,
     created_at: '2024-01-10T00:00:00Z',
   },
   {
@@ -58,6 +64,8 @@ const mockRoles: Role[] = [
     tenant: { id: 1, name: 'Acme Corporation' },
     permissions: mockPermissions.slice(4, 8),
     permissions_count: 4,
+    users: [],
+    users_count: 0,
     created_at: '2024-01-15T00:00:00Z',
   },
   {
@@ -68,6 +76,8 @@ const mockRoles: Role[] = [
     tenant: { id: 1, name: 'Acme Corporation' },
     permissions: [mockPermissions[12], mockPermissions[13]],
     permissions_count: 2,
+    users: [],
+    users_count: 0,
     created_at: '2024-01-20T00:00:00Z',
   },
 ];
@@ -124,61 +134,3 @@ export function getMockRole(id: number): Role | undefined {
   return mockRoles.find((role) => role.id === id);
 }
 
-export function getMockPermissions(params: ListParams): PaginatedResponse<Permission> {
-  const { page = 1, per_page = 15, search = '', sort = 'name', tenant_id } = params;
-
-  let filtered = mockPermissions;
-
-  // Фильтр по tenant_id
-  if (tenant_id !== undefined) {
-    filtered = filtered.filter((perm) => perm.tenant_id === tenant_id || perm.tenant_id === null);
-  }
-
-  // Поиск
-  if (search) {
-    filtered = filtered.filter((perm) =>
-      perm.name.toLowerCase().includes(search.toLowerCase())
-    );
-  }
-
-  // Сортировка
-  const sortField = sort.replace(/^-/, '') as keyof Permission;
-  const sortDir = sort.startsWith('-') ? -1 : 1;
-
-  filtered = [...filtered].sort((a, b) => {
-    const aVal = a[sortField];
-    const bVal = b[sortField];
-    if (typeof aVal === 'string' && typeof bVal === 'string') {
-      return aVal.localeCompare(bVal) * sortDir;
-    }
-    if (typeof aVal === 'number' && typeof bVal === 'number') {
-      return (aVal - bVal) * sortDir;
-    }
-    return 0;
-  });
-
-  const total = filtered.length;
-  const start = (page - 1) * per_page;
-  const data = filtered.slice(start, start + per_page);
-
-  return {
-    data,
-    meta: {
-      current_page: page,
-      last_page: Math.ceil(total / per_page),
-      per_page,
-      total,
-    },
-  };
-}
-
-export function getMockPermission(id: number): Permission | undefined {
-  return mockPermissions.find((perm) => perm.id === id);
-}
-
-export function getMockAvailablePermissions(tenantId?: number | null): Permission[] {
-  if (tenantId === undefined || tenantId === null) {
-    return mockPermissions.filter((p) => p.tenant_id === null);
-  }
-  return mockPermissions.filter((p) => p.tenant_id === null || p.tenant_id === tenantId);
-}

@@ -9,7 +9,18 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
-import { Loader2, X, Eye, EyeOff, AlertTriangle } from 'lucide-react';
+import { Loader2, X, Eye, EyeOff, AlertTriangle, RotateCcw } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 import type { TelegramBot, UpdateTelegramBotDto } from '../types';
 
 interface TelegramBotEditSheetProps {
@@ -17,7 +28,9 @@ interface TelegramBotEditSheetProps {
   onOpenChange: (open: boolean) => void;
   bot: TelegramBot | null;
   onSubmit: (data: UpdateTelegramBotDto) => void;
+  onReset?: (id: number) => void;
   isSubmitting?: boolean;
+  isResetting?: boolean;
 }
 
 export function TelegramBotEditSheet({
@@ -25,7 +38,9 @@ export function TelegramBotEditSheet({
   onOpenChange,
   bot,
   onSubmit,
+  onReset,
   isSubmitting,
+  isResetting,
 }: TelegramBotEditSheetProps) {
   const [botToken, setBotToken] = useState('');
   const [botUsername, setBotUsername] = useState('');
@@ -186,6 +201,48 @@ export function TelegramBotEditSheet({
                 Сохранить
               </Button>
             </div>
+
+            {/* Сброс настроек */}
+            {bot.is_configured && (
+              <div className="pt-4 border-t border-white/5">
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={isResetting}
+                      className="w-full border-red-500/20 text-red-400 hover:bg-red-500/10 hover:text-red-300"
+                    >
+                      {isResetting
+                        ? <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        : <RotateCcw className="w-4 h-4 mr-2" />
+                      }
+                      Сбросить настройки
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent className="glass-panel border-white/10 bg-dark-900/95">
+                    <AlertDialogHeader>
+                      <AlertDialogTitle className="text-white">Сбросить настройки бота?</AlertDialogTitle>
+                      <AlertDialogDescription className="text-slate-400">
+                        Токен, username и все настройки бота будут удалены. Бот перестанет отвечать на сообщения.
+                        Это действие нельзя отменить.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel className="border-white/10 text-slate-300 hover:bg-white/10">
+                        Отмена
+                      </AlertDialogCancel>
+                      <AlertDialogAction
+                        onClick={() => onReset?.(bot.id)}
+                        className="bg-red-600 hover:bg-red-700 text-white"
+                      >
+                        Сбросить
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </div>
+            )}
           </form>
         )}
       </SheetContent>

@@ -27,6 +27,10 @@ class UserResource extends JsonResource
                 'telegram_id' => $this->telegram_id,
                 'telegram_data' => $this->telegram_data,
                 'tenant_id' => $this->tenant_id ?? null,
+                'tenant' => $this->tenant ? [
+                    'id' => $this->tenant->id,
+                    'name' => $this->tenant->name,
+                ] : null,
                 'is_super_admin' => $this->is_super_admin ?? false,
                 'is_approved' => $this->is_approved ?? true,
                 'roles' => $this->getRoleNames(),

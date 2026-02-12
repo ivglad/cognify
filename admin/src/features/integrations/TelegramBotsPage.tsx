@@ -3,7 +3,7 @@ import { SearchInput, ViewModeToggle } from '@/components/shared';
 import { useTableState, useViewMode } from '@/hooks';
 import { useAppSelector } from '@/app/store';
 import { selectSelectedTenantId } from '@/features/auth';
-import { useTelegramBots, useUpdateTelegramBot } from './api';
+import { useTelegramBots, useUpdateTelegramBot, useResetTelegramBot } from './api';
 import { TelegramBotsTable, TelegramBotEditSheet } from './components';
 import type { TelegramBot, UpdateTelegramBotDto } from './types';
 
@@ -22,6 +22,7 @@ export function TelegramBotsPage() {
     tenant_id: selectedTenantId ?? undefined,
   });
   const updateMutation = useUpdateTelegramBot();
+  const resetMutation = useResetTelegramBot();
 
   // Обработчики
   const handleEdit = (bot: TelegramBot) => {
@@ -36,6 +37,11 @@ export function TelegramBotsPage() {
     }
   };
 
+  const handleReset = async (id: number) => {
+    await resetMutation.mutateAsync(id);
+    setEditOpen(false);
+  };
+
   return (
     <div className="p-4 lg:p-8 space-y-4 lg:space-y-6">
       {/* Заголовок */}
@@ -48,13 +54,15 @@ export function TelegramBotsPage() {
 
       {/* Поиск */}
       <div className="flex flex-col sm:flex-row gap-3 lg:gap-4">
-        <SearchInput
-          value={tableState.search}
-          onChange={tableState.setSearch}
-          placeholder="Поиск по username..."
-          className="w-full sm:max-w-md"
-        />
-        <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+        <div className="flex gap-3 items-center w-full sm:max-w-md">
+          <SearchInput
+            value={tableState.search}
+            onChange={tableState.setSearch}
+            placeholder="Поиск по username..."
+            className="flex-1"
+          />
+          <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+        </div>
       </div>
 
       {/* Таблица */}
@@ -71,7 +79,9 @@ export function TelegramBotsPage() {
         onOpenChange={setEditOpen}
         bot={selectedBot}
         onSubmit={handleSubmit}
+        onReset={handleReset}
         isSubmitting={updateMutation.isPending}
+        isResetting={resetMutation.isPending}
       />
     </div>
   );

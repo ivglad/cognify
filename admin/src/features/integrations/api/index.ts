@@ -1,4 +1,4 @@
-export { useTelegramBots, useTelegramBot, useUpdateTelegramBot } from './useTelegramBots';
+export { useTelegramBots, useTelegramBot, useUpdateTelegramBot, useResetTelegramBot } from './useTelegramBots';
 export {
   useLlmProfiles,
   useLlmProfile,

@@ -90,4 +90,19 @@ class TelegramBot extends Model
             'last_error_message' => $message,
         ]);
     }
+
+    /**
+     * Сбрасывает настройки бота до начального состояния
+     */
+    public function reset(): void
+    {
+        $this->update([
+            'bot_token' => null,
+            'bot_username' => null,
+            'webhook_secret' => null,
+            'is_active' => false,
+            'last_error_at' => null,
+            'last_error_message' => null,
+        ]);
+    }
 }

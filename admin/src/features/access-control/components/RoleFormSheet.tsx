@@ -8,8 +8,6 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Select,
   SelectContent,
@@ -17,18 +15,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Loader2, X } from 'lucide-react';
+import { Loader2, X, Trash2 } from 'lucide-react';
 import { useAppSelector } from '@/app/store';
 import { selectIsSuperAdmin } from '@/features/auth';
 import { useOrganizations } from '@/features/organizations';
-import { useAvailablePermissions } from '../api';
-import type { Role, CreateRoleDto, Permission } from '../types';
+import { useAvailableUsers } from '../api';
+import { UsersSelect } from './UsersSelect';
+import type { Role, CreateRoleDto } from '../types';
 
 interface RoleFormSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   role?: Role | null;
   onSubmit: (data: CreateRoleDto) => void;
+  onDelete?: (role: Role) => void;
   isSubmitting?: boolean;
 }
 
@@ -37,14 +37,14 @@ export function RoleFormSheet({
   onOpenChange,
   role,
   onSubmit,
+  onDelete,
   isSubmitting,
 }: RoleFormSheetProps) {
   const isSuperAdmin = useAppSelector(selectIsSuperAdmin);
 
   const [name, setName] = useState('');
-  const [guardName, setGuardName] = useState('web');
   const [tenantId, setTenantId] = useState<number | null>(null);
-  const [selectedPermissions, setSelectedPermissions] = useState<number[]>([]);
+  const [selectedUsers, setSelectedUsers] = useState<number[]>([]);
 
   const isEditing = !!role;
 
@@ -52,64 +52,38 @@ export function RoleFormSheet({
   const { data: orgsData } = useOrganizations({ per_page: 100 });
   const organizations = orgsData?.data ?? [];
 
-  // Загрузка доступных разрешений
-  const { data: availablePermissions = [] } = useAvailablePermissions(tenantId);
+  // Загрузка доступных пользователей
+  const { data: availableUsers = [] } = useAvailableUsers(tenantId);
 
   // Заполнение формы при редактировании
   useEffect(() => {
     if (role) {
       setName(role.name);
-      setGuardName(role.guard_name);
       setTenantId(role.tenant_id);
-      setSelectedPermissions(role.permissions.map((p) => p.id));
+      setSelectedUsers(role.users.map((u) => u.id));
     } else {
       setName('');
-      setGuardName('web');
       setTenantId(null);
-      setSelectedPermissions([]);
+      setSelectedUsers([]);
     }
   }, [role, open]);
 
-  // Сброс выбранных разрешений при смене tenant
+  // Сброс выбранных пользователей при смене tenant
   useEffect(() => {
     if (!isEditing) {
-      setSelectedPermissions([]);
+      setSelectedUsers([]);
     }
   }, [tenantId, isEditing]);
-
-  const handlePermissionToggle = (permId: number, checked: boolean) => {
-    if (checked) {
-      setSelectedPermissions((prev) => [...prev, permId]);
-    } else {
-      setSelectedPermissions((prev) => prev.filter((id) => id !== permId));
-    }
-  };
-
-  const handleSelectAllPermissions = () => {
-    if (selectedPermissions.length === availablePermissions.length) {
-      setSelectedPermissions([]);
-    } else {
-      setSelectedPermissions(availablePermissions.map((p) => p.id));
-    }
-  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onSubmit({
       name,
-      guard_name: guardName,
+      guard_name: 'web',
       tenant_id: isSuperAdmin ? tenantId : undefined,
-      permissions: selectedPermissions,
+      users: selectedUsers,
     });
   };
-
-  // Группировка разрешений по префиксу
-  const groupedPermissions = availablePermissions.reduce((acc, perm) => {
-    const prefix = perm.name.split('.')[0];
-    if (!acc[prefix]) acc[prefix] = [];
-    acc[prefix].push(perm);
-    return acc;
-  }, {} as Record<string, Permission[]>);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -146,20 +120,6 @@ export function RoleFormSheet({
             />
           </div>
 
-          {/* Guard */}
-          <div className="space-y-2">
-            <Label htmlFor="guard_name" className="text-slate-300">
-              Guard
-            </Label>
-            <Input
-              id="guard_name"
-              value={guardName}
-              onChange={(e) => setGuardName(e.target.value)}
-              placeholder="web"
-              className="glass-input border-white/10 text-white placeholder:text-slate-500 font-mono"
-            />
-          </div>
-
           {/* Организация (только для Super Admin) */}
           {isSuperAdmin && (
             <div className="space-y-2">
@@ -192,65 +152,35 @@ export function RoleFormSheet({
             </div>
           )}
 
-          {/* Разрешения */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <Label className="text-slate-300">Разрешения</Label>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={handleSelectAllPermissions}
-                className="text-xs text-primary-400 hover:text-primary-300"
-              >
-                {selectedPermissions.length === availablePermissions.length
-                  ? 'Снять все'
-                  : 'Выбрать все'}
-              </Button>
-            </div>
-            <ScrollArea className="h-64 rounded-xl border border-white/10 bg-white/5 p-3">
-              {Object.entries(groupedPermissions).map(([group, perms]) => (
-                <div key={group} className="mb-4 last:mb-0">
-                  <div className="text-xs font-semibold text-slate-400 uppercase mb-2">
-                    {group}
-                  </div>
-                  <div className="space-y-2">
-                    {perms.map((perm) => (
-                      <label
-                        key={perm.id}
-                        className="flex items-center gap-3 cursor-pointer hover:bg-white/5 p-2 rounded-lg -mx-2"
-                      >
-                        <Checkbox
-                          checked={selectedPermissions.includes(perm.id)}
-                          onCheckedChange={(checked) =>
-                            handlePermissionToggle(perm.id, !!checked)
-                          }
-                          className="border-white/20 data-[state=checked]:bg-primary-500 data-[state=checked]:border-primary-500"
-                        />
-                        <span className="text-sm text-white">{perm.name}</span>
-                        {perm.tenant_id && (
-                          <span className="text-xs text-slate-500 ml-auto">
-                            {perm.tenant?.name}
-                          </span>
-                        )}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              ))}
-              {availablePermissions.length === 0 && (
-                <div className="text-center text-slate-500 py-8">
-                  Нет доступных разрешений
-                </div>
-              )}
-            </ScrollArea>
+          {/* Пользователи */}
+          <div className="space-y-2">
+            <Label className="text-slate-300">Пользователи</Label>
+            <UsersSelect
+              users={availableUsers}
+              selectedIds={selectedUsers}
+              onChange={setSelectedUsers}
+            />
             <p className="text-xs text-slate-500">
-              Выбрано: {selectedPermissions.length} из {availablePermissions.length}
+              Выбрано: {selectedUsers.length}
             </p>
           </div>
 
           {/* Кнопки */}
           <div className="flex gap-3 pt-4">
+            {isEditing && role && onDelete &&
+              !['админ', 'пользователь'].includes(role.name.toLowerCase()) && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  onDelete(role);
+                  onOpenChange(false);
+                }}
+                className="border-red-500/30 text-red-400 hover:bg-red-500/20"
+              >
+                <Trash2 className="w-4 h-4" />
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"

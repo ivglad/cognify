@@ -7,7 +7,7 @@ import { UsersPage } from '@/features/users';
 import { DocumentsPage } from '@/features/documents';
 import { ChatHistoryPage } from '@/features/chat-history';
 import { TelegramBotsPage, LlmModelsPage } from '@/features/integrations';
-import { RolesPage, PermissionsPage } from '@/features/access-control';
+import { RolesPage } from '@/features/access-control';
 
 export function AppRoutes() {
   return (
@@ -40,7 +40,6 @@ export function AppRoutes() {
             }
           />
           <Route path="/access/roles" element={<RolesPage />} />
-          <Route path="/access/permissions" element={<PermissionsPage />} />
         </Route>
       </Route>
 

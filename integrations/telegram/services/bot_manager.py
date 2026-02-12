@@ -95,6 +95,7 @@ class BotManager:
     def __init__(self):
         self.workers: dict[int, BotWorker] = {}  # tenant_id -> BotWorker
         self.tasks: dict[int, asyncio.Task] = {}
+        self._active_tokens: dict[str, int] = {}  # token -> tenant_id
         self._refresh_interval = 30  # секунд
 
     async def load_bots_from_api(self):
@@ -126,6 +127,20 @@ class BotManager:
             logger.warning(f"⚠️ Бот для tenant {config.tenant_slug} уже запущен")
             return
 
+        # Один токен = один polling, иначе Telegram вернёт ConflictError
+        if config.token in self._active_tokens:
+            existing_tenant = self._active_tokens[config.token]
+            logger.error(
+                f"❌ Токен уже используется tenant_id={existing_tenant}, "
+                f"пропускаю tenant {config.tenant_slug}"
+            )
+            await api_client.update_bot_status(
+                config.id,
+                error_message=f"Токен уже используется другой организацией (tenant_id={existing_tenant})"
+            )
+            return
+
+        self._active_tokens[config.token] = config.tenant_id
         worker = BotWorker(config)
         self.workers[config.tenant_id] = worker
 
@@ -148,6 +163,9 @@ class BotManager:
             logger.error(f"❌ Бот для tenant {worker.config.tenant_slug} упал: {e}")
         finally:
             # Очищаем после завершения
+            token = worker.config.token
+            if self._active_tokens.get(token) == tenant_id:
+                self._active_tokens.pop(token, None)
             self.workers.pop(tenant_id, None)
             self.tasks.pop(tenant_id, None)
 
@@ -157,6 +175,11 @@ class BotManager:
             return
 
         logger.info(f"🛑 Останавливаю бота для tenant_id={tenant_id}")
+
+        # Сначала корректно останавливаем polling
+        worker = self.workers.get(tenant_id)
+        if worker:
+            await worker.stop()
 
         task = self.tasks[tenant_id]
         task.cancel()

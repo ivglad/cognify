@@ -91,13 +91,15 @@ export function LlmModelsPage() {
 
       {/* Поиск */}
       <div className="flex flex-col gap-3 sm:flex-row lg:gap-4">
-        <SearchInput
-          value={tableState.search}
-          onChange={tableState.setSearch}
-          placeholder="Поиск по названию модели..."
-          className="max-w-md"
-        />
-        <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+        <div className="flex gap-3 items-center w-full sm:max-w-md">
+          <SearchInput
+            value={tableState.search}
+            onChange={tableState.setSearch}
+            placeholder="Поиск по названию модели..."
+            className="flex-1"
+          />
+          <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+        </div>
       </div>
 
       {/* Таблица */}

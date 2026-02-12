@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/select';
 import { SearchInput, Pagination, ViewModeToggle } from '@/components/shared';
 import { useTableState, useViewMode } from '@/hooks';
-import { selectIsSuperAdmin } from '@/features/auth/authSlice';
+import { selectIsSuperAdmin, selectUser } from '@/features/auth/authSlice';
 import { useOrganizations } from '@/features/organizations/api';
 import {
   useDocuments,
@@ -30,6 +30,7 @@ import type { Document, UploadDocumentDto, UpdateDocumentDto } from './types';
 
 export function DocumentsPage() {
   const isSuperAdmin = useSelector(selectIsSuperAdmin);
+  const currentUser = useSelector(selectUser);
   const tableState = useTableState({ defaultSort: '-created_at' });
   const { viewMode, setViewMode } = useViewMode();
 
@@ -106,7 +107,7 @@ export function DocumentsPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-2xl lg:text-4xl font-bold text-white tracking-tight">Документы</h1>
-            <p className="text-slate-400 text-sm lg:text-base mt-1">База знаний для RAG-системы</p>
+            <p className="text-slate-400 text-sm lg:text-base mt-1">База знаний системы</p>
           </div>
           <div className="flex gap-3 flex-shrink-0">
             {selectedIds.length > 0 && (
@@ -128,14 +129,16 @@ export function DocumentsPage() {
 
         {/* Фильтры */}
         <div className="flex flex-col sm:flex-row gap-3 lg:gap-4 flex-wrap">
-          <SearchInput
-            value={tableState.search}
-            onChange={tableState.setSearch}
-            placeholder="Поиск по названию..."
-            className="w-full sm:max-w-md"
-          />
-          <div className="flex gap-3 flex-1 sm:flex-initial">
+          <div className="flex gap-3 items-center w-full sm:max-w-md">
+            <SearchInput
+              value={tableState.search}
+              onChange={tableState.setSearch}
+              placeholder="Поиск по названию..."
+              className="flex-1"
+            />
             <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+          </div>
+          <div className="flex gap-3 flex-1 sm:flex-initial">
 
             {/* Фильтр по организации (только для Super Admin) */}
             {isSuperAdmin && (
@@ -187,6 +190,8 @@ export function DocumentsPage() {
         isSubmitting={uploadMutation.isPending}
         roles={roles}
         organizations={organizations}
+        isSuperAdmin={isSuperAdmin}
+        userTenantId={currentUser?.tenant_id}
       />
 
       {/* Форма редактирования */}
@@ -195,6 +200,7 @@ export function DocumentsPage() {
         onOpenChange={setEditOpen}
         document={selectedDocument}
         onSubmit={handleEditSubmit}
+        onDelete={handleDelete}
         isSubmitting={updateMutation.isPending}
         roles={roles}
       />

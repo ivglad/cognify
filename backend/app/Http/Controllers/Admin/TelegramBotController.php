@@ -23,7 +23,7 @@ class TelegramBotController extends Controller
 
         // Поиск
         if ($search = $request->query('search')) {
-            $query->where('bot_username', 'like', "%{$search}%");
+            $query->where('bot_username', 'ilike', "%{$search}%");
         }
 
         // Сортировка
@@ -74,12 +74,29 @@ class TelegramBotController extends Controller
         $bot = TelegramBot::findOrFail($id);
 
         $validated = $request->validate([
-            'bot_token' => 'sometimes|nullable|string',
+            'bot_token' => "sometimes|nullable|string|unique:telegram_bots,bot_token,{$id}",
             'bot_username' => 'sometimes|nullable|string|max:255',
             'is_active' => 'sometimes|boolean',
+        ], [
+            'bot_token.unique' => 'Этот токен уже используется другой организацией. Один бот может быть привязан только к одной организации.',
         ]);
 
         $bot->update($validated);
+        $bot->load('tenant');
+
+        return response()->json([
+            'success' => true,
+            'data' => $this->formatBot($bot),
+        ]);
+    }
+
+    /**
+     * Сбросить настройки Telegram бота
+     */
+    public function reset(int $id): JsonResponse
+    {
+        $bot = TelegramBot::findOrFail($id);
+        $bot->reset();
         $bot->load('tenant');
 
         return response()->json([

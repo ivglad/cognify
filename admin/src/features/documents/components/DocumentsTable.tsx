@@ -7,13 +7,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
-import { useMediaQuery, type ViewMode } from '@/hooks';
+import type { ViewMode } from '@/hooks';
 import type { Document, RagStatus } from '../types';
+import { downloadDocument } from '../api/useDocuments';
 
 interface DocumentsTableProps {
   data: Document[];
@@ -49,24 +45,17 @@ export function DocumentsTable({
   onSelectionChange,
   viewMode,
 }: DocumentsTableProps) {
-  const isMobile = useMediaQuery('(max-width: 768px)');
   const allSelected = data.length > 0 && selectedIds.length === data.length;
   const someSelected = selectedIds.length > 0 && selectedIds.length < data.length;
 
   const handleSelectAll = (checked: boolean) => {
-    if (checked) {
-      onSelectionChange?.(data.map((doc) => doc.id));
-    } else {
-      onSelectionChange?.([]);
-    }
+    onSelectionChange?.(checked ? data.map((doc) => doc.id) : []);
   };
 
   const handleSelectOne = (id: number, checked: boolean) => {
-    if (checked) {
-      onSelectionChange?.([...selectedIds, id]);
-    } else {
-      onSelectionChange?.(selectedIds.filter((selectedId) => selectedId !== id));
-    }
+    onSelectionChange?.(
+      checked ? [...selectedIds, id] : selectedIds.filter((sid) => sid !== id)
+    );
   };
 
   const columns: Column<Document>[] = [
@@ -81,7 +70,7 @@ export function DocumentsTable({
             }
           }}
           onCheckedChange={(checked) => handleSelectAll(!!checked)}
-          onClick={(e) => e.stopPropagation()}
+          onClick={(e: React.MouseEvent) => e.stopPropagation()}
           className="border-white/20 data-[state=checked]:bg-primary-500 data-[state=checked]:border-primary-500"
         />
       ),
@@ -92,7 +81,7 @@ export function DocumentsTable({
         <Checkbox
           checked={selectedIds.includes(doc.id)}
           onCheckedChange={(checked) => handleSelectOne(doc.id, !!checked)}
-          onClick={(e) => e.stopPropagation()}
+          onClick={(e: React.MouseEvent) => e.stopPropagation()}
           className="border-white/20 data-[state=checked]:bg-primary-500 data-[state=checked]:border-primary-500"
         />
       ),
@@ -104,7 +93,7 @@ export function DocumentsTable({
       mobileTitle: true,
       render: (doc) => (
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-primary-500/20 flex items-center justify-center flex-shrink-0">
+          <div className="w-10 h-10 rounded-lg bg-primary-500/20 flex items-center justify-center shrink-0">
             <FileText className="w-5 h-5 text-primary-400" />
           </div>
           <div className="min-w-0">
@@ -126,12 +115,15 @@ export function DocumentsTable({
       header: 'Статус',
       render: (doc) => {
         const config = ragStatusConfig[doc.rag_status];
-        return (
-          <StatusBadge
-            label={config.label}
-            variant={config.variant}
-          />
-        );
+        if (['queued', 'converted', 'chunked', 'embedded', 'retrying'].includes(doc.rag_status)) {
+          return (
+            <div className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-blue-500/20 text-blue-400 text-xs font-medium">
+              <Loader2 className="w-3 h-3 animate-spin" />
+              {config.label}
+            </div>
+          );
+        }
+        return <StatusBadge label={config.label} variant={config.variant} />;
       },
     },
     {
@@ -144,11 +136,7 @@ export function DocumentsTable({
             <span className="text-slate-500 text-sm">Все</span>
           ) : (
             doc.roles.map((role) => (
-              <StatusBadge
-                key={role.id}
-                label={role.name}
-                variant="info"
-              />
+              <StatusBadge key={role.id} label={role.name} variant="info" />
             ))
           )}
         </div>
@@ -168,135 +156,143 @@ export function DocumentsTable({
     {
       key: 'actions',
       header: '',
-      className: 'w-24',
+      className: 'w-12',
       hideOnMobile: true,
       render: (doc) => (
-        <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <a
-                href={doc.file_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => e.stopPropagation()}
-                className="p-2 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
-              >
-                <Download className="w-4 h-4" />
-              </a>
-            </TooltipTrigger>
-            <TooltipContent>Скачать</TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDelete?.(doc);
-                }}
-                className="p-2 rounded-lg hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition-colors"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>Удалить</TooltipContent>
-          </Tooltip>
-        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              onClick={(e) => e.stopPropagation()}
+              className="p-2 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+            >
+              <MoreVertical className="w-4 h-4" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="glass-panel border-white/10 bg-dark-800">
+            <DropdownMenuItem
+              onClick={(e) => {
+                e.stopPropagation();
+                downloadDocument(doc.id, doc.file_name || doc.name);
+              }}
+              className="text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
+            >
+              <Download className="w-4 h-4 mr-2" />
+              Скачать
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete?.(doc);
+              }}
+              className="text-red-400 hover:text-red-300 hover:bg-red-500/10 cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4 mr-2" />
+              Удалить
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       ),
     },
   ];
 
-  // Кастомный grid-рендер с кнопкой удаления (для grid-режима и мобильных)
-  if (viewMode === 'grid' || isMobile) {
-    return (
-      <div className={isMobile ? 'space-y-3' : 'flex flex-wrap gap-4'}>
-        {isLoading ? (
-          Array.from({ length: 6 }).map((_, index) => (
+  // Grid-вид (плитки)
+  if (viewMode === 'grid') {
+    if (isLoading) {
+      return (
+        <div className="flex flex-wrap gap-4">
+          {Array.from({ length: 6 }).map((_, index) => (
             <div
               key={`skeleton-${index}`}
-              className={`glass-input rounded-xl p-4 space-y-3 ${!isMobile ? 'w-[calc(33.333%-1rem)] min-w-[280px]' : ''}`}
+              className="glass-input rounded-xl p-4 space-y-3 w-full sm:w-[calc(50%-0.5rem)] lg:w-[calc(33.333%-1rem)] min-w-[240px]"
             >
               <div className="h-5 w-2/3 bg-white/5 rounded animate-pulse" />
               <div className="h-4 w-1/2 bg-white/5 rounded animate-pulse" />
             </div>
-          ))
-        ) : data.length === 0 ? (
-          <div className="glass-input rounded-xl p-8 text-center text-slate-500 w-full">
-            Документы не найдены
-          </div>
-        ) : (
-          data.map((doc) => {
-            const statusConfig = ragStatusConfig[doc.rag_status];
-            return (
-              <div
-                key={doc.id}
-                className={`glass-input rounded-xl p-4 hover:bg-white/5 transition cursor-pointer group relative ${!isMobile ? 'w-[calc(33.333%-1rem)] min-w-[280px]' : ''}`}
-                onClick={() => onEdit?.(doc)}
-              >
-                {/* Заголовок */}
-                <div className="flex items-center gap-3 mb-3">
-                  <div className="w-10 h-10 rounded-lg bg-primary-500/20 flex items-center justify-center flex-shrink-0">
-                    <FileText className="w-5 h-5 text-primary-400" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-white font-semibold truncate">{doc.name}</div>
-                    <div className="text-slate-400 text-sm">{doc.user.name}</div>
-                  </div>
-                  {/* Кнопка действий */}
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        onClick={(e) => e.stopPropagation()}
-                        className={`p-2 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors ${isMobile ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
-                      >
-                        <MoreVertical className="w-4 h-4" />
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="glass-panel border-white/10 bg-dark-800">
-                      <DropdownMenuItem
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (doc.file_url) window.open(doc.file_url, '_blank');
-                        }}
-                        className="text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
-                      >
-                        <Download className="w-4 h-4 mr-2" />
-                        Скачать
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onDelete?.(doc);
-                        }}
-                        className="text-red-400 hover:text-red-300 hover:bg-red-500/10 cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4 mr-2" />
-                        Удалить
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+          ))}
+        </div>
+      );
+    }
+
+    if (data.length === 0) {
+      return (
+        <div className="glass-input rounded-xl p-8 text-center text-slate-500 w-full">
+          Документы не найдены
+        </div>
+      );
+    }
+
+    return (
+      <div className="flex flex-wrap gap-4">
+        {data.map((doc) => {
+          const statusConfig = ragStatusConfig[doc.rag_status];
+          return (
+            <div
+              key={doc.id}
+              className="glass-input rounded-xl p-4 hover:bg-white/5 transition cursor-pointer group w-full sm:w-[calc(50%-0.5rem)] lg:w-[calc(33.333%-1rem)] min-w-[240px]"
+              onClick={() => onEdit?.(doc)}
+            >
+              <div className="flex items-center gap-3 mb-3">
+                <div className="w-10 h-10 rounded-lg bg-primary-500/20 flex items-center justify-center shrink-0">
+                  <FileText className="w-5 h-5 text-primary-400" />
                 </div>
-                {/* Статус и дата */}
-                <div className="flex items-center gap-3">
-                  {['queued', 'converted', 'chunked', 'embedded', 'retrying'].includes(doc.rag_status) ? (
-                    <div className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-blue-500/20 text-blue-400 text-xs font-medium">
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                      {statusConfig.label}
-                    </div>
-                  ) : (
-                    <StatusBadge label={statusConfig.label} variant={statusConfig.variant} />
-                  )}
-                  <span className="text-slate-500 text-sm">
-                    {new Date(doc.created_at).toLocaleDateString('ru-RU')}
-                  </span>
+                <div className="flex-1 min-w-0">
+                  <div className="text-white font-semibold break-words">{doc.name}</div>
+                  <div className="text-slate-400 text-sm">{doc.user.name}</div>
                 </div>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      onClick={(e) => e.stopPropagation()}
+                      className="p-2 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+                    >
+                      <MoreVertical className="w-4 h-4" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="glass-panel border-white/10 bg-dark-800">
+                    <DropdownMenuItem
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        downloadDocument(doc.id, doc.file_name || doc.name);
+                      }}
+                      className="text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
+                    >
+                      <Download className="w-4 h-4 mr-2" />
+                      Скачать
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDelete?.(doc);
+                      }}
+                      className="text-red-400 hover:text-red-300 hover:bg-red-500/10 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4 mr-2" />
+                      Удалить
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
-            );
-          })
-        )}
+              <div className="flex flex-wrap items-center gap-2">
+                {['queued', 'converted', 'chunked', 'embedded', 'retrying'].includes(doc.rag_status) ? (
+                  <div className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-blue-500/20 text-blue-400 text-xs font-medium">
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    {statusConfig.label}
+                  </div>
+                ) : (
+                  <StatusBadge label={statusConfig.label} variant={statusConfig.variant} />
+                )}
+                <span className="text-slate-500 text-sm">
+                  {new Date(doc.created_at).toLocaleDateString('ru-RU')}
+                </span>
+              </div>
+            </div>
+          );
+        })}
       </div>
     );
   }
 
+  // Table-вид (таблица через DataTable)
   return (
     <DataTable
       data={data}
@@ -306,7 +302,7 @@ export function DocumentsTable({
       isLoading={isLoading}
       emptyMessage="Документы не найдены"
       onRowClick={onEdit}
-      viewMode={viewMode}
+      viewMode="table"
     />
   );
 }

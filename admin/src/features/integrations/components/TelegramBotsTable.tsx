@@ -49,16 +49,18 @@ export function TelegramBotsTable({
       className: 'text-center',
       render: (bot) =>
         bot.is_configured ? (
-          <div className="flex items-center justify-center">
-            <div className="w-6 h-6 rounded-full bg-green-500/20 flex items-center justify-center">
+          <div className="flex items-center gap-1.5">
+            <div className="w-6 h-6 rounded-full bg-green-500/20 flex items-center justify-center shrink-0">
               <Check className="w-3.5 h-3.5 text-green-400" />
             </div>
+            <span className="text-xs text-green-400">Токен</span>
           </div>
         ) : (
-          <div className="flex items-center justify-center">
-            <div className="w-6 h-6 rounded-full bg-slate-500/20 flex items-center justify-center">
+          <div className="flex items-center gap-1.5">
+            <div className="w-6 h-6 rounded-full bg-slate-500/20 flex items-center justify-center shrink-0">
               <X className="w-3.5 h-3.5 text-slate-400" />
             </div>
+            <span className="text-xs text-slate-500">Токен</span>
           </div>
         ),
     },
@@ -68,16 +70,18 @@ export function TelegramBotsTable({
       className: 'text-center',
       render: (bot) =>
         bot.is_active ? (
-          <div className="flex items-center justify-center">
-            <div className="w-6 h-6 rounded-full bg-green-500/20 flex items-center justify-center">
+          <div className="flex items-center gap-1.5">
+            <div className="w-6 h-6 rounded-full bg-green-500/20 flex items-center justify-center shrink-0">
               <Check className="w-3.5 h-3.5 text-green-400" />
             </div>
+            <span className="text-xs text-green-400">Активен</span>
           </div>
         ) : (
-          <div className="flex items-center justify-center">
-            <div className="w-6 h-6 rounded-full bg-slate-500/20 flex items-center justify-center">
+          <div className="flex items-center gap-1.5">
+            <div className="w-6 h-6 rounded-full bg-slate-500/20 flex items-center justify-center shrink-0">
               <X className="w-3.5 h-3.5 text-slate-400" />
             </div>
+            <span className="text-xs text-slate-500">Неактивен</span>
           </div>
         ),
     },

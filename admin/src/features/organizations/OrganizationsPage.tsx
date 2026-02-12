@@ -104,13 +104,15 @@ export function OrganizationsPage() {
 
         {/* Поиск */}
         <div className="flex flex-col sm:flex-row gap-3 lg:gap-4 flex-wrap">
-          <SearchInput
-            value={tableState.search}
-            onChange={tableState.setSearch}
-            placeholder="Поиск по названию или slug..."
-            className="w-full sm:max-w-md"
-          />
-          <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+          <div className="flex gap-3 items-center w-full sm:max-w-md">
+            <SearchInput
+              value={tableState.search}
+              onChange={tableState.setSearch}
+              placeholder="Поиск по названию или slug..."
+              className="flex-1"
+            />
+            <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+          </div>
         </div>
       </div>
 

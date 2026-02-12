@@ -1,6 +1,17 @@
-import { Pencil, Trash2 } from 'lucide-react';
+import { Trash2, MoreVertical, ShieldAlert } from 'lucide-react';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { DataTable, type Column } from '@/components/shared';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { useAppSelector } from '@/app/store';
 import { selectIsSuperAdmin } from '@/features/auth';
 import type { ViewMode } from '@/hooks';
@@ -31,12 +42,21 @@ export function RolesTable({
 }: RolesTableProps) {
   const isSuperAdmin = useAppSelector(selectIsSuperAdmin);
 
-  const allSelected = data.length > 0 && selectedIds.length === data.length;
-  const someSelected = selectedIds.length > 0 && selectedIds.length < data.length;
+  // Системные роли нельзя удалять никогда
+  const PROTECTED_ROLE_NAMES = ['админ', 'пользователь'];
+
+  // Роль защищена только если системная
+  const isRoleProtected = (role: Role) =>
+    PROTECTED_ROLE_NAMES.includes(role.name.toLowerCase());
+
+  const deletableRoles = data.filter((role) => !isRoleProtected(role));
+  const allSelected = deletableRoles.length > 0 && deletableRoles.every((r) => selectedIds.includes(r.id));
+  const someSelected = selectedIds.length > 0 && !allSelected;
 
   const handleSelectAll = (checked: boolean) => {
     if (checked) {
-      onSelectionChange?.(data.map((role) => role.id));
+      // Выделяем только удаляемые роли
+      onSelectionChange?.(deletableRoles.map((role) => role.id));
     } else {
       onSelectionChange?.([]);
     }
@@ -69,14 +89,18 @@ export function RolesTable({
       className: 'w-12',
       headerClassName: 'w-12',
       hideOnMobile: true,
-      render: (role) => (
-        <Checkbox
-          checked={selectedIds.includes(role.id)}
-          onCheckedChange={(checked) => handleSelectOne(role.id, !!checked)}
-          onClick={(e) => e.stopPropagation()}
-          className="border-white/20 data-[state=checked]:bg-primary-500 data-[state=checked]:border-primary-500"
-        />
-      ),
+      render: (role) => {
+        const protected_ = isRoleProtected(role);
+        return (
+          <Checkbox
+            checked={selectedIds.includes(role.id)}
+            onCheckedChange={(checked) => handleSelectOne(role.id, !!checked)}
+            onClick={(e: React.MouseEvent) => e.stopPropagation()}
+            disabled={protected_}
+            className="border-white/20 data-[state=checked]:bg-primary-500 data-[state=checked]:border-primary-500 disabled:opacity-30"
+          />
+        );
+      },
     },
     {
       key: 'name',
@@ -100,23 +124,13 @@ export function RolesTable({
         ]
       : []),
     {
-      key: 'permissions_count',
-      header: 'Разрешений',
+      key: 'users_count',
+      header: 'Пользователей',
       className: 'text-center',
       render: (role) => (
         <span className="text-slate-300 px-2 py-1 rounded bg-white/5">
-          {role.permissions_count}
+          {role.users_count}
         </span>
-      ),
-    },
-    {
-      key: 'guard_name',
-      header: 'Guard',
-      hideOnMobile: true,
-      render: (role) => (
-        <code className="text-xs text-slate-400 bg-white/5 px-2 py-1 rounded">
-          {role.guard_name}
-        </code>
       ),
     },
     {
@@ -133,30 +147,51 @@ export function RolesTable({
     {
       key: 'actions',
       header: '',
-      className: 'w-24',
+      className: 'w-12',
       hideOnMobile: true,
-      render: (role) => (
-        <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onEdit?.(role);
-            }}
-            className="p-2 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
-          >
-            <Pencil className="w-4 h-4" />
-          </button>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onDelete?.(role);
-            }}
-            className="p-2 rounded-lg hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition-colors"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-        </div>
-      ),
+      render: (role) => {
+        const protected_ = isRoleProtected(role);
+
+        if (protected_) {
+          return (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <div className="p-2 text-slate-600">
+                  <ShieldAlert className="w-4 h-4" />
+                </div>
+              </TooltipTrigger>
+              <TooltipContent side="left" collisionPadding={8}>
+                Системная роль
+              </TooltipContent>
+            </Tooltip>
+          );
+        }
+
+        return (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                onClick={(e) => e.stopPropagation()}
+                className="p-2 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+              >
+                <MoreVertical className="w-4 h-4" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="glass-panel border-white/10 bg-dark-800">
+              <DropdownMenuItem
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDelete?.(role);
+                }}
+                className="text-red-400 hover:text-red-300 hover:bg-red-500/10 cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4 mr-2" />
+                Удалить
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        );
+      },
     },
   ];
 

@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import type { Role, CreateRoleDto, UpdateRoleDto, ListParams, PaginatedResponse } from '../types';
+import type { Role, RoleUser, CreateRoleDto, UpdateRoleDto, ListParams, PaginatedResponse } from '../types';
 import { getMockRoles, getMockRole } from '../mocks';
 
 // Флаг для использования mock данных
@@ -59,6 +59,8 @@ export function useCreateRole() {
           tenant: null,
           permissions: [],
           permissions_count: dto.permissions?.length ?? 0,
+          users: [],
+          users_count: dto.users?.length ?? 0,
           created_at: new Date().toISOString(),
         } as Role;
       }
@@ -112,6 +114,25 @@ export function useDeleteRole() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['access', 'roles'] });
+    },
+  });
+}
+
+// Получить доступных пользователей для назначения роли
+export function useAvailableUsers(tenantId?: number | null) {
+  return useQuery({
+    queryKey: ['access', 'roles', 'available-users', tenantId],
+    queryFn: async () => {
+      if (USE_MOCK) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        return [] as RoleUser[];
+      }
+
+      const { data } = await api.get<{ success: boolean; data: RoleUser[] }>(
+        '/admin/access/roles/available-users',
+        { params: { tenant_id: tenantId } }
+      );
+      return data.data;
     },
   });
 }

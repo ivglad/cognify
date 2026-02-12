@@ -1,8 +1,13 @@
-import { Pencil, MessageSquare, Trash2, Check, X } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Trash2, MoreVertical, Check, X } from 'lucide-react';
 import { DataTable, type Column, StatusBadge } from '@/components/shared';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Tooltip,
   TooltipContent,
@@ -21,6 +26,7 @@ interface UsersTableProps {
   selectedIds?: number[];
   onSelectionChange?: (ids: number[]) => void;
   viewMode?: ViewMode;
+  currentUserId?: number;
 }
 
 export function UsersTable({
@@ -33,15 +39,16 @@ export function UsersTable({
   selectedIds = [],
   onSelectionChange,
   viewMode,
+  currentUserId,
 }: UsersTableProps) {
-  const navigate = useNavigate();
 
   const allSelected = data.length > 0 && selectedIds.length === data.length;
   const someSelected = selectedIds.length > 0 && selectedIds.length < data.length;
 
   const handleSelectAll = (checked: boolean) => {
     if (checked) {
-      onSelectionChange?.(data.map((user) => user.id));
+      // Исключаем текущего пользователя из выделения
+      onSelectionChange?.(data.filter((user) => user.id !== currentUserId).map((user) => user.id));
     } else {
       onSelectionChange?.([]);
     }
@@ -79,8 +86,9 @@ export function UsersTable({
         <Checkbox
           checked={selectedIds.includes(user.id)}
           onCheckedChange={(checked) => handleSelectOne(user.id, !!checked)}
-          onClick={(e) => e.stopPropagation()}
-          className="border-white/20 data-[state=checked]:bg-primary-500 data-[state=checked]:border-primary-500"
+          onClick={(e: React.MouseEvent) => e.stopPropagation()}
+          disabled={user.id === currentUserId}
+          className="border-white/20 data-[state=checked]:bg-primary-500 data-[state=checked]:border-primary-500 disabled:opacity-30"
         />
       ),
     },
@@ -156,20 +164,6 @@ export function UsersTable({
       ),
     },
     {
-      key: 'email_verified_at',
-      header: 'Верифицирован',
-      hideOnMobile: true,
-      render: (user) => (
-        user.email_verified_at ? (
-          <span className="text-green-400 text-sm">
-            {new Date(user.email_verified_at).toLocaleDateString('ru-RU')}
-          </span>
-        ) : (
-          <span className="text-slate-500 text-sm">Нет</span>
-        )
-      ),
-    },
-    {
       key: 'created_at',
       header: 'Создан',
       sortable: true,
@@ -183,56 +177,36 @@ export function UsersTable({
     {
       key: 'actions',
       header: '',
-      className: 'w-32',
+      className: 'w-12',
       hideOnMobile: true,
-      render: (user) => (
-        <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-          <Tooltip>
-            <TooltipTrigger asChild>
+      render: (user) => {
+        if (user.id === currentUserId) return null;
+
+        return (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
               <button
+                onClick={(e) => e.stopPropagation()}
+                className="p-2 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+              >
+                <MoreVertical className="w-4 h-4" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="glass-panel border-white/10 bg-dark-800">
+              <DropdownMenuItem
                 onClick={(e) => {
                   e.stopPropagation();
-                  onEdit?.(user);
+                  onDelete?.(user);
                 }}
-                className="p-2 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition"
+                className="text-red-400 hover:text-red-300 hover:bg-red-500/10 cursor-pointer"
               >
-                <Pencil className="w-4 h-4" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>Редактировать</TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  navigate(`/chat-history?user_id=${user.id}`);
-                }}
-                className="p-2 rounded-lg hover:bg-white/10 text-slate-400 hover:text-primary-400 transition"
-              >
-                <MessageSquare className="w-4 h-4" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>История чата</TooltipContent>
-          </Tooltip>
-          {!user.is_super_admin && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onDelete?.(user);
-                  }}
-                  className="p-2 rounded-lg hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent>Удалить</TooltipContent>
-            </Tooltip>
-          )}
-        </div>
-      ),
+                <Trash2 className="w-4 h-4 mr-2" />
+                Удалить
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        );
+      },
     },
   ];
 

@@ -71,3 +71,19 @@ export function useUpdateTelegramBot() {
     },
   });
 }
+
+export function useResetTelegramBot() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (id: number) => {
+      const { data } = await api.post<{ success: boolean; data: TelegramBot }>(
+        `/admin/integrations/telegram/${id}/reset`
+      );
+      return data.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['integrations', 'telegram'] });
+    },
+  });
+}

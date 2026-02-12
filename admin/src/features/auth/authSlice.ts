@@ -5,6 +5,7 @@ export interface User {
     name: string;
     email: string;
     tenant_id: number | null;
+    tenant: { id: number; name: string } | null;
     is_super_admin: boolean;
     is_approved: boolean;
     roles: { id: number; name: string }[];
@@ -61,3 +62,4 @@ export const selectIsAuthenticated = (state: { auth: AuthState }) => state.auth.
 export const selectIsLoading = (state: { auth: AuthState }) => state.auth.isLoading;
 export const selectIsSuperAdmin = (state: { auth: AuthState }) => state.auth.user?.is_super_admin ?? false;
 export const selectSelectedTenantId = (state: { auth: AuthState }) => state.auth.selectedTenantId;
+export const selectTenantName = (state: { auth: AuthState }) => state.auth.user?.tenant?.name ?? null;

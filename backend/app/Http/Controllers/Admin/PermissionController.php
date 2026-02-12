@@ -23,7 +23,7 @@ class PermissionController extends Controller
 
         // Поиск
         if ($search = $request->query('search')) {
-            $query->where('name', 'like', "%{$search}%");
+            $query->where('name', 'ilike', "%{$search}%");
         }
 
         // Сортировка

@@ -27,6 +27,7 @@ export interface User {
   tenant_id: number | null;
   tenant?: Tenant | null;
   is_super_admin: boolean;
+  is_org_admin: boolean;
   is_approved: boolean;
   telegram_id: string | null;
   telegram_data: TelegramData | null;

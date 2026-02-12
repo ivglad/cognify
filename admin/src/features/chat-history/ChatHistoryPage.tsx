@@ -88,7 +88,7 @@ export function ChatHistoryPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-2xl lg:text-4xl font-bold text-white tracking-tight">История чатов</h1>
-            <p className="text-slate-400 text-sm lg:text-base mt-1">Просмотр диалогов пользователей с AI</p>
+            <p className="text-slate-400 text-sm lg:text-base mt-1">Просмотр диалогов пользователей</p>
           </div>
           <div className="flex gap-3 flex-shrink-0">
             {selectedIds.length > 0 && (
@@ -106,14 +106,16 @@ export function ChatHistoryPage() {
 
         {/* Фильтры */}
         <div className="flex flex-col sm:flex-row gap-3 lg:gap-4 flex-wrap">
-          <SearchInput
-            value={tableState.search}
-            onChange={tableState.setSearch}
-            placeholder="Поиск по имени или теме..."
-            className="w-full sm:max-w-md"
-          />
-          <div className="flex gap-3 flex-1 sm:flex-initial">
+          <div className="flex gap-3 items-center w-full sm:max-w-md">
+            <SearchInput
+              value={tableState.search}
+              onChange={tableState.setSearch}
+              placeholder="Поиск по имени или теме..."
+              className="flex-1"
+            />
             <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+          </div>
+          <div className="flex gap-3 flex-1 sm:flex-initial">
 
             {/* Фильтр по организации (только для Super Admin) */}
             {isSuperAdmin && (

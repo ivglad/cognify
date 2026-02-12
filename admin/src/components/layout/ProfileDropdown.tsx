@@ -6,7 +6,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ChevronDown, LogOut, User as UserIcon, Settings } from 'lucide-react';
+import { ChevronDown, LogOut } from 'lucide-react';
 import { useCurrentUser, useLogout } from '@/features/auth';
 
 export function ProfileDropdown() {
@@ -34,15 +34,6 @@ export function ProfileDropdown() {
                         <p className="text-xs leading-none text-slate-400 truncate">{user?.email}</p>
                     </div>
                 </DropdownMenuLabel>
-                <DropdownMenuSeparator className="bg-white/10" />
-                <DropdownMenuItem className="focus:bg-white/10 focus:text-white cursor-pointer rounded-lg">
-                    <UserIcon className="mr-2 h-4 w-4" />
-                    <span>Профиль</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem className="focus:bg-white/10 focus:text-white cursor-pointer rounded-lg">
-                    <Settings className="mr-2 h-4 w-4" />
-                    <span>Настройки</span>
-                </DropdownMenuItem>
                 <DropdownMenuSeparator className="bg-white/10" />
                 <DropdownMenuItem
                     onClick={() => logout.mutate()}

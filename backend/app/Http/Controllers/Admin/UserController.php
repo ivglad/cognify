@@ -18,16 +18,19 @@ class UserController extends Controller
     {
         $query = User::query()->with(['tenant', 'roles']);
 
-        // Фильтр по tenant_id
-        if ($tenantId = $request->query('tenant_id')) {
+        // Изоляция данных по организации
+        $currentUser = $request->user();
+        if (!$currentUser->is_super_admin) {
+            $query->where('tenant_id', $currentUser->tenant_id);
+        } elseif ($tenantId = $request->query('tenant_id')) {
             $query->where('tenant_id', $tenantId);
         }
 
         // Поиск
         if ($search = $request->query('search')) {
             $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('email', 'like', "%{$search}%");
+                $q->where('name', 'ilike', "%{$search}%")
+                  ->orWhere('email', 'ilike', "%{$search}%");
             });
         }
 
@@ -63,9 +66,15 @@ class UserController extends Controller
     /**
      * Получить пользователя по ID
      */
-    public function show(int $id): JsonResponse
+    public function show(Request $request, int $id): JsonResponse
     {
         $user = User::with(['tenant', 'roles'])->findOrFail($id);
+
+        // Изоляция данных по организации
+        $currentUser = $request->user();
+        if (!$currentUser->is_super_admin && $user->tenant_id !== $currentUser->tenant_id) {
+            abort(403, 'Нет доступа');
+        }
 
         return response()->json([
             'success' => true,
@@ -78,6 +87,8 @@ class UserController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
+        $currentUser = $request->user();
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email',
@@ -89,13 +100,18 @@ class UserController extends Controller
             'is_super_admin' => 'boolean',
         ]);
 
+        // Не-SuperAdmin создаёт пользователей только в своей организации
+        $tenantId = $currentUser->is_super_admin
+            ? ($validated['tenant_id'] ?? null)
+            : $currentUser->tenant_id;
+
         $user = User::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
             'password' => Hash::make($validated['password']),
-            'tenant_id' => $validated['tenant_id'] ?? null,
+            'tenant_id' => $tenantId,
             'is_approved' => $validated['is_approved'] ?? false,
-            'is_super_admin' => $validated['is_super_admin'] ?? false,
+            'is_super_admin' => $currentUser->is_super_admin ? ($validated['is_super_admin'] ?? false) : false,
         ]);
 
         if (!empty($validated['roles'])) {
@@ -116,6 +132,12 @@ class UserController extends Controller
     public function update(Request $request, int $id): JsonResponse
     {
         $user = User::findOrFail($id);
+
+        // Изоляция данных по организации
+        $currentUser = $request->user();
+        if (!$currentUser->is_super_admin && $user->tenant_id !== $currentUser->tenant_id) {
+            abort(403, 'Нет доступа');
+        }
 
         $validated = $request->validate([
             'name' => 'sometimes|required|string|max:255',
@@ -151,9 +173,16 @@ class UserController extends Controller
     /**
      * Удалить пользователя
      */
-    public function destroy(int $id): JsonResponse
+    public function destroy(Request $request, int $id): JsonResponse
     {
         $user = User::findOrFail($id);
+
+        // Изоляция данных по организации
+        $currentUser = $request->user();
+        if (!$currentUser->is_super_admin && $user->tenant_id !== $currentUser->tenant_id) {
+            abort(403, 'Нет доступа');
+        }
+
         $user->delete();
 
         return response()->json([
@@ -168,9 +197,15 @@ class UserController extends Controller
     public function roles(Request $request): JsonResponse
     {
         $query = Role::query();
+        $currentUser = $request->user();
 
-        // Фильтр по tenant_id (если роли привязаны к tenant)
-        if ($tenantId = $request->query('tenant_id')) {
+        // Изоляция ролей по организации
+        if (!$currentUser->is_super_admin) {
+            $query->where(function ($q) use ($currentUser) {
+                $q->where('tenant_id', $currentUser->tenant_id)
+                  ->orWhereNull('tenant_id');
+            });
+        } elseif ($tenantId = $request->query('tenant_id')) {
             $query->where(function ($q) use ($tenantId) {
                 $q->where('tenant_id', $tenantId)
                   ->orWhereNull('tenant_id');
@@ -190,6 +225,19 @@ class UserController extends Controller
      */
     private function formatUser(User $user): array
     {
+        // Проверяем, является ли пользователь администратором организации
+        $isOrgAdmin = false;
+        if ($user->tenant_id) {
+            $permissionRegistrar = app(\Spatie\Permission\PermissionRegistrar::class);
+            $previousTeamId = $permissionRegistrar->getPermissionsTeamId();
+            try {
+                $permissionRegistrar->setPermissionsTeamId($user->tenant_id);
+                $isOrgAdmin = $user->hasRole('админ');
+            } finally {
+                $permissionRegistrar->setPermissionsTeamId($previousTeamId);
+            }
+        }
+
         return [
             'id' => $user->id,
             'name' => $user->name,
@@ -201,6 +249,7 @@ class UserController extends Controller
                 'slug' => $user->tenant->slug,
             ] : null,
             'is_super_admin' => $user->is_super_admin ?? false,
+            'is_org_admin' => $isOrgAdmin,
             'is_approved' => $user->is_approved ?? false,
             'telegram_id' => $user->telegram_id,
             'telegram_data' => $user->telegram_data,

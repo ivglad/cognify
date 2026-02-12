@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/select';
 import { SearchInput, Pagination, ViewModeToggle } from '@/components/shared';
 import { useTableState, useViewMode } from '@/hooks';
-import { selectIsSuperAdmin } from '@/features/auth/authSlice';
+import { selectIsSuperAdmin, selectUser } from '@/features/auth/authSlice';
 import {
   useUsers,
   useAvailableRoles,
@@ -30,6 +30,7 @@ import type { User, CreateUserDto } from './types';
 
 export function UsersPage() {
   const isSuperAdmin = useSelector(selectIsSuperAdmin);
+  const currentUser = useSelector(selectUser);
   const tableState = useTableState({ defaultSort: '-created_at' });
   const { viewMode, setViewMode } = useViewMode();
 
@@ -128,14 +129,16 @@ export function UsersPage() {
 
         {/* Фильтры */}
         <div className="flex flex-col sm:flex-row gap-3 lg:gap-4 flex-wrap">
-          <SearchInput
-            value={tableState.search}
-            onChange={tableState.setSearch}
-            placeholder="Поиск по имени или email..."
-            className="w-full sm:max-w-md"
-          />
-          <div className="flex gap-3 flex-1 sm:flex-initial">
+          <div className="flex gap-3 items-center w-full sm:max-w-md">
+            <SearchInput
+              value={tableState.search}
+              onChange={tableState.setSearch}
+              placeholder="Поиск по имени или email..."
+              className="flex-1"
+            />
             <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+          </div>
+          <div className="flex gap-3 flex-1 sm:flex-initial">
 
             {/* Фильтр по организации (только для Super Admin) */}
             {isSuperAdmin && (
@@ -168,6 +171,7 @@ export function UsersPage() {
         selectedIds={selectedIds}
         onSelectionChange={setSelectedIds}
         viewMode={viewMode}
+        currentUserId={currentUser?.id}
       />
 
       {/* Пагинация */}
@@ -185,9 +189,11 @@ export function UsersPage() {
         onOpenChange={setFormOpen}
         user={selectedUser}
         onSubmit={handleSubmit}
+        onDelete={handleDelete}
         isSubmitting={createMutation.isPending || updateMutation.isPending}
         roles={roles}
         tenants={tenants}
+        currentUserId={currentUser?.id}
       />
 
       {/* Диалог подтверждения удаления */}

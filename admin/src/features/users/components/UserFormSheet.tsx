@@ -16,7 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Loader2, X } from 'lucide-react';
+import { Loader2, X, Trash2 } from 'lucide-react';
 import { useSelector } from 'react-redux';
 import { selectIsSuperAdmin } from '@/features/auth/authSlice';
 import { RolesSelect } from './RolesSelect';
@@ -27,9 +27,11 @@ interface UserFormSheetProps {
   onOpenChange: (open: boolean) => void;
   user?: User | null;
   onSubmit: (data: CreateUserDto) => void;
+  onDelete?: (user: User) => void;
   isSubmitting?: boolean;
   roles: Role[];
   tenants: Tenant[];
+  currentUserId?: number;
 }
 
 export function UserFormSheet({
@@ -37,9 +39,11 @@ export function UserFormSheet({
   onOpenChange,
   user,
   onSubmit,
+  onDelete,
   isSubmitting,
   roles,
   tenants,
+  currentUserId,
 }: UserFormSheetProps) {
   const isSuperAdmin = useSelector(selectIsSuperAdmin);
 
@@ -52,6 +56,11 @@ export function UserFormSheet({
   const [isSuperAdminUser, setIsSuperAdminUser] = useState(false);
 
   const isEditing = !!user;
+
+  // Нельзя снять одобрение у себя и у админа организации
+  const isCurrentUser = user?.id === currentUserId;
+  const isOrgAdmin = user?.is_org_admin ?? false;
+  const approvalLocked = isCurrentUser || isOrgAdmin;
 
   // Заполнение формы при редактировании
   useEffect(() => {
@@ -88,7 +97,7 @@ export function UserFormSheet({
       password,
       tenant_id: tenantId ? parseInt(tenantId, 10) : undefined,
       roles: selectedRoles,
-      is_approved: isApproved,
+      is_approved: approvalLocked || isApproved,
     };
 
     if (isSuperAdmin) {
@@ -211,8 +220,9 @@ export function UserFormSheet({
             </div>
             <Switch
               id="is_approved"
-              checked={isApproved}
+              checked={approvalLocked || isApproved}
               onCheckedChange={setIsApproved}
+              disabled={approvalLocked}
             />
           </div>
 
@@ -237,6 +247,19 @@ export function UserFormSheet({
 
           {/* Кнопки */}
           <div className="flex gap-3 pt-4">
+            {isEditing && user && onDelete && user.id !== currentUserId && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  onDelete(user);
+                  onOpenChange(false);
+                }}
+                className="border-red-500/30 text-red-400 hover:bg-red-500/20"
+              >
+                <Trash2 className="w-4 h-4" />
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"

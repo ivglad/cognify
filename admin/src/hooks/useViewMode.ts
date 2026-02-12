@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useMediaQuery } from './useMediaQuery';
 
 export type ViewMode = 'table' | 'grid';
 
@@ -9,10 +8,8 @@ const DEFAULT_VIEW_MODE: ViewMode = 'table';
 /**
  * Хук для управления режимом отображения данных (таблица/сетка).
  * - Сохраняет выбор в localStorage
- * - На мобильных устройствах всегда возвращает 'grid'
  */
 export function useViewMode() {
-  const isMobile = useMediaQuery('(max-width: 768px)');
 
   const [viewMode, setViewModeState] = useState<ViewMode>(() => {
     if (typeof window === 'undefined') return DEFAULT_VIEW_MODE;
@@ -33,13 +30,9 @@ export function useViewMode() {
     setViewModeState((prev) => (prev === 'table' ? 'grid' : 'table'));
   }, []);
 
-  // На мобильных всегда grid
-  const effectiveViewMode: ViewMode = isMobile ? 'grid' : viewMode;
-
   return {
-    viewMode: effectiveViewMode,
+    viewMode,
     setViewMode,
     toggleViewMode,
-    isMobile,
   };
 }

@@ -39,14 +39,9 @@ export function getMockMessagesChart(period: string): ChartData {
         color: 'success',
       },
       {
-        label: 'Голос',
+        label: '\u0413\u043e\u043b\u043e\u0441',
         data: generateRandomData(days, 5, 25),
         color: 'info',
-      },
-      {
-        label: 'RAG',
-        data: generateRandomData(days, 10, 50),
-        color: 'warning',
       },
     ],
   };

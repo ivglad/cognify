@@ -8,8 +8,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { X } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { X, Trash2 } from 'lucide-react';
+import { RolesSelect } from '@/features/users/components/RolesSelect';
 import type { Document, UpdateDocumentDto, Role } from '../types';
 
 interface DocumentFormSheetProps {
@@ -17,6 +17,7 @@ interface DocumentFormSheetProps {
   onOpenChange: (open: boolean) => void;
   document: Document | null;
   onSubmit: (data: UpdateDocumentDto) => Promise<void>;
+  onDelete?: (doc: Document) => void;
   isSubmitting?: boolean;
   roles?: Role[];
 }
@@ -26,6 +27,7 @@ export function DocumentFormSheet({
   onOpenChange,
   document,
   onSubmit,
+  onDelete,
   isSubmitting = false,
   roles = [],
 }: DocumentFormSheetProps) {
@@ -41,14 +43,6 @@ export function DocumentFormSheet({
       setSelectedRoles([]);
     }
   }, [document]);
-
-  const handleRoleToggle = (roleId: number) => {
-    setSelectedRoles((prev) =>
-      prev.includes(roleId)
-        ? prev.filter((id) => id !== roleId)
-        : [...prev, roleId]
-    );
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -94,37 +88,21 @@ export function DocumentFormSheet({
           </div>
 
           {/* Роли доступа */}
-          {roles.length > 0 && (
-            <div className="space-y-2">
-              <Label className="text-slate-300">Ограничить доступ по ролям</Label>
-              <div className="flex flex-wrap gap-2">
-                {roles.map((role) => (
-                  <button
-                    key={role.id}
-                    type="button"
-                    onClick={() => handleRoleToggle(role.id)}
-                    className={cn(
-                      'px-3 py-1.5 rounded-lg text-sm font-medium transition-colors',
-                      selectedRoles.includes(role.id)
-                        ? 'bg-primary-500 text-white'
-                        : 'bg-white/10 text-slate-300 hover:bg-white/20'
-                    )}
-                  >
-                    {role.name}
-                  </button>
-                ))}
-              </div>
-              <p className="text-slate-500 text-xs">
-                Если не выбрано — документ доступен всем
-              </p>
-            </div>
-          )}
+          <div className="space-y-2">
+            <Label className="text-slate-300">Роли</Label>
+            <RolesSelect
+              roles={roles}
+              selectedIds={selectedRoles}
+              onChange={setSelectedRoles}
+              placeholder="Выберите роли..."
+            />
+          </div>
 
           {/* Информация о статусе */}
           {document && (
             <div className="p-4 rounded-xl bg-white/5 space-y-2">
               <div className="flex justify-between text-sm">
-                <span className="text-slate-400">Статус RAG:</span>
+                <span className="text-slate-400">Статус обработки:</span>
                 <span className="text-white">{document.rag_status}</span>
               </div>
               <div className="flex justify-between text-sm">
@@ -139,7 +117,7 @@ export function DocumentFormSheet({
               </div>
               {document.rag_indexed_at && (
                 <div className="flex justify-between text-sm">
-                  <span className="text-slate-400">Индексирован:</span>
+                  <span className="text-slate-400">Обработан:</span>
                   <span className="text-white">
                     {new Date(document.rag_indexed_at).toLocaleDateString('ru-RU')}
                   </span>
@@ -155,6 +133,19 @@ export function DocumentFormSheet({
 
           {/* Кнопки */}
           <div className="flex gap-3 pt-4">
+            {document && onDelete && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  onDelete(document);
+                  onOpenChange(false);
+                }}
+                className="border-red-500/30 text-red-400 hover:bg-red-500/20"
+              >
+                <Trash2 className="w-4 h-4" />
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"

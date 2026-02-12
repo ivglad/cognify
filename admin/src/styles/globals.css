@@ -77,6 +77,10 @@
   --font-sans: 'Montserrat', sans-serif;
 }
 
+html {
+  font-size: 14px;
+}
+
 /* Global styles */
 body {
   background-color: var(--color-dark-900);
@@ -112,6 +116,7 @@ thead {
   animation: fade-in-no-border 0.2s ease-out forwards;
   opacity: 0;
   visibility: hidden;
+  border-color: transparent !important;
 }
 
 /* Скрываем border во время fade-in анимации */
@@ -119,11 +124,17 @@ thead {
   from {
     opacity: 0;
     visibility: hidden;
+    border-color: transparent !important;
+  }
+
+  50% {
+    border-color: transparent !important;
   }
 
   to {
     opacity: 1;
     visibility: visible;
+    border-color: rgba(255, 255, 255, 0.1) !important;
   }
 }
 
@@ -145,20 +156,12 @@ thead {
 }
 
 /* Liquid Glass Panels */
-/* Liquid Glass Panels - Optimized for Mobile */
 .glass-panel {
-  background: rgba(20, 20, 22, 0.55);
-  /* More opaque on mobile for performance */
+  background: rgba(38, 38, 38, 0.4);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
-}
-
-@media (min-width: 768px) {
-  .glass-panel {
-    background: rgba(38, 38, 38, 0.4);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-  }
 }
 
 .glass-input {
@@ -201,7 +204,8 @@ thead {
 
 /* Scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {

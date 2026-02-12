@@ -29,6 +29,7 @@ Route::apiResource('users', UserController::class);
 Route::get('roles', [UserController::class, 'roles']);
 
 // Documents
+Route::get('documents/{id}/download', [DocumentController::class, 'download']);
 Route::apiResource('documents', DocumentController::class);
 
 // Chats (Chat History)
@@ -38,6 +39,7 @@ Route::apiResource('chats', ChatController::class)->only(['index', 'show', 'dest
 // Integrations
 Route::prefix('integrations')->group(function () {
     Route::apiResource('telegram', TelegramBotController::class)->only(['index', 'show', 'update']);
+    Route::post('telegram/{id}/reset', [TelegramBotController::class, 'reset']);
     Route::get('llm/available-models', [LlmProfileController::class, 'availableModels']);
     Route::get('llm/system-settings', [LlmProfileController::class, 'getSystemSettings']);
     Route::post('llm/system-settings', [LlmProfileController::class, 'updateSystemSettings']);
@@ -46,6 +48,7 @@ Route::prefix('integrations')->group(function () {
 
 // Access Control
 Route::prefix('access')->group(function () {
+    Route::get('roles/available-users', [RoleController::class, 'availableUsers']);
     Route::apiResource('roles', RoleController::class);
     Route::apiResource('permissions', PermissionController::class);
 });

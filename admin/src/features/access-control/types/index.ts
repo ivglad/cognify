@@ -1,3 +1,10 @@
+// Пользователь роли (краткая модель)
+export interface RoleUser {
+  id: number;
+  name: string;
+  email: string;
+}
+
 // Role
 export interface Role {
   id: number;
@@ -7,6 +14,8 @@ export interface Role {
   tenant?: { id: number; name: string } | null;
   permissions: Permission[];
   permissions_count: number;
+  users: RoleUser[];
+  users_count: number;
   created_at: string;
 }
 
@@ -15,6 +24,7 @@ export interface CreateRoleDto {
   guard_name?: string;
   tenant_id?: number | null;
   permissions?: number[];
+  users?: number[];
 }
 
 export interface UpdateRoleDto extends Partial<CreateRoleDto> {}
@@ -28,14 +38,6 @@ export interface Permission {
   tenant?: { id: number; name: string } | null;
   created_at: string;
 }
-
-export interface CreatePermissionDto {
-  name: string;
-  guard_name?: string;
-  tenant_id?: number | null;
-}
-
-export interface UpdatePermissionDto extends Partial<CreatePermissionDto> {}
 
 // Общие типы
 export interface ListParams {

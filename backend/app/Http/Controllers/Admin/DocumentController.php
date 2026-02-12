@@ -16,14 +16,17 @@ class DocumentController extends Controller
     {
         $query = Document::query()->with(['user', 'roles', 'permissions']);
 
-        // Фильтр по tenant_id
-        if ($tenantId = $request->query('tenant_id')) {
+        // Изоляция данных по организации
+        $currentUser = $request->user();
+        if (!$currentUser->is_super_admin) {
+            $query->where('tenant_id', $currentUser->tenant_id);
+        } elseif ($tenantId = $request->query('tenant_id')) {
             $query->where('tenant_id', $tenantId);
         }
 
         // Поиск
         if ($search = $request->query('search')) {
-            $query->where('name', 'like', "%{$search}%");
+            $query->where('name', 'ilike', "%{$search}%");
         }
 
         // Сортировка
@@ -107,9 +110,15 @@ class DocumentController extends Controller
     /**
      * Получить документ по ID
      */
-    public function show(int $id): JsonResponse
+    public function show(Request $request, int $id): JsonResponse
     {
         $document = Document::with(['user', 'roles', 'permissions'])->findOrFail($id);
+
+        // Изоляция данных по организации
+        $currentUser = $request->user();
+        if (!$currentUser->is_super_admin && $document->tenant_id !== $currentUser->tenant_id) {
+            abort(403, 'Нет доступа');
+        }
 
         return response()->json([
             'success' => true,
@@ -123,6 +132,12 @@ class DocumentController extends Controller
     public function update(Request $request, int $id): JsonResponse
     {
         $document = Document::findOrFail($id);
+
+        // Изоляция данных по организации
+        $currentUser = $request->user();
+        if (!$currentUser->is_super_admin && $document->tenant_id !== $currentUser->tenant_id) {
+            abort(403, 'Нет доступа');
+        }
 
         $validated = $request->validate([
             'name' => 'sometimes|required|string|max:255',
@@ -161,15 +176,42 @@ class DocumentController extends Controller
     /**
      * Удалить документ
      */
-    public function destroy(int $id): JsonResponse
+    public function destroy(Request $request, int $id): JsonResponse
     {
         $document = Document::findOrFail($id);
+
+        // Изоляция данных по организации
+        $currentUser = $request->user();
+        if (!$currentUser->is_super_admin && $document->tenant_id !== $currentUser->tenant_id) {
+            abort(403, 'Нет доступа');
+        }
+
         $document->delete();
 
         return response()->json([
             'success' => true,
             'message' => 'Документ удалён',
         ]);
+    }
+
+    /**
+     * Скачать файл документа
+     */
+    public function download(Request $request, int $id)
+    {
+        $document = Document::findOrFail($id);
+
+        $currentUser = $request->user();
+        if (!$currentUser->is_super_admin && $document->tenant_id !== $currentUser->tenant_id) {
+            abort(403, 'Нет доступа');
+        }
+
+        $media = $document->getFirstMedia('documents');
+        if (!$media) {
+            abort(404, 'Файл не найден');
+        }
+
+        return $media->toResponse($request);
     }
 
     /**
@@ -196,6 +238,7 @@ class DocumentController extends Controller
             'rag_indexed_at' => $document->rag_indexed_at?->toISOString(),
             'roles' => $document->roles->map(fn($r) => ['id' => $r->id, 'name' => $r->name]),
             'permissions' => $document->permissions->map(fn($p) => ['id' => $p->id, 'name' => $p->name]),
+            'file_name' => $media?->file_name ?? null,
             'file_url' => $media?->getUrl() ?? null,
             'created_at' => $document->created_at?->toISOString(),
         ];

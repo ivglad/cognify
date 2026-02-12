@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Upload, X, FileText } from 'lucide-react';
 import {
   Sheet,
@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
+import { RolesSelect } from '@/features/users/components/RolesSelect';
 import type { UploadDocumentDto, Role } from '../types';
 
 // Тип организации
@@ -32,6 +33,8 @@ interface UploadDocumentSheetProps {
   isSubmitting?: boolean;
   roles?: Role[];
   organizations?: Organization[];
+  isSuperAdmin?: boolean;
+  userTenantId?: number | null;
 }
 
 // Поддерживаемые форматы
@@ -45,12 +48,24 @@ export function UploadDocumentSheet({
   isSubmitting = false,
   roles = [],
   organizations = [],
+  isSuperAdmin = false,
+  userTenantId,
 }: UploadDocumentSheetProps) {
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState('');
-  const [tenantId, setTenantId] = useState<string>('');
+  // Для не-супер-админа подставляем организацию автоматически
+  const [tenantId, setTenantId] = useState<string>(
+    !isSuperAdmin && userTenantId ? userTenantId.toString() : ''
+  );
   const [selectedRoles, setSelectedRoles] = useState<number[]>([]);
   const [dragActive, setDragActive] = useState(false);
+
+  // Синхронизация tenantId при получении данных пользователя
+  useEffect(() => {
+    if (!isSuperAdmin && userTenantId) {
+      setTenantId(userTenantId.toString());
+    }
+  }, [isSuperAdmin, userTenantId]);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -105,14 +120,6 @@ export function UploadDocumentSheet({
         setName(selectedFile.name.replace(/\.[^/.]+$/, ''));
       }
     }
-  };
-
-  const handleRoleToggle = (roleId: number) => {
-    setSelectedRoles((prev) =>
-      prev.includes(roleId)
-        ? prev.filter((id) => id !== roleId)
-        : [...prev, roleId]
-    );
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -248,8 +255,8 @@ export function UploadDocumentSheet({
           {organizations.length > 0 && (
             <div className="space-y-2">
               <Label className="text-slate-300">Организация</Label>
-              <Select value={tenantId} onValueChange={setTenantId}>
-                <SelectTrigger className="glass-input border-white/10 text-white">
+              <Select value={tenantId} onValueChange={setTenantId} disabled={!isSuperAdmin}>
+                <SelectTrigger className={cn('glass-input border-white/10 text-white', !isSuperAdmin && 'opacity-60 cursor-not-allowed')}>
                   <SelectValue placeholder="Выберите организацию" />
                 </SelectTrigger>
                 <SelectContent className="glass-panel border-white/10 bg-dark-800">
@@ -261,37 +268,23 @@ export function UploadDocumentSheet({
                 </SelectContent>
               </Select>
               <p className="text-slate-500 text-xs">
-                К какой организации привязать документ
+                {isSuperAdmin
+                  ? 'К какой организации привязать документ'
+                  : 'Документ будет привязан к вашей организации'}
               </p>
             </div>
           )}
 
           {/* Роли доступа */}
-          {roles.length > 0 && (
-            <div className="space-y-2">
-              <Label className="text-slate-300">Ограничить доступ по ролям</Label>
-              <div className="flex flex-wrap gap-2">
-                {roles.map((role) => (
-                  <button
-                    key={role.id}
-                    type="button"
-                    onClick={() => handleRoleToggle(role.id)}
-                    className={cn(
-                      'px-3 py-1.5 rounded-lg text-sm font-medium transition-colors',
-                      selectedRoles.includes(role.id)
-                        ? 'bg-primary-500 text-white'
-                        : 'bg-white/10 text-slate-300 hover:bg-white/20'
-                    )}
-                  >
-                    {role.name}
-                  </button>
-                ))}
-              </div>
-              <p className="text-slate-500 text-xs">
-                Если не выбрано — документ доступен всем
-              </p>
-            </div>
-          )}
+          <div className="space-y-2">
+            <Label className="text-slate-300">Роли</Label>
+            <RolesSelect
+              roles={roles}
+              selectedIds={selectedRoles}
+              onChange={setSelectedRoles}
+              placeholder="Выберите роли..."
+            />
+          </div>
 
           {/* Кнопки */}
           <div className="flex gap-3 pt-4">

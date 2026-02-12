@@ -15,6 +15,7 @@ interface BulkDeleteDialogProps {
   onOpenChange: (open: boolean) => void;
   count: number;
   itemType: string;
+  description?: string;
   onConfirm: () => void;
   isDeleting?: boolean;
 }
@@ -24,6 +25,7 @@ export function BulkDeleteDialog({
   onOpenChange,
   count,
   itemType,
+  description,
   onConfirm,
   isDeleting,
 }: BulkDeleteDialogProps) {
@@ -37,6 +39,12 @@ export function BulkDeleteDialog({
           <AlertDialogDescription className="text-slate-400">
             Вы уверены, что хотите удалить{' '}
             <span className="font-medium text-white">{count}</span> {itemType}?
+            {description && (
+              <>
+                <br />
+                <span className="text-amber-400">{description}</span>
+              </>
+            )}
             <br />
             <span className="text-red-400">Это действие необратимо.</span>
           </AlertDialogDescription>

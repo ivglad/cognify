@@ -50,7 +50,7 @@ export function RolesSelect({
           aria-expanded={open}
           disabled={disabled}
           className={cn(
-            'w-full justify-between glass-input border-white/10 text-white hover:bg-white/5',
+            'w-full justify-between glass-input border-white/10 text-white hover:bg-white/5 h-auto min-h-10',
             !selectedIds.length && 'text-slate-500'
           )}
         >
@@ -75,7 +75,7 @@ export function RolesSelect({
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-full p-0 glass-panel border-white/10">
+      <PopoverContent className="p-0 glass-panel border-white/10" align="start">
         <div className="max-h-60 overflow-auto">
           {roles.length === 0 ? (
             <div className="p-4 text-center text-slate-500 text-sm">

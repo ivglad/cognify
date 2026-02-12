@@ -39,10 +39,6 @@ const chartConfig = {
     label: 'Голос',
     color: '#3b82f6', // blue-500
   },
-  rag: {
-    label: 'RAG',
-    color: '#f59e0b', // amber-500
-  },
 } satisfies ChartConfig;
 
 export function MessagesChart({ data, isLoading, period, onPeriodChange }: MessagesChartProps) {
@@ -70,7 +66,6 @@ export function MessagesChart({ data, isLoading, period, onPeriodChange }: Messa
     return {
       text: chartData.reduce((acc, curr) => acc + (Number(curr.text) || 0), 0),
       voice: chartData.reduce((acc, curr) => acc + (Number(curr.voice) || 0), 0),
-      rag: chartData.reduce((acc, curr) => acc + (Number(curr.rag) || 0), 0),
     };
   }, [chartData]);
 
@@ -97,7 +92,7 @@ export function MessagesChart({ data, isLoading, period, onPeriodChange }: Messa
           </CardDescription>
         </div>
         <div className="flex flex-wrap border-t border-white/5 sm:border-t-0">
-          {(['text', 'voice', 'rag'] as const).map((key, index) => (
+          {(['text', 'voice'] as const).map((key, index) => (
             <button
               key={key}
               data-active={activeChart === key}
@@ -145,10 +140,6 @@ export function MessagesChart({ data, isLoading, period, onPeriodChange }: Messa
                 <stop offset="5%" stopColor="var(--color-voice)" stopOpacity={0.8} />
                 <stop offset="95%" stopColor="var(--color-voice)" stopOpacity={0.1} />
               </linearGradient>
-              <linearGradient id="fillRag" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="var(--color-rag)" stopOpacity={0.8} />
-                <stop offset="95%" stopColor="var(--color-rag)" stopOpacity={0.1} />
-              </linearGradient>
             </defs>
             <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.05)" />
             <XAxis
@@ -183,15 +174,6 @@ export function MessagesChart({ data, isLoading, period, onPeriodChange }: Messa
                 type="natural"
                 fill="url(#fillVoice)"
                 stroke="var(--color-voice)"
-                stackId="a"
-              />
-            )}
-            {(activeChart === 'all' || activeChart === 'rag') && (
-              <Area
-                dataKey="rag"
-                type="natural"
-                fill="url(#fillRag)"
-                stroke="var(--color-rag)"
                 stackId="a"
               />
             )}

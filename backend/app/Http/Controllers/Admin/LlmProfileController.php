@@ -21,7 +21,7 @@ class LlmProfileController extends Controller
 
         // Поиск
         if ($search = $request->query('search')) {
-            $query->where('model_name', 'like', "%{$search}%");
+            $query->where('model_name', 'ilike', "%{$search}%");
         }
 
         // Сортировка

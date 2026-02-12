@@ -28,6 +28,7 @@ interface UserData {
     name: string;
     email: string;
     tenant_id?: number | null;
+    tenant?: { id: number; name: string } | null;
     telegram_id?: string | null;
     is_super_admin?: boolean;
     is_approved?: boolean;
@@ -74,6 +75,7 @@ export function useLogin() {
                 name: data.user.name,
                 email: data.user.email,
                 tenant_id: data.user.tenant_id ?? null,
+                tenant: data.user.tenant ?? null,
                 is_super_admin: data.user.is_super_admin ?? false,
                 is_approved: data.user.is_approved ?? true,
                 roles: data.user.roles.map((name, idx) => ({ id: idx, name })),
@@ -122,6 +124,7 @@ export function useCurrentUser() {
                     name: mockUser.name,
                     email: mockUser.email,
                     tenant_id: mockUser.tenant_id ?? null,
+                    tenant: null,
                     is_super_admin: mockUser.is_super_admin ?? false,
                     is_approved: mockUser.is_approved ?? true,
                     roles: mockUser.roles.map((name, idx) => ({ id: idx, name })),
@@ -137,6 +140,7 @@ export function useCurrentUser() {
                     name: data.user.name,
                     email: data.user.email,
                     tenant_id: data.user.tenant_id ?? null,
+                    tenant: data.user.tenant ?? null,
                     is_super_admin: data.user.is_super_admin ?? false,
                     is_approved: data.user.is_approved ?? true,
                     roles: data.user.roles.map((name, idx) => ({ id: idx, name })),

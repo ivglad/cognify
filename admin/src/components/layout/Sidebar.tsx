@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { selectIsSuperAdmin } from '@/features/auth/authSlice';
+import { selectIsSuperAdmin, selectTenantName } from '@/features/auth/authSlice';
 import { cn } from '@/lib/utils';
 import {
   Home,
@@ -11,39 +11,43 @@ import {
   Send,
   Cpu,
   ShieldCheck,
-  KeyRound,
 } from 'lucide-react';
 import { ProfileDropdown } from './ProfileDropdown';
 
 const navigation = [
   { name: 'Дашборд', href: '/', icon: Home },
-  { type: 'section', name: 'Контент' },
+  { type: 'separator' },
   { name: 'Документы', href: '/documents', icon: FileText },
   { name: 'История чатов', href: '/chat-history', icon: MessageSquareText },
-  { type: 'section', name: 'Управление' },
+  { type: 'separator' },
   { name: 'Организации', href: '/organizations', icon: Building },
   { name: 'Пользователи', href: '/users', icon: Users },
-  { type: 'section', name: 'Интеграции' },
+  { type: 'separator' },
   { name: 'Telegram', href: '/integrations/telegram', icon: Send },
   { name: 'LLM Модели', href: '/integrations/llm', icon: Cpu },
-  { type: 'section', name: 'Доступы' },
+  { type: 'separator' },
   { name: 'Роли', href: '/access/roles', icon: ShieldCheck },
-  { name: 'Разрешения', href: '/access/permissions', icon: KeyRound },
 ];
 
 export function Sidebar() {
   const location = useLocation();
   const isSuperAdmin = useSelector(selectIsSuperAdmin);
+  const tenantName = useSelector(selectTenantName);
 
   return (
     <aside className="glass-panel hidden w-72 flex-col overflow-hidden rounded-[2rem] lg:flex">
       {/* Logo */}
-      <div className="flex h-20 items-center justify-center border-b border-white/5 px-20">
+      <div className="flex flex-col items-center border-b border-white/5 px-20 py-5">
         <img
           src={`${import.meta.env.BASE_URL}/logo.svg`}
           alt="Docwise Logo"
-          className="h-full w-full object-contain py-5"
+          className="h-10 w-full object-contain"
         />
+        {tenantName && (
+          <span className="mt-2 text-xs font-medium text-slate-400 tracking-wide uppercase">
+            {tenantName}
+          </span>
+        )}
       </div>
 
       {/* Navigation */}
@@ -57,14 +61,12 @@ export function Sidebar() {
             if (item.href === '/integrations/llm') return null;
           }
 
-          if (item.type === 'section') {
+          if (item.type === 'separator') {
             return (
               <div
-                key={`section-${index}`}
-                className="px-2 pt-4 pb-2 text-xs font-bold tracking-widest text-slate-500 uppercase"
-              >
-                {item.name}
-              </div>
+                key={`separator-${index}`}
+                className="my-2 border-t border-white/5"
+              />
             );
           }
 

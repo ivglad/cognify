@@ -5,7 +5,7 @@ import { SearchInput, Pagination, ViewModeToggle } from '@/components/shared';
 import { useTableState, useViewMode } from '@/hooks';
 import { useAppSelector } from '@/app/store';
 import { selectSelectedTenantId } from '@/features/auth';
-import { useRoles, useCreateRole, useUpdateRole, useDeleteRole } from './api';
+import { useRoles, useRole, useCreateRole, useUpdateRole, useDeleteRole } from './api';
 import {
   RolesTable,
   RoleFormSheet,
@@ -31,6 +31,9 @@ export function RolesPage() {
     ...tableState.queryParams,
     tenant_id: selectedTenantId ?? undefined,
   });
+  // Подгрузка полных данных роли при редактировании (включая users)
+  const { data: detailedRole } = useRole(selectedRole?.id ?? null);
+
   const createMutation = useCreateRole();
   const updateMutation = useUpdateRole();
   const deleteMutation = useDeleteRole();
@@ -107,13 +110,15 @@ export function RolesPage() {
 
         {/* Поиск */}
         <div className="flex flex-col sm:flex-row gap-3 lg:gap-4">
-          <SearchInput
-            value={tableState.search}
-            onChange={tableState.setSearch}
-            placeholder="Поиск по названию..."
-            className="w-full sm:max-w-md"
-          />
-          <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+          <div className="flex gap-3 items-center w-full sm:max-w-md">
+            <SearchInput
+              value={tableState.search}
+              onChange={tableState.setSearch}
+              placeholder="Поиск по названию..."
+              className="flex-1"
+            />
+            <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+          </div>
         </div>
       </div>
 
@@ -143,8 +148,9 @@ export function RolesPage() {
       <RoleFormSheet
         open={formOpen}
         onOpenChange={setFormOpen}
-        role={selectedRole}
+        role={selectedRole ? (detailedRole ?? selectedRole) : null}
         onSubmit={handleSubmit}
+        onDelete={handleDelete}
         isSubmitting={createMutation.isPending || updateMutation.isPending}
       />
 
@@ -154,7 +160,11 @@ export function RolesPage() {
         onOpenChange={setDeleteOpen}
         title="Удалить роль?"
         itemName={selectedRole?.name ?? null}
-        description="Пользователи с этой ролью потеряют связанные разрешения."
+        description={
+          selectedRole && selectedRole.users_count > 0
+            ? `${selectedRole.users_count} польз. будут переведены в роль «пользователь».`
+            : undefined
+        }
         onConfirm={handleConfirmDelete}
         isDeleting={deleteMutation.isPending}
       />
@@ -165,6 +175,11 @@ export function RolesPage() {
         onOpenChange={setBulkDeleteOpen}
         count={selectedIds.length}
         itemType="ролей"
+        description={
+          data?.data.some((r) => selectedIds.includes(r.id) && r.users_count > 0)
+            ? 'Пользователи удаляемых ролей будут переведены в роль «пользователь».'
+            : undefined
+        }
         onConfirm={handleBulkDelete}
         isDeleting={deleteMutation.isPending}
       />

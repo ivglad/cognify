@@ -45,7 +45,7 @@ class ChatController extends Controller
         }
 
         if ($search) {
-            $query->where('user_message', 'like', "%{$search}%");
+            $query->where('user_message', 'ilike', "%{$search}%");
         }
 
         // Сортировка
