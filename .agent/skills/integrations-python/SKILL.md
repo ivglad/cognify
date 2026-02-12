@@ -1,107 +1,97 @@
 ---
 name: integrations-python
-description: Разработка интеграционных сервисов (Telegram Bot, Yandex SpeechKit). Стек - aiogram 3.x, FastAPI microservices, uv. Используйте, когда задача относится к `integrations/`, Telegram-боту (aiogram), обработчикам сообщений, STT/TTS через SpeechKit, или Python-микросервисам.
+description: Разработка интеграционных Python-сервисов в `integrations/`: Telegram Bot (aiogram), SpeechKit (FastAPI), LLM Proxy конфигурация, Code Executor sandbox. Используйте, когда задача связана с внешними интеграциями, ботами, STT, проксированием LLM или безопасным выполнением кода.
 ---
 
 # Integrations Development (Python)
 
 ## 1. Telegram Bot (`integrations/telegram`)
 
-Сервис для взаимодействия пользователей через Telegram.
-
 ### Стек
 
-- **Framework**: `aiogram` 3.x (Асинхронный).
-- **Dependency Manager**: `uv` (используйте `uv sync`, `uv add`).
-- **Config**: `.env` + `pydantic-settings`.
+- `aiogram 3.x`
+- `httpx`
+- `pydantic-settings`
+- пакетный менеджер: `uv`
 
 ### Архитектура
 
-- **Bot Manager**: Класс `bot_manager` управляет запуском. Поддерживает мульти-тенантность (если бот обслуживает несколько организаций).
-- **Handlers**: Обработчики команд и сообщений в папке `handlers/`.
-- **Services**: Бизнес-логика взаимодействия с Backend API и SpeechKit вынесена в `services/`.
+- Менеджер: `services/bot_manager.py`.
+- Поддержка нескольких tenant-ботов (динамическая загрузка из backend API).
+- Handlers: `handlers/commands.py`, `handlers/messages.py`, `handlers/voice.py`.
+- Middleware approval: `middlewares/approval.py`.
 
 ### Правила
 
-- Все хендлеры должны быть асинхронными.
-- Не храните состояние в глобальных переменных (используйте FSM aiogram или Redis).
-- Логирование через стандартный `logging`.
-
----
+- Все handler-ы асинхронные.
+- Не храните состояние в глобальных mutable объектах.
+- Учитывайте tenant-контекст в каждом потоке обработки.
 
 ## 2. Speech Service (`integrations/speech/yandex`)
 
-Микросервис-обертка над Yandex SpeechKit API (STT/TTS).
-
 ### Стек
 
-- **Framework**: FastAPI.
-- **Dependency Manager**: `uv`.
+- FastAPI
+- `httpx`
+- `pydantic`
+- `uv`
 
-### Архитектура
+### API
 
-- **Endpoints**:
-  - `POST /transcribe`: Принимает путь к файлу (в shared volume), отправляет в Yandex, возвращает текст.
-- **Shared Volumes**: Аудиофайлы доступны через volume, сервис читает их с диска (не передавайте байты через JSON, если файлы большие).
+- `GET /health`
+- `POST /transcribe` (`file_path`, `language`)
 
 ### Правила
 
-- Используйте Pydantic модели для Request/Response (`TranscribeRequest`, `TranscribeResponse`).
-- Обрабатывайте ошибки сети/API и возвращайте корректные HTTP статусы или поле `success: false`.
-
----
+- `file_path` должен быть безопасным относительным путём внутри ожидаемого volume.
+- Ошибки внешнего API возвращайте контролируемо, без утечки чувствительных деталей.
 
 ## 3. LLM Proxy (`integrations/llm-proxy`)
 
-`llm-proxy` — отдельный сервис прокси LLM с OpenAI-совместимым API.
-
-### Конфигурация
-
-- Файл конфигурации: `integrations/llm-proxy/config.yaml`.
+- Конфиг: `integrations/llm-proxy/config.yaml`.
 - Шаблон: `integrations/llm-proxy/config.example.yaml`.
+- Внутренний адрес: `http://llm-proxy:8317/`.
+- Внешний доступ через nginx: `/api/llm/`.
 
-### Доступ
-
-- Через nginx: `/api/llm/` (проксирование на `llm-proxy`).
-- Внутри docker-сети: `http://llm-proxy:8317/`.
-
----
+Изменения маршрутизации моделей должны быть совместимы с backend (`LlmProxyService`, admin endpoints) и RAG-клиентом.
 
 ## 4. Code Executor (`integrations/code-executor`)
 
-Сервис для безопасного выполнения Python-кода, генерируемого LLM, в изолированных Docker-контейнерах.
+### Назначение
 
-### Стек
+Безопасное выполнение Python-кода (LLM-generated) в sandbox-контейнере.
 
-- **Framework**: FastAPI.
-- **Sandbox**: Docker SDK for Python + изолированный контейнер `docwise-sandbox`.
-- **Config**: `.env` + `pydantic-settings`.
+### API
 
-### Архитектура
+- `GET /health`
+- `POST /execute`
 
-- **Endpoints**:
-  - `POST /execute`: Принимает Python-код, выполняет в sandbox, возвращает stdout.
-  - `GET /health`: Проверка состояния и подключения к Docker.
+### Безопасность (обязательно)
 
-### Безопасность
+- AST-валидация кода.
+- Изоляция контейнера (без сети, read-only, лимиты ресурсов).
+- Таймаут выполнения.
 
-- **AST-валидация**: Блокировка опасных импортов (`os`, `subprocess`) и функций (`exec`, `eval`).
-- **Docker-изоляция**: `network: none`, `read_only: true`, `cap_drop: ALL`.
-- **Ресурсы**: 512MB RAM, 0.5 CPU, 30 PIDs, 120s timeout.
+### Интеграционный контекст
 
-### Сборка
+- Сервис используется RAG (`rag/api/services/code_executor.py`).
+- При изменении payload/response обязательно проверьте обратную совместимость.
+
+## 5. Общие правила для integrations
+
+- Конфигурация через `.env` + `pydantic-settings`.
+- Любой внешний вызов (backend, Yandex, LLM) должен иметь timeout и обработку ошибок.
+- Логируйте событийно: действие, tenant/context, результат.
+- Не коммитьте токены/ключи/секреты.
+
+## 6. Проверка перед завершением
+
+Для изменённого сервиса:
 
 ```bash
-make build-sandbox  # Сборка sandbox образа
-docker compose build code-executor  # Сборка сервиса
+# пример
+cd integrations/telegram
+uv run python -m compileall .
 ```
 
-### Переменные окружения
-
-- `RAG_DATA_VOLUME` — имя docker volume с данными RAG (формат `{compose_project}_rag_data`).
-- `EXECUTION_TIMEOUT` — таймаут выполнения кода в секундах.
-- `SANDBOX_MEMORY_LIMIT`, `SANDBOX_CPU_QUOTA`, `SANDBOX_PIDS_LIMIT` — лимиты sandbox.
-
-### Доступ
-
-- Внутри docker-сети: `http://code-executor:8100/`.
+Либо эквивалентный smoke-check запуска контейнера через `make up` и логи соответствующего сервиса.

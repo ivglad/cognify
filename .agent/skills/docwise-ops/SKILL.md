@@ -1,71 +1,82 @@
 ---
 name: docwise-ops
-description: Управление инфраструктурой (DevOps) проекта Docwise. Docker Compose, Makefile, управление сервисами, базами данных и миграциями. Используйте, когда нужно поднять/остановить окружение, посмотреть логи, выполнить миграции/сиды, работать с PostgreSQL/Redis/Qdrant или контейнерами.
+description: Операции с инфраструктурой проекта Docwise. Используйте, когда нужно запускать/останавливать окружение, выполнять миграции, смотреть логи, работать с сервисами Docker, собирать RAG/sandbox, делать backup/restore через Makefile.
 ---
 
 # Docwise Ops & Infrastructure
 
-Этот навык описывает, как управлять окружением проекта. **Всегда используйте `make`**, где это возможно.
+Главное правило: **используйте `make` как основной интерфейс к инфраструктуре**.
 
-## Архитектура
+## 1. Сервисы в dev (`docker-compose.yml`)
 
-Проект развернут в Docker Compose и состоит из следующих сервисов:
+- `nginx` — единая HTTP-точка входа.
+- `frontend` — клиентское Vue-приложение.
+- `admin` — React админ-панель (`/dashboard`).
+- `backend` — Laravel API.
+- `rag` — FastAPI + воркеры пайплайна.
+- `db` — PostgreSQL.
+- `qdrant` — векторная БД.
+- `redis` — стримы/кэш/очереди.
+- `speech` — сервис SpeechKit.
+- `telegram-bot` — Telegram интеграция.
+- `code-executor` — изолированное выполнение Python-кода.
+- `llm-proxy` — OpenAI-совместимый прокси.
+- `adminer` — UI для БД.
 
-- **nginx**: Точка входа (порт 8001), проксирует на frontend и backend.
-- **frontend**: Vue 3 приложение (dev server или собранная статика).
-- **backend**: Laravel 12 приложение (API, админка, воркеры).
-- **rag**: Python (FastAPI) сервис для RAG.
-- **code-executor**: Сервис изолированного выполнения Python-кода в sandbox.
-- **llm-proxy**: OpenAI-совместимый прокси LLM, доступен через nginx по префиксу `/api/llm/`.
-- **db**: PostgreSQL (основная БД).
-- **qdrant**: Векторная БД.
-- **redis**: Очереди и кеш.
-- **speech/telegram-bot**: Интеграции.
+## 2. Базовый жизненный цикл
 
-## Makefile (Основной инструмент)
+- `make init` — полная инициализация (env, build, install deps, key, migrate, seed).
+- `make up` — запуск окружения.
+- `make down` — остановка окружения.
+- `make restart` — перезапуск сервисов.
+- `make build` — сборка образов.
 
-Не запускайте длинные docker команды вручную. Используйте алиасы:
+## 3. Backend и БД
 
-### Жизненный цикл
+- `make backend-console` — shell в контейнере backend.
+- `make backend-logs` — логи backend.
+- `make backend-migrate` — миграции.
+- `make backend-seed` — сиды.
+- `make backend-refresh` — `migrate:fresh --seed`.
+- `make backend-clear` — очистка/перестройка кешей.
 
-- **Запуск**: `make up` (поднимает все контейнеры в фоне).
-- **Остановка**: `make down` (останавливает и удаляет контейнеры).
-- **Перезапуск**: `make restart`.
-- **Инициализация**: `make init` (первый запуск: .env, build, install, key, migrate, seed).
+## 4. Frontend/Admin
 
-### База данных и Бэкенд
+- `make frontend-install`, `make frontend-logs`.
+- `make admin-install`, `make admin-logs`, `make admin-console`.
 
-- **Миграции**: `make backend-migrate` (выполняет `artisan migrate --force`).
-- **Сиды (Данные)**: `make backend-seed`.
-- **Полный сброс БД**: `make backend-refresh` (migrate:fresh + seed).
-- **Консоль**: `make backend-console` (bash внутри контейнера backend).
-- **Логи**: `make backend-logs`.
+## 5. RAG/ML и sandbox
 
-### Фронтенд
+- `make build-rag-cpu` — сборка CPU-образа RAG.
+- `make build-rag-gpu` — сборка GPU-образа RAG.
+- `make build-sandbox` — сборка sandbox-образа `docwise-sandbox` для `code-executor`.
 
-- **Установка пакетов**: `make frontend-install`.
-- **Логи**: `make frontend-logs`.
+## 6. Продакшен
 
-### Code Executor
+Используйте команды с суффиксом `-prod`:
 
-- **Сборка sandbox**: `make build-sandbox` (образ для выполнения LLM-кода).
-- **Сборка сервиса**: `docker compose build code-executor`.
+- `make up-prod`, `make down-prod`, `make restart-prod`, `make build-prod`.
+- `make backend-migrate-prod`, `make backend-seed-prod`, `make backend-refresh-prod`.
 
-### Продакшен
+## 7. Backup/Restore (prod)
 
-Для продакшена используются команды с суффиксом `-prod` (напр., `make up-prod`), которые используют `docker-compose.prod.yml`.
+- `make backup-prod` — полный бэкап.
+- `make backup-db-prod`, `make backup-tenants-prod`, `make backup-qdrant-prod`.
+- `make restore-db-prod BACKUP_FILE=...`.
+- `make restore-tenants-prod BACKUP_FILE=...`.
+- `make volumes-list-prod`.
 
-## Дебаг и анализ
+## 8. Правила и анти-паттерны
 
-- Если сервис не отвечает, проверьте логи: `make backend-logs` или `docker compose logs -f <service_name>`.
-- **Access Logs**: Nginx пишет логи в stdout, доступно через `docker compose logs -f nginx`.
+- Не обходите Makefile прямыми командами `docker compose`/`artisan`, если есть make-цель.
+- Перед миграциями/сидами убедитесь, что сервис `backend` запущен.
+- Для диагностики используйте сначала `make *-logs`, потом точечные проверки внутри контейнера.
 
-## Важные файлы
+## 9. Важные файлы
 
-- `docker-compose.yml`: Описание сервисов для разработки.
-- `docker-compose.prod.yml`: Описание сервисов для продакшена.
-- `Makefile`: Скрипты автоматизации.
-- `.env`: Переменные окружения (генерируется из `.env.example`).
-- `integrations/llm-proxy/config.yaml`: Конфигурация `llm-proxy` (создаётся из `integrations/llm-proxy/config.example.yaml`).
-- `integrations/code-executor/.env`: Конфигурация `code-executor`.
-- `RAG_DATA_VOLUME` (в `integrations/code-executor/.env`): имя volume с данными RAG (например, `docwise-dev_rag_data`).
+- `Makefile`
+- `docker-compose.yml`
+- `docker-compose.prod.yml`
+- `.env`, `backend/.env`, `frontend/.env`, `admin/.env`, `rag/.env`
+- `integrations/llm-proxy/config.yaml`
+- `integrations/code-executor/.env`

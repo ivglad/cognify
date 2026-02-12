@@ -1,67 +1,78 @@
 ---
 name: frontend-vue
-description: Разработка Frontend части на Vue 3. Стек: Vite, TailwindCSS 4, PrimeVue 4, Pinia. Правила авто-импортов и структуры компонентов. Используйте, когда задача относится к `frontend/`, компонентам Vue, Pinia store, Vue Router, TailwindCSS, PrimeVue или VueUse.
+description: Разработка пользовательского UI в `frontend/` (Vue 3 + Vite). Используйте, когда задача относится к Vue-компонентам, роутингу, Pinia, PrimeVue, TailwindCSS, auto-import, PWA, и интеграции с backend API.
 ---
 
 # Frontend Development (Vue 3)
 
-## Стек технологий
+## 1. Стек
 
-- **UI Framework**: Vue 3.5+ (Composition API, `<script setup>`)
-- **Build Tool**: Vite 7.x
-- **Styling**: TailwindCSS 4.x (+ `@tailwindcss/vite` плагин)
-- **Components Lib**: PrimeVue 4.x (Unstyled или с пресетами, через `tailwindcss-primeui`)
-- **State Management**: Pinia 3.x
-- **Icons**: `unplugin-icons` (иконки как компоненты `~icons/...` или `<i-custom-...>`)
-- **Router**: Vue Router 4.x
+- Vue `3.5+` (`<script setup>`)
+- Vite `7.x`
+- TailwindCSS `4.x` + `@tailwindcss/vite`
+- PrimeVue `4.x` + `@primevue/auto-import-resolver`
+- Pinia `3.x`
+- Vue Router `4.x`
+- `@tanstack/vue-query`
+- `motion-v`
+- `unplugin-auto-import`, `unplugin-vue-components`, `unplugin-icons`
 
-## Авто-импорты (Auto Imports)
+## 2. Важные особенности конфигурации
 
-В проекте настроены `unplugin-auto-import` и `unplugin-vue-components`.
+`frontend/vite.config.js` уже настраивает auto-import и auto-components.
 
-**ВАЖНО**: Вам НЕ нужно вручную импортировать многие вещи.
+**Не импортируйте вручную без необходимости**:
 
-- **Vue**: `ref`, `computed`, `watch`, `onMounted` и др. — доступны глобально.
-- **Vue Router**: `useRouter`, `useRoute`.
-- **Pinia**: `storeToRefs`, `defineStore`.
-- **VueUse**: `onClickOutside`, `useScroll`, `useDebounceFn`.
-- **Libs**: `axios` (как `axios`), `zod` (как `z`).
-- **Компоненты**: Все компоненты из `src/components` авто-импортируются. Просто используйте их в шаблоне: `<MyComponent />`.
-- **PrimeVue**: Компоненты PrimeVue (Button, InputText и т.д.) также авто-импортируются.
+- Vue API: `ref`, `computed`, `watch`, ...
+- Router API: `useRouter`, `useRoute`
+- Pinia/Vue Query/PrimeVue helpers
+- Компоненты из `src/components` и PrimeVue
 
-## Правила разработки
+Также настроены:
 
-### 1. Компоненты (`.vue`)
+- иконки из `src/assets/svg/icons` (`custom` collection);
+- PWA включается через `VITE_ENABLE_PWA=true`;
+- polling watcher для Docker через `CHOKIDAR_*`.
 
-- Используйте `<script setup>`.
-- Имя файла: `PascalCase.vue` (напр., `UserProfile.vue`).
-- Имя компонента (в коде): совпадающее с именем файла.
+## 3. Структура `src/`
 
-### 2. Стилизация (TailwindCSS 4)
+- `views/` — роут-страницы.
+- `components/` — переиспользуемые UI-компоненты.
+- `layouts/` — layout-компоненты.
+- `composables/` — бизнесовые composition hooks.
+- `stores/` — Pinia store.
+- `helpers/`, `utils/` — утилиты.
+- `plugins/` — инициализация плагинов (PrimeVue и др.).
 
-- Используйте утилитарные классы Tailwind.
-- Версия 4 использует CSS-first конфигурацию (через `@theme` в CSS), но основные утилиты те же.
-- **PrimeVue**: Используется `tailwindcss-primeui` и пресеты. Стилизация компонентов PrimeVue часто делается через `pt` (Pass Through) или глобальные стили темы, но предпочтительнее использовать встроенные возможности темизации PrimeVue 4.
-- Избегайте написания кастомного CSS в `<style scoped>`, если задачу можно решить через Tailwind.
+## 4. Правила разработки
 
-### 3. Иконки
+- Компоненты: `PascalCase.vue`, Composition API.
+- Логику страницы держите в composables/store, а не в шаблоне.
+- Не дублируйте API-вызовы в разных компонентах: выносите в helper/composable.
+- Предпочитайте Tailwind-утилиты вместо разрастания `scoped` CSS.
+- Сохраняйте единый стиль UX-состояний: loading/empty/error/success.
 
-Используется `unplugin-icons`.
+## 5. Роутинг и авторизация
 
-- Кастомные иконки лежат в `src/assets/svg/icons`.
-- Использование: `<icon-custom-name />` (благодаря `IconsResolver` c префиксом `icon` или без, проверьте `components.d.ts` если сомневаетесь, но обычно работает `<IEpPlus />` для ElementPlus или `<ICustomMyIcon />`).
-- В конфиге Vite настроен `custom` collection.
+- Роуты и middleware находятся в `src/router/index.js`.
+- Не ломайте текущую логику guard’ов (`/auth` ↔ `/chat`) без анализа сценариев входа.
+- При изменении роутинга проверяйте deep-link и fallback-сценарии.
 
-### 4. Структура папок (`src/`)
+## 6. Производительность
 
-- `assets/` — статика (картинки, стили).
-- `components/` — Vue компоненты (Shared).
-- `composables/` — Хуки Composition API (Auto-imported).
-- `helpers/`, `utils/` — Вспомогательные функции (Auto-imported).
-- `stores/` — Pinia сторы (Auto-imported).
-- `views/` (или `pages/`) — Страницы маршрутизатора.
-- `layouts/` — Общие макеты страниц.
+- Используйте lazy import страниц (`() => import(...)`).
+- Учитывайте размер пакета при добавлении новых библиотек.
+- Избегайте тяжелых вычислений в реактивных цепочках без мемоизации.
 
-### 5. PWA
+## 7. Проверка перед завершением
 
-Включена поддержка PWA (`vite-plugin-pwa`). При изменении ассетов может потребоваться перегенерация (`pwa-assets-generator`).
+```bash
+cd frontend
+npm run build
+```
+
+При необходимости дополнительно проверьте dev-режим:
+
+```bash
+npm run dev
+```

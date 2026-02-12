@@ -1,75 +1,77 @@
 ---
 name: rag-python
-description: Разработка RAG подсистемы (Python/FastAPI). Архитектура пайплайна (Redis Streams), воркеры, ML-компоненты и конфигурация (OmegaConf). Используйте, когда задача относится к `rag/`, FastAPI API, Redis Streams пайплайну, воркерам, чанкингу, эмбеддингам, индексации в Qdrant или конфигам `app.yaml`.
+description: Разработка RAG-подсистемы в `rag/` (FastAPI + Redis Streams workers + Qdrant). Используйте, когда задача затрагивает API `/answer/search/ingest`, воркеры конвейера, чанкинг/эмбеддинги/индексацию, конфиги OmegaConf, LLM routing и интеграцию с Code Executor.
 ---
 
 # RAG System Development (Python)
 
-## Стек технологий
+## 1. Стек
 
-- **Runtime**: Python 3.11+
-- **Framework**: FastAPI (API слой)
-- **Config**: OmegaConf (`app.yaml` + profiles)
-- **Queue/Messaging**: Redis Streams (основной механизм пайплайна)
-- **Vector DB**: Qdrant
-- **ML/NLP**: Docling (конвертация), sentence-transformers (эмбеддинг), Spacy/PyMorphy.
-- **Libs**: Pydantic v2, Uvicorn, Streamlit (опционально для UI тестов).
+- Python `3.11+`
+- FastAPI + Uvicorn
+- Pydantic v2
+- Redis Streams
+- Qdrant
+- OmegaConf (`config/app.yaml`, `config/profiles/*.yaml`)
+- ML/NLP: Docling, FlagEmbedding, spaCy, pymorphy3, RapidOCR
 
-## Архитектура: Pipeline & Workers
+## 2. Архитектура
 
-Система построена как **Event-Driven Pipeline** на базе Redis Streams.
-Основные компоненты (`rag/workers/stream.py`):
+### API слой
 
-1.  **ConvertorWorker** (`streams['ingest']` -> `streams['converted']`)
-    - Использует `ConvertorWorker` (Docling) для нормализации документов.
-    - **Важно**: Запускается в отдельном процессе (`multiprocessing.Process` с контекстом `spawn`) для изоляции утечек памяти и жесткого таймаута (OCR может зависать).
-    - Артефакт: `normalized.pkl`.
+- Роуты: `rag/api/routes/*` (`answer`, `search`, `ingest`, `documents`, `jobs`, `upload`, `embed`).
+- Сервисный слой: `rag/api/services/*`.
 
-2.  **ChunkerWorker** (`streams['converted']` -> `streams['chunked']`)
-    - Разбивает нормализованный документ на чанки.
-    - **Важно**: Проводит валидацию — если чанков 0 или они пустые, выбрасывает ошибку (защита от "битых" PDF).
-    - Артефакт: `chunks.pkl`.
+### Worker слой
 
-3.  **EmbedderWorker** (`streams['chunked']` -> `streams['embedded']`)
-    - Генерирует векторные представления.
-    - Артефакт: `embedded.pkl`.
+- Оркестрация pipeline: `rag/workers/stream.py`.
+- Стадии: `convertor -> chunker -> embedder -> indexer`.
+- Результаты стадий сохраняются в артефакты (`normalized.pkl`, `chunks.pkl`, `embedded.pkl`).
 
-4.  **IndexerWorker** (`streams['embedded']` -> Qdrant)
-    - Сохраняет векторы в Qdrant.
-    - Очищает временные артефакты (`_cleanup_job_dir`) после успеха.
+### Процессы
 
-### Механизмы надежности
+- Воркеры поднимаются через `rag/worker/process.py`.
+- Для конвертации используется изоляция отдельным процессом (spawn), чтобы снижать риск зависаний/утечек.
 
-- **Distributed Locks**: Используется Redis lock (`lock:worker:tenant:doc`) для предотвращения конкурентной обработки одного документа.
-- **Retries**: Вшитая логика повторов. Если попытки исчерпаны -> DLQ (`dlq` stream).
-- **Artifacts**: Все промежуточные данные хранятся в `RAG_DATA_DIR` (обычно `/app/data/<job_id>`) в формате pickle.
-- **Отмена задач**: При удалении документа выставляется Redis-маркер отмены (`dw:t:<tenant_id>:rag:cancel:<document_id>`). Воркеры прекращают обработку и завершают дочерние процессы конвертации для освобождения VRAM.
+## 3. Надёжность пайплайна
 
-## Конфигурация (OmegaConf)
+- lock на уровне документа (`tenant_id + document_id`) для предотвращения параллельной гонки.
+- retries и перевод в DLQ при исчерпании попыток.
+- отмена задач через Redis-маркер cancel.
+- очистка job-артефактов после успешной индексации.
 
-- Базовый конфиг: `rag/config/app.yaml`.
-- Профили: `rag/config/profiles/*.yaml`.
-- Выбор профиля: через переменную окружения `RAG_RUNTIME` (напр., `gpu` или `cpu`).
-- Загрузка: `config.get_config()`.
+## 4. LLM routing и Code Executor
 
-### LLM и маршрутизация моделей
+- RAG поддерживает вызовы через `llm-proxy` с fallback-сценариями.
+- Настройки прокси: `LLM_PROXY_BASE_URL`, `LLM_PROXY_API_KEY`.
+- Для вычислительных задач используется клиент `rag/api/services/code_executor.py` (`http://code-executor:8100`).
+- Любые изменения контрактов `code-executor` должны быть обратно совместимы.
 
-RAG поддерживает маршрутизацию LLM через OpenAI-совместимый прокси (`llm-proxy`) с fallback на Yandex:
+## 5. Практики разработки
 
-- Backend может передать список приоритетных моделей через поле запроса `llm_models` (например, в `/answer`).
-- Если `llm_models` задан, RAG пытается вызвать модели через прокси по очереди.
-- Если прокси не настроен или модели недоступны, используется fallback-провайдер.
+- Строгая типизация (`mypy --strict`).
+- Явные pydantic-схемы для API и внутренних payload.
+- Не блокируйте event loop тяжёлыми синхронными операциями в API-обработчиках.
+- Логи должны позволять трассировать `tenant_id`, `document_id`, `job_id`, стадию и ошибку.
 
-Переменные окружения для прокси:
+## 6. Производительность
 
-- `LLM_PROXY_BASE_URL` — base_url OpenAI-совместимого API (например, `http://llm-proxy:8317/v1`).
-- `LLM_PROXY_API_KEY` — ключ доступа (Bearer).
+- Контролируйте размер чанков и batch-параметры эмбеддинга.
+- Избегайте лишних сериализаций/десериализаций больших объектов.
+- Следите за размером артефактов и своевременной очисткой временных директорий.
 
-Важно: LLM-провайдер для ответа выбирается программно (роутером провайдеров), поэтому секция `llm_provider` в `rag/config/app.yaml` не является единственным источником правды.
+## 7. Проверка перед завершением
 
-## Правила разработки
+```bash
+cd rag
+mypy .
+```
 
-1.  **Типизация**: Строгая типизация (`mypy --strict`). Используйте `from __future__ import annotations`.
-2.  **Асинхронность**: API эндпоинты (`rag/api`) асинхронные. Воркеры синхронные (CPU-bound), но работают в параллельных процессах/потоках.
-3.  **Pydantic**: Используйте Pydantic V2 модели для валидации данных API и сообщений.
-4.  **Логирование**: Используйте `loguru`.
+Или минимум:
+
+```bash
+cd rag
+python -m compileall .
+```
+
+Если меняли API-контракты — проверьте совместимость с backend и integrations.
