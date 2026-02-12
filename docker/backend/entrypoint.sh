@@ -12,9 +12,9 @@ mkdir -p \
   bootstrap/cache \
   vendor
 
-# Синхронизируем public из встроенного шаблона в volume
-# (обновляем только новые/изменённые файлы при каждом запуске)
-if [ -d /opt/backend_public ]; then
+# Синхронизируем public из встроенного шаблона только при явном флаге
+# Нужен для prod с docker volume; в dev (bind mount) должен быть выключен.
+if [ "${BACKEND_SYNC_PUBLIC_FROM_IMAGE:-0}" = "1" ] && [ -d /opt/backend_public ]; then
   cp -a -u /opt/backend_public/. public/
 fi
 

@@ -82,6 +82,8 @@ services:
     env_file:
       - ./.env
       - ./backend/.env
+    environment:
+      BACKEND_SYNC_PUBLIC_FROM_IMAGE: "1"
     networks:
       - default-network
     depends_on:
