@@ -13,6 +13,7 @@ export const mockDocuments: Document[] = [
   {
     id: 1,
     name: 'Инструкция по работе с системой.pdf',
+    file_name: 'instruction.pdf',
     user_id: 1,
     user: { id: 1, name: 'Александр Петров' },
     tenant_id: 1,
@@ -30,6 +31,7 @@ export const mockDocuments: Document[] = [
   {
     id: 2,
     name: 'Регламент обработки данных.docx',
+    file_name: 'reglament.docx',
     user_id: 2,
     user: { id: 2, name: 'Мария Иванова' },
     tenant_id: 1,
@@ -47,6 +49,7 @@ export const mockDocuments: Document[] = [
   {
     id: 3,
     name: 'Техническая документация API.md',
+    file_name: 'api-docs.md',
     user_id: 3,
     user: { id: 3, name: 'Дмитрий Сидоров' },
     tenant_id: 2,
@@ -64,6 +67,7 @@ export const mockDocuments: Document[] = [
   {
     id: 4,
     name: 'Презентация продукта.pptx',
+    file_name: 'presentation.pptx',
     user_id: 4,
     user: { id: 4, name: 'Елена Козлова' },
     tenant_id: 2,
@@ -81,6 +85,7 @@ export const mockDocuments: Document[] = [
   {
     id: 5,
     name: 'Отчёт за Q1 2024.xlsx',
+    file_name: 'report-q1.xlsx',
     user_id: 5,
     user: { id: 5, name: 'Иван Новиков' },
     tenant_id: 3,
@@ -98,6 +103,7 @@ export const mockDocuments: Document[] = [
   {
     id: 6,
     name: 'FAQ для пользователей.html',
+    file_name: 'faq.html',
     user_id: 6,
     user: { id: 6, name: 'Ольга Смирнова' },
     tenant_id: 1,
@@ -115,6 +121,7 @@ export const mockDocuments: Document[] = [
   {
     id: 7,
     name: 'Архитектура системы.png',
+    file_name: 'architecture.png',
     user_id: 7,
     user: { id: 7, name: 'Сергей Волков' },
     tenant_id: 2,
@@ -132,6 +139,7 @@ export const mockDocuments: Document[] = [
   {
     id: 8,
     name: 'Политика безопасности.pdf',
+    file_name: 'security-policy.pdf',
     user_id: 8,
     user: { id: 8, name: 'Анна Белова' },
     tenant_id: 3,

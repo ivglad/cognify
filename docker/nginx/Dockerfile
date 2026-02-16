@@ -12,6 +12,7 @@ RUN if [ "$NGINX_ENV" = "prod" ]; then \
         cp /etc/nginx/default.prod.conf /etc/nginx/conf.d/default.conf; \
         cp /etc/nginx/includes/frontend.prod.conf /etc/nginx/includes/frontend.conf; \
         cp /etc/nginx/includes/backend.prod.conf /etc/nginx/includes/backend.conf; \
+        cp /etc/nginx/includes/admin.prod.conf /etc/nginx/includes/admin.conf; \
     fi
 
 # Перенаправляем логи в stdout/stderr для совместимости с Docker
