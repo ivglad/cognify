@@ -1,68 +1,59 @@
 ---
 name: frontend-vue
-description: Разработка пользовательского UI в `frontend/` (Vue 3 + Vite). Используйте, когда задача относится к Vue-компонентам, роутингу, Pinia, PrimeVue, TailwindCSS, auto-import, PWA, и интеграции с backend API.
+description: Разработка пользовательского UI в `frontend/` (Vue 3 + Vite). Используйте, когда задача затрагивает Vue-компоненты, composables, роутинг, Pinia, Vue Query, PrimeVue, TailwindCSS, motion-v, PWA и интеграцию с backend API.
 ---
 
 # Frontend Development (Vue 3)
 
-## 1. Стек
+## 1. Базовый стек и опорные точки
 
-- Vue `3.5+` (`<script setup>`)
-- Vite `7.x`
-- TailwindCSS `4.x` + `@tailwindcss/vite`
-- PrimeVue `4.x` + `@primevue/auto-import-resolver`
-- Pinia `3.x`
-- Vue Router `4.x`
-- `@tanstack/vue-query`
-- `motion-v`
-- `unplugin-auto-import`, `unplugin-vue-components`, `unplugin-icons`
+- Vue `3` (`<script setup>`), Vite `7`, TailwindCSS `4`, PrimeVue `4`.
+- Server state: `@tanstack/vue-query`.
+- Анимации: `motion-v` + проектные presets.
+- Авто-импорты и авто-регистрация компонентов уже настроены в `frontend/vite.config.js`.
 
-## 2. Важные особенности конфигурации
+Ключевые файлы:
 
-`frontend/vite.config.js` уже настраивает auto-import и auto-components.
+- `frontend/src/helpers/api/api.js`, `frontend/src/helpers/api/queries.js`
+- `frontend/src/router/index.js`
+- `frontend/src/plugins/primevue/components.js`, `frontend/src/plugins/primevue/preset.js`
+- `frontend/src/composables/animations/useAnimationPresets.js`
+- `frontend/src/components/ui/animations/AnimatedContainer.vue`, `frontend/src/components/ui/animations/AnimatedList.vue`
 
-**Не импортируйте вручную без необходимости**:
+## 2. Reuse-First workflow
 
-- Vue API: `ref`, `computed`, `watch`, ...
-- Router API: `useRouter`, `useRoute`
-- Pinia/Vue Query/PrimeVue helpers
-- Компоненты из `src/components` и PrimeVue
+1. Найди аналогичный экран/компонент в `frontend/src/views`, `frontend/src/components`, `frontend/src/composables`.
+2. Переиспользуй существующий composable/helper/store.
+3. Если нужен новый API-вызов, добавь его в `helpers/api` и используй через Vue Query/composable, а не прямым `axios` в компоненте.
+4. Сохрани текущие контракты ответа backend и обработку ошибок.
 
-Также настроены:
+## 3. Правила композиции
 
-- иконки из `src/assets/svg/icons` (`custom` collection);
-- PWA включается через `VITE_ENABLE_PWA=true`;
-- polling watcher для Docker через `CHOKIDAR_*`.
+- Держи страницу (`views/*`) как оркестратор сценария.
+- Выноси бизнес-логику и сайд-эффекты в `composables/*` или `stores/*`.
+- Разделяй крупные UI-блоки на небольшие компоненты с чёткими props/events.
+- Состояния `loading`, `empty`, `error`, `success` обрабатывай явно.
+- Не создавай дублирующие composables с почти одинаковой логикой.
 
-## 3. Структура `src/`
+## 4. Консистентность UI и анимаций
 
-- `views/` — роут-страницы.
-- `components/` — переиспользуемые UI-компоненты.
-- `layouts/` — layout-компоненты.
-- `composables/` — бизнесовые composition hooks.
-- `stores/` — Pinia store.
-- `helpers/`, `utils/` — утилиты.
-- `plugins/` — инициализация плагинов (PrimeVue и др.).
-
-## 4. Правила разработки
-
-- Компоненты: `PascalCase.vue`, Composition API.
-- Логику страницы держите в composables/store, а не в шаблоне.
-- Не дублируйте API-вызовы в разных компонентах: выносите в helper/composable.
-- Предпочитайте Tailwind-утилиты вместо разрастания `scoped` CSS.
-- Сохраняйте единый стиль UX-состояний: loading/empty/error/success.
+- Используй PrimeVue и существующие проектные UI-компоненты в первую очередь.
+- Соблюдай существующую систему стилей (`assets/styles/*`, Tailwind utility-подход).
+- Для анимаций используй `useChatAnimations` и presets из `useAnimationPresets.js`.
+- Не дублируй inline-параметры анимации по нескольким компонентам, если можно добавить/переиспользовать preset.
+- Иконки подключай через существующую `custom`-коллекцию (`src/assets/svg/icons`).
 
 ## 5. Роутинг и авторизация
 
-- Роуты и middleware находятся в `src/router/index.js`.
-- Не ломайте текущую логику guard’ов (`/auth` ↔ `/chat`) без анализа сценариев входа.
-- При изменении роутинга проверяйте deep-link и fallback-сценарии.
+- Изменяй guard-логику только после проверки сценариев `/auth`, `/chat`, deep-link и fallback.
+- Не ломай текущие переходы и очистку auth-state при `401`.
 
-## 6. Производительность
+## 6. Анти-паттерны
 
-- Используйте lazy import страниц (`() => import(...)`).
-- Учитывайте размер пакета при добавлении новых библиотек.
-- Избегайте тяжелых вычислений в реактивных цепочках без мемоизации.
+- Прямые API-вызовы в шаблоне или UI-компоненте без composable/query-слоя.
+- Локальные стили/цвета «вручную», если есть проектный токен/утилита.
+- Повторяющиеся фрагменты анимаций в нескольких файлах.
+- Большие «всё-в-одном» компоненты со смешанной логикой UI, API и состояния.
 
 ## 7. Проверка перед завершением
 
@@ -71,7 +62,7 @@ cd frontend
 npm run build
 ```
 
-При необходимости дополнительно проверьте dev-режим:
+Если менялся роутинг, auth-flow или анимации, дополнительно проверь сценарий в dev-режиме:
 
 ```bash
 npm run dev

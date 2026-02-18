@@ -1,82 +1,63 @@
 ---
 name: docwise-ops
-description: Операции с инфраструктурой проекта Docwise. Используйте, когда нужно запускать/останавливать окружение, выполнять миграции, смотреть логи, работать с сервисами Docker, собирать RAG/sandbox, делать backup/restore через Makefile.
+description: Операции с инфраструктурой проекта Docwise. Используйте, когда нужно запускать/останавливать окружение, выполнять миграции, смотреть логи, управлять Docker-сервисами, собирать RAG/sandbox и выполнять backup/restore через Makefile.
 ---
 
 # Docwise Ops & Infrastructure
 
-Главное правило: **используйте `make` как основной интерфейс к инфраструктуре**.
+## 1. Главное правило
 
-## 1. Сервисы в dev (`docker-compose.yml`)
+Используй `make` как основной интерфейс к инфраструктуре. Прямые `docker compose`/`php artisan` допустимы только если эквивалентной make-цели нет.
 
-- `nginx` — единая HTTP-точка входа.
-- `frontend` — клиентское Vue-приложение.
-- `admin` — React админ-панель (`/dashboard`).
-- `backend` — Laravel API.
-- `rag` — FastAPI + воркеры пайплайна.
-- `db` — PostgreSQL.
-- `qdrant` — векторная БД.
-- `redis` — стримы/кэш/очереди.
-- `speech` — сервис SpeechKit.
-- `telegram-bot` — Telegram интеграция.
-- `code-executor` — изолированное выполнение Python-кода.
-- `llm-proxy` — OpenAI-совместимый прокси.
-- `adminer` — UI для БД.
+## 2. Базовые команды жизненного цикла
 
-## 2. Базовый жизненный цикл
+- `make init` — полная инициализация окружения.
+- `make up`, `make down`, `make restart`, `make build`.
+- `make up-prod`, `make down-prod`, `make restart-prod`, `make build-prod`.
 
-- `make init` — полная инициализация (env, build, install deps, key, migrate, seed).
-- `make up` — запуск окружения.
-- `make down` — остановка окружения.
-- `make restart` — перезапуск сервисов.
-- `make build` — сборка образов.
+Перед операциями проверяй доступные команды через `make help`.
 
-## 3. Backend и БД
+## 3. Backend и база
 
-- `make backend-console` — shell в контейнере backend.
-- `make backend-logs` — логи backend.
-- `make backend-migrate` — миграции.
-- `make backend-seed` — сиды.
-- `make backend-refresh` — `migrate:fresh --seed`.
-- `make backend-clear` — очистка/перестройка кешей.
+- `make backend-console`, `make backend-logs`.
+- `make backend-migrate`, `make backend-seed`, `make backend-refresh`, `make backend-clear`.
+- Для prod: `make backend-migrate-prod`, `make backend-seed-prod`, `make backend-refresh-prod`.
 
-## 4. Frontend/Admin
+Перед миграциями и сидами убедись, что `backend` запущен.
+
+## 4. Frontend и admin
 
 - `make frontend-install`, `make frontend-logs`.
 - `make admin-install`, `make admin-logs`, `make admin-console`.
 
-## 5. RAG/ML и sandbox
+## 5. RAG и sandbox
 
-- `make build-rag-cpu` — сборка CPU-образа RAG.
-- `make build-rag-gpu` — сборка GPU-образа RAG.
-- `make build-sandbox` — сборка sandbox-образа `docwise-sandbox` для `code-executor`.
+- `make build-rag-cpu`, `make build-rag-gpu`.
+- `make build-sandbox`.
 
-## 6. Продакшен
+## 6. Backup/Restore (prod)
 
-Используйте команды с суффиксом `-prod`:
+- Бэкапы: `make backup-prod`, `make backup-db-prod`, `make backup-tenants-prod`, `make backup-qdrant-prod`.
+- Восстановление: `make restore-db-prod BACKUP_FILE=...`, `make restore-tenants-prod BACKUP_FILE=...`.
+- Диагностика volumes: `make volumes-list-prod`.
 
-- `make up-prod`, `make down-prod`, `make restart-prod`, `make build-prod`.
-- `make backend-migrate-prod`, `make backend-seed-prod`, `make backend-refresh-prod`.
+Перед restore проверяй имя файла и понимай, что операция перезаписывает текущие данные.
 
-## 7. Backup/Restore (prod)
+## 7. Диагностический порядок
 
-- `make backup-prod` — полный бэкап.
-- `make backup-db-prod`, `make backup-tenants-prod`, `make backup-qdrant-prod`.
-- `make restore-db-prod BACKUP_FILE=...`.
-- `make restore-tenants-prod BACKUP_FILE=...`.
-- `make volumes-list-prod`.
+1. Проверь статус и конфигурацию (`make help`, `make up`/`make up-prod`).
+2. Сними логи нужного сервиса через `make *-logs`.
+3. Переходи в консоль контейнера через `make *-console` только после анализа логов.
 
-## 8. Правила и анти-паттерны
+## 8. Анти-паттерны
 
-- Не обходите Makefile прямыми командами `docker compose`/`artisan`, если есть make-цель.
-- Перед миграциями/сидами убедитесь, что сервис `backend` запущен.
-- Для диагностики используйте сначала `make *-logs`, потом точечные проверки внутри контейнера.
+- Обход Makefile без причины.
+- Запуск потенциально разрушительных команд (`refresh`, restore) без явного подтверждения контекста.
+- Изменение инфраструктурных конфигов без синхронизации `.env.example`/шаблонов.
 
-## 9. Важные файлы
+## 9. Ключевые файлы
 
 - `Makefile`
-- `docker-compose.yml`
-- `docker-compose.prod.yml`
-- `.env`, `backend/.env`, `frontend/.env`, `admin/.env`, `rag/.env`
+- `docker-compose.yml`, `docker-compose.prod.yml`
+- `.env` и сервисные env-файлы
 - `integrations/llm-proxy/config.yaml`
-- `integrations/code-executor/.env`

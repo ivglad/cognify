@@ -1,65 +1,60 @@
 ---
 name: admin-react
-description: Разработка административной панели в `admin/` (React 19). Используйте, когда задача относится к страницам/компонентам админки, роутам `/dashboard/*`, API-хукам, TanStack Query, Redux Toolkit, и интеграции с backend `/api/admin/*`.
+description: Разработка административной панели в `admin/` (React 19). Используйте, когда задача относится к страницам и компонентам `/dashboard`, feature-модулям, API-хукам TanStack Query, Redux Toolkit, роутингу React Router и контрактам backend `/api/admin/*`.
 ---
 
 # Admin Panel Development (React)
 
-## 1. Стек
+## 1. Стек и архитектура
 
-- React `19.x`
-- TypeScript `5.9`
-- Vite `7.x`
-- `react-router-dom` `7.x` (basename `/dashboard`)
-- `@tanstack/react-query` `5.x`
-- Redux Toolkit + React Redux
-- Axios
-- TailwindCSS `4.x`
-- Radix UI + shadcn-подход для UI-компонентов
+- React `19`, TypeScript `5`, Vite `7`.
+- React Router `7` с `basename="/dashboard"`.
+- Server state: `@tanstack/react-query`.
+- Global app state: Redux Toolkit (`auth`, `ai-chat` и т.п.).
+- UI: TailwindCSS `4` + Radix/shadcn-стиль компонентов.
 
-## 2. Архитектура `admin/src`
+Структура `admin/src`:
 
-- `app/` — bootstrap приложения (`providers`, `routes`, `store`).
-- `components/` — layout/shared/ui.
-- `features/` — feature-модули (dashboard, users, organizations, integrations и т.д.).
-- `hooks/` — переиспользуемые React hooks.
-- `lib/` — инфраструктурные утилиты (`api.ts`, `utils`).
-- `styles/` — глобальные стили.
+- `app/` — providers, routes, store.
+- `features/<feature>/` — API, UI, types одной доменной фичи.
+- `components/shared` и `components/ui` — общие примитивы.
+- `lib/api.ts` — единый HTTP-клиент.
 
-## 3. Роутинг и доступ
+## 2. Reuse-First workflow
 
-- Роуты определены в `admin/src/app/routes.tsx`.
-- Используются guard-компоненты `RequireAuth`, `RequireSuperAdmin`.
-- Не ломайте `basename="/dashboard"` и переходы вида `/dashboard/auth`.
+1. Найди похожую реализацию в существующих `features/*`.
+2. Переиспользуй общие примитивы из `components/shared` (`DataTable`, `SearchInput`, `Pagination`, `ViewModeToggle` и т.д.).
+3. Добавляй новые API-вызовы через `features/<name>/api/*` на базе `lib/api.ts`.
+4. Храни query cache в React Query; не дублируй эти данные в Redux.
 
-## 4. Работа с API
+## 3. Правила композиции
 
-- Общий axios-клиент: `admin/src/lib/api.ts`.
-- Токен: `Authorization: Bearer ...` из `localStorage`.
-- На `401` выполняется очистка токена и редирект на `/dashboard/auth`.
-- Контракты backend: `/api/admin/*` (Laravel).
+- Страница фичи должна координировать сценарий, но не содержать всю доменную логику внутри.
+- Разделяй таблицы, формы, диалоги и утилитарные хуки по отдельным файлам.
+- Выделяй типы/DTO в `features/<name>/types`.
+- Соблюдай единый формат query keys и invalidation для каждой фичи.
+- При росте файла до трудно обозримого состояния разделяй его на подкомпоненты и hooks.
 
-## 5. TanStack Query + Redux
+## 4. Контракты и безопасность
 
-- Server state: TanStack Query (`queryKey`, `invalidateQueries`, optimistic-safe updates).
-- App/global state: Redux Toolkit (`auth`, `aiChat` и др.).
-- Не храните в Redux данные, которые лучше живут в Query cache.
+- Не меняй payload/response `/api/admin/*` без проверки влияния на фичи админки.
+- Учитывай роли и ограничения (`RequireAuth`, `RequireSuperAdmin`).
+- На `401` сохраняй текущий сценарий очистки токена и редиректа на `/dashboard/auth`.
 
-## 6. Правила реализации
+## 5. Консистентность UI
 
-- Компоненты: `PascalCase.tsx`, строгая типизация пропсов/DTO.
-- Feature-first подход: UI + API + types рядом в `features/<name>/`.
-- Не смешивайте бизнес-логику API с layout-компонентами.
-- Для таблиц и списков явно обрабатывайте `loading/empty/error` состояния.
-- Избегайте неявных `any` и хрупких приведений типов.
+- Соблюдай существующий визуальный стиль и классы из текущих страниц/компонентов.
+- Не добавляй новую UI-библиотеку без явной необходимости.
+- Для однотипных действий используй уже существующие паттерны (sheet/dialog/table/form status).
 
-## 7. Производительность и UX
+## 6. Анти-паттерны
 
-- Минимизируйте лишние re-render (`memo`, стабильные callbacks при необходимости).
-- Разделяйте тяжёлые блоки на подкомпоненты.
-- При действиях mutation показывайте пользователю итог (toast/label/state).
+- Запросы через `fetch/axios` прямо в JSX-компоненте вместо feature API hooks.
+- Копипаста таблиц/форм между фичами без выделения shared-компонента.
+- Хранение server state в Redux.
+- Смешивание авторизации, бизнес-логики и рендера в одном большом компоненте.
 
-## 8. Проверка перед завершением
+## 7. Проверка перед завершением
 
 ```bash
 cd admin

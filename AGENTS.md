@@ -6,7 +6,7 @@
 
 **ОБЯЗАТЕЛЬНО** изучите и применяйте «Конституцию проекта» перед началом работы:
 
-- [Навык: Project Guidelines](.agent/skills/project-guidelines/SKILL.md) — язык коммуникации, commit convention, clean code, правила ревью.
+- [Навык: Project Guidelines](.agents/skills/project-guidelines/SKILL.md) — язык коммуникации, commit convention, clean code, правила ревью.
 
 ## Кратко о структуре проекта
 
@@ -29,14 +29,14 @@
 
 ### 📜 Базовые правила
 
-- **Навык**: [Project Guidelines](.agent/skills/project-guidelines/SKILL.md)
+- **Навык**: [Project Guidelines](.agents/skills/project-guidelines/SKILL.md)
 - Используется всегда в начале работы.
 
 ### 🧱 DevOps & Infrastructure
 
 Для операций с Docker/БД/окружением используйте **Make-команды**.
 
-- **Навык**: [Docwise Ops](.agent/skills/docwise-ops/SKILL.md)
+- **Навык**: [Docwise Ops](.agents/skills/docwise-ops/SKILL.md)
 - **Примеры**: `make up`, `make backend-migrate`, `make admin-logs`, `make build-sandbox`.
 - ❌ Не используйте `docker compose`/`php artisan` напрямую без веской причины.
 
@@ -44,48 +44,47 @@
 
 Для разработки API, доменной логики и админских backend-контрактов.
 
-- **Навык**: [Backend Laravel](.agent/skills/backend-laravel/SKILL.md)
+- **Навык**: [Backend Laravel](.agents/skills/backend-laravel/SKILL.md)
 - **Ключевое**: tenant isolation (`tenant_id`), тонкие контроллеры, сервисы/репозитории.
 
 ### ⚡ Frontend (Vue 3)
 
 Для пользовательского UI.
 
-- **Навык**: [Frontend Vue](.agent/skills/frontend-vue/SKILL.md)
+- **Навык**: [Frontend Vue](.agents/skills/frontend-vue/SKILL.md)
 - **Ключевое**: auto imports, PrimeVue 4, TailwindCSS 4, Vue Router/Pinia.
 
 ### 🧩 Admin (React)
 
 Для административной панели `/dashboard`.
 
-- **Навык**: [Admin React](.agent/skills/admin-react/SKILL.md)
+- **Навык**: [Admin React](.agents/skills/admin-react/SKILL.md)
 - **Ключевое**: React Router 7, TanStack Query, Redux Toolkit, Axios.
 
 ### 🧠 RAG & ML
 
 Для работы с поисковым контуром и ML-пайплайном.
 
-- **Навык**: [RAG Python](.agent/skills/rag-python/SKILL.md)
+- **Навык**: [RAG Python](.agents/skills/rag-python/SKILL.md)
 - **Ключевое**: Redis Streams pipeline, артефакты, retries, DLQ, валидация чанков.
 
 ### 🔌 Integrations
 
 Для Telegram, SpeechKit, LLM Proxy и Code Executor.
 
-- **Навык**: [Integrations Python](.agent/skills/integrations-python/SKILL.md)
+- **Навык**: [Integrations Python](.agents/skills/integrations-python/SKILL.md)
 
 ### 🔍 Code Review
 
 Для глубокого ревью качества и согласованности кода.
 
-- **Навык**: [Code Review](.agent/skills/code-review/SKILL.md)
+- **Навык**: [Code Review](.agents/skills/code-review/SKILL.md)
 - **Ключевое**: баги, риски, антипаттерны, узкие места, SOLID/DRY/KISS/YAGNI, производительность.
 
 ## Структура навыков
 
-Навыки должны быть синхронизированы между каталогами:
+Единый каталог навыков проекта:
 
-- основной каталог: `.agent/skills/`
-- зеркало для совместимости: `.windsurf/skills/`
+- `.agents/skills/`
 
-При изменении навыков обновляйте оба каталога, чтобы содержимое совпадало.
+Поддерживайте навыки только в этом каталоге.

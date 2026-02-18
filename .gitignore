@@ -1,6 +1,5 @@
 /.vscode
 /.kiro
-/.windsurf
 .env
 .env.prod
 docker/db/data
