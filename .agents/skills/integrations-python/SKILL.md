@@ -8,9 +8,9 @@ description: "Разработка интеграционных Python-серв�
 ## 1. Доменные зоны
 
 - `integrations/telegram` — aiogram-бот и tenant-aware маршрутизация.
-- `integrations/speech/yandex` — STT-сервис FastAPI.
-- `integrations/llm-proxy` — конфиг OpenAI-совместимого прокси.
-- `integrations/code-executor` — sandbox выполнения Python-кода.
+- `integrations/speech/yandex` — STT-сервис FastAPI (`app/main.py`).
+- `integrations/llm-proxy` — конфиг OpenAI-совместимого прокси (`config.yaml`, `config.example.yaml`).
+- `integrations/code-executor` — sandbox выполнения Python-кода (`app/main.py`).
 
 ## 2. Reuse-First workflow
 
@@ -24,24 +24,28 @@ description: "Разработка интеграционных Python-серв�
 - Сохраняй асинхронный стиль и tenant-контекст во всех handler-цепочках.
 - Не храни состояние в глобальных mutable объектах.
 - Изменения в approval/middleware делай обратно совместимо с текущими сценариями модерации.
+- Учитывай текущий runtime-паттерн multi-bot manager (`services/bot_manager.py`) и контракты backend API-клиента (`services/api_client.py`).
 
 ## 4. Speech Service
 
 - Валидируй `file_path` как безопасный относительный путь внутри ожидаемого volume.
 - Контролируй ошибки внешнего STT API без утечки чувствительных данных.
 - Не убирай health-check (`GET /health`) и стабильный контракт `POST /transcribe`.
+- Не ломай совместимость с backend/telegram, где `file_path` формируется относительно tenant storage.
 
 ## 5. LLM Proxy
 
 - Изменения в `integrations/llm-proxy/config.yaml` синхронизируй с `config.example.yaml`.
 - Учитывай, что прокси используется backend (`LlmProxyService`) и RAG.
 - Не вводи конфликтующие алиасы/маршруты моделей без проверки клиентов.
+- Учитывай публикацию прокси через nginx по префиксу `/api/llm/` при внешнем доступе.
 
 ## 6. Code Executor (безопасность обязательна)
 
 - Сохраняй AST-валидацию и ограничения sandbox.
 - Не ослабляй network/resource/time limits без явного запроса и анализа риска.
 - Любые изменения `POST /execute` делай обратно совместимо с RAG-клиентом.
+- Учитывай, что сервис работает через Docker socket и читает данные из `rag_data` в режиме read-only.
 
 ## 7. Общие правила
 
@@ -61,8 +65,20 @@ description: "Разработка интеграционных Python-серв�
 Для затронутого сервиса выполни минимум compile/smoke-check:
 
 ```bash
-# пример
+# telegram
 cd integrations/telegram
+uv run python -m compileall .
+```
+
+```bash
+# speech
+cd integrations/speech/yandex
+uv run python -m compileall .
+```
+
+```bash
+# code-executor
+cd integrations/code-executor
 uv run python -m compileall .
 ```
 

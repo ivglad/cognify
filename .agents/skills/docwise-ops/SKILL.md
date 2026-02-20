@@ -9,31 +9,37 @@ description: Операции с инфраструктурой проекта D
 
 Используй `make` как основной интерфейс к инфраструктуре. Прямые `docker compose`/`php artisan` допустимы только если эквивалентной make-цели нет.
 
-## 2. Базовые команды жизненного цикла
+## 2. Базовый жизненный цикл
 
-- `make init` — полная инициализация окружения.
+- `make help` — сначала проверь доступные команды.
+- `make env` — создаёт env/конфиг-файлы из шаблонов.
+- `make init` — полная dev-инициализация (env + build + deps + up + key + migrate + seed + clear).
+- `make deps-check` — быстрая проверка/доустановка зависимостей в контейнерах.
 - `make up`, `make down`, `make restart`, `make build`.
-- `make up-prod`, `make down-prod`, `make restart-prod`, `make build-prod`.
-
-Перед операциями проверяй доступные команды через `make help`.
+- Prod-цикл: `make init-prod`, `make up-prod`, `make down-prod`, `make restart-prod`, `make build-prod`.
 
 ## 3. Backend и база
 
 - `make backend-console`, `make backend-logs`.
-- `make backend-migrate`, `make backend-seed`, `make backend-refresh`, `make backend-clear`.
-- Для prod: `make backend-migrate-prod`, `make backend-seed-prod`, `make backend-refresh-prod`.
+- `make backend-key`, `make backend-clear`.
+- `make backend-migrate`, `make backend-seed`, `make backend-refresh`.
+- Prod: `make backend-migrate-prod`, `make backend-seed-prod`, `make backend-refresh-prod`.
 
-Перед миграциями и сидами убедись, что `backend` запущен.
+Перед миграциями/сидами убедись, что сервисы `backend` и `db` запущены.
 
 ## 4. Frontend и admin
 
 - `make frontend-install`, `make frontend-logs`.
 - `make admin-install`, `make admin-logs`, `make admin-console`.
 
-## 5. RAG и sandbox
+При изменении lock-файлов ставь зависимости через make-цели, а не вручную в локальной ОС.
 
-- `make build-rag-cpu`, `make build-rag-gpu`.
-- `make build-sandbox`.
+## 5. RAG и интеграции
+
+- Сборка RAG: `make build-rag-cpu` или `make build-rag-gpu` (в зависимости от `RAG_RUNTIME`).
+- Сборка sandbox: `make build-sandbox`.
+- Интеграционные сервисы (`speech`, `telegram-bot`, `code-executor`, `llm-proxy`) поднимаются через `make up`; если для логов нет make-цели, используй `docker compose logs -f <service>`.
+- Для `llm-proxy` обязательно синхронизируй `integrations/llm-proxy/config.yaml` и `integrations/llm-proxy/config.example.yaml`.
 
 ## 6. Backup/Restore (prod)
 
@@ -41,23 +47,24 @@ description: Операции с инфраструктурой проекта D
 - Восстановление: `make restore-db-prod BACKUP_FILE=...`, `make restore-tenants-prod BACKUP_FILE=...`.
 - Диагностика volumes: `make volumes-list-prod`.
 
-Перед restore проверяй имя файла и понимай, что операция перезаписывает текущие данные.
+Перед restore проверь имя файла и учитывай, что операция перезаписывает данные.
 
 ## 7. Диагностический порядок
 
-1. Проверь статус и конфигурацию (`make help`, `make up`/`make up-prod`).
-2. Сними логи нужного сервиса через `make *-logs`.
-3. Переходи в консоль контейнера через `make *-console` только после анализа логов.
+1. Проверь конфигурацию и статус (`make help`, `make up`/`make up-prod`).
+2. Сними логи нужного сервиса (`make *-logs` или `docker compose logs -f <service>`).
+3. Переходи в консоль контейнера (`make *-console`) только после анализа логов.
 
 ## 8. Анти-паттерны
 
 - Обход Makefile без причины.
-- Запуск потенциально разрушительных команд (`refresh`, restore) без явного подтверждения контекста.
-- Изменение инфраструктурных конфигов без синхронизации `.env.example`/шаблонов.
+- Запуск потенциально разрушительных команд (`backend-refresh`, restore) без явного контекста.
+- Изменение инфраструктурных конфигов без синхронизации шаблонов (`*.example`, `config.example.yaml`).
 
 ## 9. Ключевые файлы
 
 - `Makefile`
 - `docker-compose.yml`, `docker-compose.prod.yml`
-- `.env` и сервисные env-файлы
-- `integrations/llm-proxy/config.yaml`
+- `.env`, `backend/.env`, `frontend/.env`, `admin/.env`, `rag/.env`
+- `integrations/telegram/.env`, `integrations/speech/yandex/.env`, `integrations/code-executor/.env`
+- `integrations/llm-proxy/config.yaml`, `integrations/llm-proxy/config.example.yaml`

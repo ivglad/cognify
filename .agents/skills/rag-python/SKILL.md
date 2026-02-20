@@ -11,6 +11,7 @@ description: Разработка RAG-подсистемы в `rag/` (FastAPI + 
 - Redis Streams pipeline + worker-процессы.
 - Qdrant для векторного индекса.
 - Конфигурация: OmegaConf (`config/app.yaml`, `config/profiles/*.yaml`).
+- В рантайме `rag` запускает API и стадии воркеров через supervisord (один контейнер с конвейером `convertor → chunker → embedder → indexer`).
 
 Опорные файлы:
 
@@ -31,6 +32,7 @@ description: Разработка RAG-подсистемы в `rag/` (FastAPI + 
 - Сохраняй корректную обработку retries и DLQ.
 - Учитывай отмену через cancel marker.
 - Очищай временные артефакты после успешной обработки.
+- При изменениях ingestion учитывай текущие контракты `POST /upload`, `POST /ingest`, `GET /jobs/{job_id}`, `POST /jobs/batch`.
 
 ## 4. API и производительность
 
@@ -44,6 +46,7 @@ description: Разработка RAG-подсистемы в `rag/` (FastAPI + 
 - Сохраняй совместимость с backend и integrations при изменении API-контрактов.
 - Для `code-executor` учитывай текущий контракт `rag/api/services/code_executor.py`.
 - Для LLM routing соблюдай конфиги `LLM_PROXY_BASE_URL`, `LLM_PROXY_API_KEY`.
+- Учитывай, что `llm-proxy` также публикуется через nginx (`/api/llm/`), поэтому изменения alias/моделей должны быть обратно совместимы для backend/admin.
 
 ## 6. Анти-паттерны
 
@@ -56,7 +59,14 @@ description: Разработка RAG-подсистемы в `rag/` (FastAPI + 
 
 ```bash
 cd rag
-mypy .
+uv run mypy .
+```
+
+Если менялись линтер-правила или импортные зависимости, дополнительно:
+
+```bash
+cd rag
+uv run ruff check .
 ```
 
 Минимальный smoke-check, если полная проверка недоступна:

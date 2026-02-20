@@ -11,7 +11,7 @@ description: Разработка административной панели 
 - React Router `7` с `basename="/dashboard"`.
 - Server state: `@tanstack/react-query`.
 - Global app state: Redux Toolkit (`auth`, `ai-chat` и т.п.).
-- UI: TailwindCSS `4` + Radix/shadcn-стиль компонентов.
+- UI: TailwindCSS `4` + Radix/shadcn-стиль компонентов (`components/ui/*`), включая `react-day-picker`/`date-fns` для date-полей.
 
 Структура `admin/src`:
 
@@ -26,6 +26,7 @@ description: Разработка административной панели 
 2. Переиспользуй общие примитивы из `components/shared` (`DataTable`, `SearchInput`, `Pagination`, `ViewModeToggle` и т.д.).
 3. Добавляй новые API-вызовы через `features/<name>/api/*` на базе `lib/api.ts`.
 4. Храни query cache в React Query; не дублируй эти данные в Redux.
+5. Для сценариев demo-доступа переиспользуй готовые паттерны из `features/integrations` (`DemoSettingsPage`, sheets/dialogs для заявок/лимитов).
 
 ## 3. Правила композиции
 
@@ -40,12 +41,18 @@ description: Разработка административной панели 
 - Не меняй payload/response `/api/admin/*` без проверки влияния на фичи админки.
 - Учитывай роли и ограничения (`RequireAuth`, `RequireSuperAdmin`).
 - На `401` сохраняй текущий сценарий очистки токена и редиректа на `/dashboard/auth`.
+- Для интеграций учитывай текущие контракты:
+  - `/api/admin/integrations/llm/*`
+  - `/api/admin/integrations/telegram/*`
+  - `/api/admin/integrations/demo-settings`
+  - `/api/admin/integrations/demo-requests*`
 
 ## 5. Консистентность UI
 
 - Соблюдай существующий визуальный стиль и классы из текущих страниц/компонентов.
 - Не добавляй новую UI-библиотеку без явной необходимости.
 - Для однотипных действий используй уже существующие паттерны (sheet/dialog/table/form status).
+- Не дублируй ручные решения, если в `components/ui` уже есть решения.
 
 ## 6. Анти-паттерны
 
