@@ -58,6 +58,8 @@ RUN apk add --no-cache \
     expect \
     su-exec \
     netcat-openbsd \
+    socat \
+    openssh-client \
     postgresql-libs \
     libxml2 \
     libzip \

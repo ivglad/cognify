@@ -46,6 +46,10 @@ export const apiUploadAudio = async (formData) => {
   })
 }
 
+export const apiGetAccessState = async () => {
+  return await api.get('/api/auth/access-state')
+}
+
 // ----------------------------------------------------------------------------
 // Axios interceptors
 // ----------------------------------------------------------------------------

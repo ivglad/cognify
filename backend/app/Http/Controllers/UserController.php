@@ -8,12 +8,15 @@ use App\Http\Resources\Users\UserResource;
 use App\Http\Responses\NoContentResponse;
 use App\Http\Responses\UnauthorizedResponse;
 use App\Repositories\UserRepository;
+use App\Services\TenantAccessService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class UserController extends Controller
 {
     public function __construct(
         private UserRepository $userRepository,
+        private TenantAccessService $tenantAccessService,
     ) {}
 
     public function register(RegisterRequest $request): UserResource
@@ -37,6 +40,8 @@ class UserController extends Controller
             return new UnauthorizedResponse();
         }
 
+        $this->tenantAccessService->assertUserCanAuthenticate($user);
+
         $token = $this->userRepository->createToken($user);
 
         return (new UserResource($user))->withToken($token);
@@ -52,5 +57,13 @@ class UserController extends Controller
     public function profile(Request $request): UserResource
     {
         return new UserResource($request->user());
+    }
+
+    public function accessState(Request $request): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'data' => $this->tenantAccessService->getAccessStateForUser($request->user()),
+        ]);
     }
 }

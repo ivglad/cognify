@@ -43,7 +43,7 @@ export function LlmSystemSettingsCard() {
 
   if (isLoading) {
     return (
-      <Card className="glass-panel bg-dark-900/50 mb-6 border-white/10">
+      <Card className="mb-6 glass-input border-white/10">
         <CardContent className="flex justify-center p-6">
           <Loader2 className="text-primary-500 h-6 w-6 animate-spin" />
         </CardContent>
@@ -52,7 +52,7 @@ export function LlmSystemSettingsCard() {
   }
 
   return (
-    <Card className="glass-panel bg-dark-900/50 mb-6 border-white/10">
+    <Card className="mb-6 glass-input border-white/10">
       <CardHeader>
         <CardTitle className="text-xl text-white">Общие настройки LLM</CardTitle>
         <p className="mt-1 text-sm text-slate-400">

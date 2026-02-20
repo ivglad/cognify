@@ -16,6 +16,7 @@ class RagAnswerRequest extends FormRequest
         $rules = [
             'query' => ['required', 'string', 'min:1'],
             'context_limit' => ['nullable', 'integer', 'min:1'],
+            'tenant_id' => ['sometimes', 'integer', 'exists:tenants,id'],
         ];
 
         if (!auth()->check()) {

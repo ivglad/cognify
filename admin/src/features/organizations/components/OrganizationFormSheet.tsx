@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
 import { Loader2, X } from 'lucide-react';
-import type { Organization, CreateOrganizationDto } from '../types';
+import type { Organization, CreateOrganizationDto, AccessType, AccessStatus } from '../types';
 
 interface OrganizationFormSheetProps {
   open: boolean;
@@ -19,6 +19,8 @@ interface OrganizationFormSheetProps {
   onSubmit: (data: CreateOrganizationDto) => void;
   isSubmitting?: boolean;
 }
+
+const selectClass = 'w-full glass-input border border-white/10 text-white bg-transparent rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary-500/50';
 
 export function OrganizationFormSheet({
   open,
@@ -30,8 +32,12 @@ export function OrganizationFormSheet({
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
   const [isActive, setIsActive] = useState(true);
+  const [accessType, setAccessType] = useState<AccessType>('regular');
+  const [accessStatus, setAccessStatus] = useState<AccessStatus>('active');
+  const [accessExpiresAt, setAccessExpiresAt] = useState('');
 
   const isEditing = !!organization;
+  const isDemo = accessType === 'demo';
 
   // Заполнение формы при редактировании
   useEffect(() => {
@@ -39,12 +45,32 @@ export function OrganizationFormSheet({
       setName(organization.name);
       setSlug(organization.slug);
       setIsActive(organization.is_active);
+      setAccessType(organization.access_type ?? 'regular');
+      setAccessStatus(organization.access_status ?? 'active');
+      setAccessExpiresAt(
+        organization.access_expires_at
+          ? organization.access_expires_at.slice(0, 16)
+          : ''
+      );
     } else {
       setName('');
       setSlug('');
       setIsActive(true);
+      setAccessType('regular');
+      setAccessStatus('active');
+      setAccessExpiresAt('');
     }
   }, [organization, open]);
+
+  // При смене типа на demo — ставим дефолтную дату (+3 дня)
+  const handleAccessTypeChange = (value: AccessType) => {
+    setAccessType(value);
+    if (value === 'demo' && !accessExpiresAt) {
+      const defaultExpiry = new Date();
+      defaultExpiry.setDate(defaultExpiry.getDate() + 3);
+      setAccessExpiresAt(defaultExpiry.toISOString().slice(0, 16));
+    }
+  };
 
   // Автогенерация slug из названия
   const handleNameChange = (value: string) => {
@@ -62,7 +88,19 @@ export function OrganizationFormSheet({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSubmit({ name, slug, is_active: isActive });
+    const payload: CreateOrganizationDto = {
+      name,
+      slug,
+      is_active: isActive,
+      access_type: accessType,
+    };
+
+    if (isDemo) {
+      payload.access_status = accessStatus;
+      payload.access_expires_at = accessExpiresAt ? new Date(accessExpiresAt).toISOString() : null;
+    }
+
+    onSubmit(payload);
   };
 
   return (
@@ -134,6 +172,56 @@ export function OrganizationFormSheet({
               onCheckedChange={setIsActive}
             />
           </div>
+
+          {/* Тип доступа */}
+          <div className="space-y-2">
+            <Label className="text-slate-300">Тип доступа</Label>
+            <select
+              value={accessType}
+              onChange={(e) => handleAccessTypeChange(e.target.value as AccessType)}
+              className={selectClass}
+            >
+              <option value="regular">Regular — постоянный</option>
+              <option value="demo">Demo — пробный</option>
+            </select>
+          </div>
+
+          {/* Demo-поля */}
+          {isDemo && (
+            <div className="space-y-4 p-4 rounded-xl border border-amber-500/20 bg-amber-500/5">
+              <p className="text-xs text-amber-400 font-medium uppercase tracking-wide">
+                Настройки Demo-доступа
+              </p>
+
+              {/* Статус */}
+              <div className="space-y-2">
+                <Label className="text-slate-300">Статус</Label>
+                <select
+                  value={accessStatus}
+                  onChange={(e) => setAccessStatus(e.target.value as AccessStatus)}
+                  className={selectClass}
+                >
+                  <option value="active">Активен</option>
+                  <option value="expired">Истёк</option>
+                  <option value="blocked">Заблокирован</option>
+                </select>
+              </div>
+
+              {/* Дата истечения */}
+              <div className="space-y-2">
+                <Label htmlFor="access_expires_at" className="text-slate-300">
+                  Действует до
+                </Label>
+                <Input
+                  id="access_expires_at"
+                  type="datetime-local"
+                  value={accessExpiresAt}
+                  onChange={(e) => setAccessExpiresAt(e.target.value)}
+                  className="glass-input border-white/10 text-white [color-scheme:dark]"
+                />
+              </div>
+            </div>
+          )}
 
           {/* Кнопки */}
           <div className="flex gap-3 pt-4">

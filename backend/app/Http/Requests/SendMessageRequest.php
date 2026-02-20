@@ -18,6 +18,7 @@ class SendMessageRequest extends FormRequest
             'message_type' => ['sometimes', 'string', 'in:text,document,photo,voice'],
             'document_ids' => ['sometimes', 'array'],
             'document_ids.*' => ['integer'],
+            'tenant_id' => ['sometimes', 'integer', 'exists:tenants,id'],
             'metadata' => ['sometimes', 'array'],
             'metadata.file_name' => ['sometimes', 'string', 'max:255'],
             'metadata.file_size' => ['sometimes', 'integer', 'min:0'],

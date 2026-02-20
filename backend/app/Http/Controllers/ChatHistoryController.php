@@ -16,6 +16,7 @@ use App\Repositories\UserRepository;
 use App\Repositories\ChatHistoryRepository;
 use App\Services\AiUsageService;
 use App\Services\LlmSettingsService;
+use App\Services\TenantAccessService;
 use App\Support\AiUsage;
 use App\Services\AudioConverterService;
 use Illuminate\Http\Request;
@@ -30,6 +31,7 @@ class ChatHistoryController extends Controller
         private ChatHistoryRepository $chatHistoryRepository,
         private AiUsageService $aiUsageService,
         private AudioConverterService $audioConverter,
+        private TenantAccessService $tenantAccessService,
     ) {}
 
     public function sendMessage(SendMessageRequest $request): JsonResponse|NotExistsResponse
@@ -57,6 +59,8 @@ class ChatHistoryController extends Controller
             }
             return new NotExistsResponse('Пользователь не найден. Используйте /start для регистрации.');
         }
+
+        $this->tenantAccessService->assertCanUseChat($user);
 
         $documentIds = $request->input('document_ids', []);
         $tenantId = $user->getTenantIdForRag();
@@ -144,10 +148,13 @@ class ChatHistoryController extends Controller
         Log::info('getChatHistory request', $request->all());
         
         $user = auth()->user();
+        $tenantId = $request->input('tenant_id');
 
         if (!$user) {
             if ($request->telegram_id) {
-                $user = $this->userRepository->findByTelegramId($request->telegram_id);
+                $user = $tenantId
+                    ? $this->userRepository->findByTelegramIdAndTenant($request->telegram_id, (int) $tenantId)
+                    : $this->userRepository->findByTelegramId($request->telegram_id);
             } elseif ($request->user_id) {
                 $user = $this->userRepository->findById($request->user_id);
             }
@@ -156,6 +163,8 @@ class ChatHistoryController extends Controller
         if (!$user) {
             return new NotExistsResponse('Пользователь не найден');
         }
+
+        $this->tenantAccessService->assertTenantAccessForUser($user);
 
         $history = $request->offset 
             ? $this->chatHistoryRepository->getHistoryWithPagination(
@@ -174,10 +183,13 @@ class ChatHistoryController extends Controller
     public function getChatContext(GetChatContextRequest $request): JsonResponse | NotExistsResponse
     {
         $user = auth()->user();
+        $tenantId = $request->input('tenant_id');
 
         if (!$user) {
             if ($request->telegram_id) {
-                $user = $this->userRepository->findByTelegramId($request->telegram_id);
+                $user = $tenantId
+                    ? $this->userRepository->findByTelegramIdAndTenant($request->telegram_id, (int) $tenantId)
+                    : $this->userRepository->findByTelegramId($request->telegram_id);
             } elseif ($request->user_id) {
                 $user = $this->userRepository->findById($request->user_id);
             }
@@ -186,6 +198,8 @@ class ChatHistoryController extends Controller
         if (!$user) {
             return new NotExistsResponse('Пользователь не найден');
         }
+
+        $this->tenantAccessService->assertTenantAccessForUser($user);
 
         $context = $this->chatHistoryRepository->getRecentChatContext(
             $user, 
@@ -198,6 +212,7 @@ class ChatHistoryController extends Controller
     public function clearHistory(Request $request): NoContentResponse | NotExistsResponse
     {
         $user = auth()->user();
+        $tenantId = $request->input('tenant_id');
 
         if (!$user) {
             $request->validate([
@@ -206,7 +221,9 @@ class ChatHistoryController extends Controller
             ]);
 
             if ($request->telegram_id) {
-                $user = $this->userRepository->findByTelegramId($request->telegram_id);
+                $user = $tenantId
+                    ? $this->userRepository->findByTelegramIdAndTenant($request->telegram_id, (int) $tenantId)
+                    : $this->userRepository->findByTelegramId($request->telegram_id);
             } elseif ($request->user_id) {
                 $user = $this->userRepository->findById($request->user_id);
             }
@@ -216,7 +233,9 @@ class ChatHistoryController extends Controller
             return new NotExistsResponse('Пользователь не найден');
         }
 
-        $deleted = $this->chatHistoryRepository->deleteUserHistory($user);
+        $this->tenantAccessService->assertTenantAccessForUser($user);
+
+        $this->chatHistoryRepository->deleteUserHistory($user);
 
         return new NoContentResponse();
     }
@@ -224,10 +243,13 @@ class ChatHistoryController extends Controller
     public function answer(RagAnswerRequest $request): JsonResponse | NotExistsResponse
     {
         $user = auth()->user();
+        $tenantId = $request->input('tenant_id');
 
         if (!$user) {
             if ($request->telegram_id) {
-                $user = $this->userRepository->findByTelegramId($request->telegram_id);
+                $user = $tenantId
+                    ? $this->userRepository->findByTelegramIdAndTenant($request->telegram_id, (int) $tenantId)
+                    : $this->userRepository->findByTelegramId($request->telegram_id);
             } elseif ($request->user_id) {
                 $user = $this->userRepository->findById($request->user_id);
             }
@@ -236,6 +258,8 @@ class ChatHistoryController extends Controller
         if (!$user) {
             return new NotExistsResponse('Пользователь не найден');
         }
+
+        $this->tenantAccessService->assertCanUseChat($user);
 
         // tenant_id берём из User согласно multi-tenant плану
         $tenantId = $user->getTenantIdForRag();
@@ -309,6 +333,17 @@ class ChatHistoryController extends Controller
         if (!$chatHistory) {
             return new NotExistsResponse('Сообщение не найдено');
         }
+
+        $user = $chatHistory->user ?? $this->userRepository->findById($chatHistory->user_id);
+        if (!$user) {
+            return new NotExistsResponse('Пользователь не найден');
+        }
+
+        $durationSeconds = is_numeric($chatHistory->metadata['duration'] ?? null)
+            ? (int) $chatHistory->metadata['duration']
+            : null;
+
+        $this->tenantAccessService->assertCanTranscribe($user, $durationSeconds);
 
         // Проверяем, что это голосовое сообщение
         if ($chatHistory->message_type !== 'voice') {
@@ -490,6 +525,8 @@ class ChatHistoryController extends Controller
         // Обновляем user_message если транскрибация успешна
         $botResponse = '';
         if ($transcribeResult['success'] && $transcription) {
+            $this->tenantAccessService->assertCanUseChat($user);
+
             // Получаем ответ от RAG на транскрибированный текст
             Log::info('Getting RAG answer for transcription', [
                 'chat_history_id' => $id,

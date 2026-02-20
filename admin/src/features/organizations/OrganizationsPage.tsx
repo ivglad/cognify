@@ -15,10 +15,15 @@ import {
   DeleteConfirmDialog,
   BulkDeleteDialog,
 } from './components';
-import type { Organization, CreateOrganizationDto } from './types';
+import type { Organization, CreateOrganizationDto, AccessType, AccessStatus } from './types';
+
+interface OrgFilters {
+  access_type?: AccessType | '';
+  access_status?: AccessStatus | '';
+}
 
 export function OrganizationsPage() {
-  const tableState = useTableState({ defaultSort: '-created_at' });
+  const tableState = useTableState<OrgFilters>({ defaultSort: '-created_at', defaultFilters: {} });
   const { viewMode, setViewMode } = useViewMode();
 
   // Состояние модальных окон
@@ -102,7 +107,7 @@ export function OrganizationsPage() {
           </div>
         </div>
 
-        {/* Поиск */}
+        {/* Поиск и фильтры */}
         <div className="flex flex-col sm:flex-row gap-3 lg:gap-4 flex-wrap">
           <div className="flex gap-3 items-center w-full sm:max-w-md">
             <SearchInput
@@ -112,6 +117,39 @@ export function OrganizationsPage() {
               className="flex-1"
             />
             <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+          </div>
+
+          {/* Фильтры доступа */}
+          <div className="flex gap-2 flex-wrap">
+            <select
+              value={tableState.filters.access_type ?? ''}
+              onChange={(e) => tableState.updateFilter('access_type', e.target.value as AccessType | '')}
+              className="glass-input border border-white/10 text-slate-300 bg-dark-800/60 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary-500/50"
+            >
+              <option value="">Все типы</option>
+              <option value="regular">Regular</option>
+              <option value="demo">Demo</option>
+            </select>
+
+            <select
+              value={tableState.filters.access_status ?? ''}
+              onChange={(e) => tableState.updateFilter('access_status', e.target.value as AccessStatus | '')}
+              className="glass-input border border-white/10 text-slate-300 bg-dark-800/60 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary-500/50"
+            >
+              <option value="">Все статусы</option>
+              <option value="active">Активен</option>
+              <option value="expired">Истёк</option>
+              <option value="blocked">Заблокирован</option>
+            </select>
+
+            {(tableState.filters.access_type || tableState.filters.access_status) && (
+              <button
+                onClick={tableState.resetFilters}
+                className="text-xs text-slate-400 hover:text-white px-2 py-1 rounded hover:bg-white/10 transition-colors"
+              >
+                Сбросить
+              </button>
+            )}
           </div>
         </div>
       </div>

@@ -11,6 +11,7 @@ import {
   Send,
   Cpu,
   ShieldCheck,
+  FlaskConical,
 } from 'lucide-react';
 import { ProfileDropdown } from './ProfileDropdown';
 
@@ -25,6 +26,7 @@ const navigation = [
   { type: 'separator' },
   { name: 'Telegram', href: '/integrations/telegram', icon: Send },
   { name: 'LLM Модели', href: '/integrations/llm', icon: Cpu },
+  { name: 'Demo-доступ', href: '/integrations/demo', icon: FlaskConical },
   { type: 'separator' },
   { name: 'Роли', href: '/access/roles', icon: ShieldCheck },
 ];
@@ -59,6 +61,8 @@ export function Sidebar() {
             if (item.href === '/organizations') return null;
             // Hide LLM Models
             if (item.href === '/integrations/llm') return null;
+            // Hide Demo settings
+            if (item.href === '/integrations/demo') return null;
           }
 
           if (item.type === 'separator') {

@@ -3,6 +3,7 @@ import { DataTable, type Column, StatusBadge } from '@/components/shared';
 import { Checkbox } from '@/components/ui/checkbox';
 import type { ViewMode } from '@/hooks';
 import type { Organization } from '../types';
+import { DemoBadge } from './DemoBadge';
 
 interface OrganizationsTableProps {
   data: Organization[];
@@ -108,6 +109,19 @@ export function OrganizationsTable({
         <StatusBadge
           label={org.is_active ? 'Активна' : 'Неактивна'}
           variant={org.is_active ? 'success' : 'default'}
+        />
+      ),
+    },
+    {
+      key: 'access_type',
+      header: 'Доступ',
+      sortable: true,
+      hideOnMobile: true,
+      render: (org) => (
+        <DemoBadge
+          accessType={org.access_type}
+          accessStatus={org.access_status}
+          accessExpiresAt={org.access_expires_at}
         />
       ),
     },

@@ -13,6 +13,7 @@ use App\Repositories\ChatHistoryRepository;
 use App\Repositories\UserRepository;
 use App\Services\AiUsageService;
 use App\Services\LlmSettingsService;
+use App\Services\TenantAccessService;
 use App\Support\AiUsage;
 use App\Services\AudioConverterService;
 use Illuminate\Support\Facades\Log;
@@ -27,6 +28,7 @@ class AudioController extends Controller
         private ChatHistoryRepository $chatHistoryRepository,
         private AiUsageService $aiUsageService,
         private AudioConverterService $audioConverter,
+        private TenantAccessService $tenantAccessService,
     ) {}
 
     public function store(StoreAudioRequest $request): ChatHistoryResource|NotExistsResponse
@@ -36,6 +38,13 @@ class AudioController extends Controller
         if (!$user) {
             return new NotExistsResponse('Пользователь не найден');
         }
+
+        $this->tenantAccessService->assertCanTranscribe(
+            user: $user,
+            durationSeconds: is_int($request->duration) ? $request->duration : null,
+        );
+
+        $this->tenantAccessService->assertCanUseChat($user);
 
         $transcribeResult = Yandex::transcribe($request->audio_path);
         $transcription = $transcribeResult['text'] ?? '';
@@ -159,6 +168,8 @@ class AudioController extends Controller
         if (!$user) {
             return new NotExistsResponse('Пользователь не найден');
         }
+
+        $this->tenantAccessService->assertTenantAccessForUser($user);
 
         // Сохраняем файл
         $file = $request->file('audio');
