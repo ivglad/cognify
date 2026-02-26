@@ -37,19 +37,5 @@ fi
 # Очистка кэша приложения для предотвращения проблем с маршрутизацией
 su-exec app:app php artisan optimize:clear || true
 
-# Туннельный режим SMTP: перенаправляем smtp.mail.ru на локальный socat-прокси
-if [ "${SMTP_TUNNEL_ENABLED:-false}" = "true" ]; then
-  # SSH-ключ для туннеля
-  if [ -f /etc/smtp-tunnel/svd_tunnel ]; then
-    mkdir -p /root/.ssh
-    cp /etc/smtp-tunnel/svd_tunnel /root/.ssh/svd_tunnel
-    chmod 600 /root/.ssh/svd_tunnel
-  fi
-  # Перенаправляем smtp.mail.ru → 127.0.0.1 (socat слушает на 127.0.0.1:465)
-  if ! grep -q 'smtp.mail.ru' /etc/hosts; then
-    echo '127.0.0.1 smtp.mail.ru' >> /etc/hosts
-  fi
-fi
-
 # Запускаем переданную команду
 exec "$@"

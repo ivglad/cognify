@@ -122,7 +122,6 @@ services:
       - backend_vendor:/var/www/backend/vendor
       - backend_bootstrap_cache:/var/www/backend/bootstrap/cache
       - ./backend/storage/app/tenants:/var/www/backend/storage/app/tenants
-      - ./docker/backend/svd_tunnel:/etc/smtp-tunnel/svd_tunnel:ro
     env_file:
       - ./.env
       - ./backend/.env

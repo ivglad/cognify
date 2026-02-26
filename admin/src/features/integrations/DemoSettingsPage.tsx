@@ -423,7 +423,7 @@ export function DemoSettingsPage() {
                   }
                 }}
                 className="glass-input border-white/10 text-white"
-                placeholder="Новый email менеджера (Enter для добавления)"
+                placeholder="Email для информирования (Enter для добавления)"
               />
               <Button
                 type="button"
