@@ -15,3 +15,8 @@ Schedule::call(function () {
     ->everyMinute()
     ->name('sync-llm-proxy-models')
     ->withoutOverlapping();
+
+Schedule::command('demo:expire-access')
+    ->hourly()
+    ->name('expire-demo-access')
+    ->withoutOverlapping();

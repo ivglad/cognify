@@ -19,7 +19,7 @@ interface ViewModeToggleProps {
  */
 export function ViewModeToggle({ viewMode, onChange, className }: ViewModeToggleProps) {
   return (
-    <div className={cn('flex items-center gap-1 glass-input rounded-full p-1', className)}>
+    <div className={cn('flex items-center gap-1', className)}>
       <Tooltip>
         <TooltipTrigger asChild>
           <button

@@ -1,76 +1,90 @@
 ---
 name: backend-laravel
-description: Разработка backend-части на Laravel 12 в Docwise. Используйте, когда задача относится к `backend/`: API-контроллерам, FormRequest, JsonResource, сервисам/репозиториям, мульти-тенантности (`tenant_id`), ролям/правам Spatie и интеграциям (RAG, LLM Proxy, Telegram, SpeechKit).
+description: Разработка backend-части на Laravel 12 в `backend/`. Используйте, когда задача затрагивает API-контроллеры, FormRequest/JsonResource, сервисы/репозитории, мульти-тенантность (`tenant_id`), Spatie permissions teams, admin-контракты `/api/admin/*` и интеграции (RAG, LLM Proxy, Telegram, SpeechKit).
 ---
 
 # Backend Development (Laravel)
 
-## 1. Стек
+## 1. Технологический контур
 
-- PHP `8.2+`
-- Laravel `12.x`
-- Auth: `laravel/sanctum`
-- Roles/Permissions: `spatie/laravel-permission` (teams через `tenant_id`)
-- Files: `spatie/laravel-medialibrary`
-- API docs: `dedoc/scramble`
+- PHP `8.2+`, Laravel `12`.
+- Auth: Sanctum.
+- Roles/Permissions: Spatie (teams через `tenant_id`).
+- Документы и медиа: Spatie Media Library.
+- API-документация: Scramble (`dedoc/scramble`).
 
-## 2. Ключевые директории
+Ключевые слои:
 
-- `app/Http/Controllers` — API-контроллеры.
-- `app/Http/Controllers/Admin` — API для React-админки.
-- `app/Http/Requests` — валидация входных данных.
-- `app/Http/Resources` — сериализация API-ответов.
-- `app/Services` — бизнес-логика/интеграции.
-- `app/Repositories` — доступ к данным и query-логика.
-- `app/Traits/BelongsToTenant.php`, `app/Scopes/TenantScope.php` — tenant isolation.
-- `routes/api.php`, `routes/api/admin.php` — API маршруты.
+- `app/Http/Controllers` и `app/Http/Controllers/Admin`
+- `app/Http/Controllers/Public*` для публичных интеграционных сценариев
+- `app/Http/Requests`, `app/Http/Resources`
+- `app/Http/Responses`
+- `app/Services`, `app/Repositories`
+- `app/Traits/BelongsToTenant.php`, `app/Scopes/TenantScope.php`
 
-## 3. Мульти-тенантность (обязательно)
+## 2. Reuse-First workflow
 
-- Все tenant-зависимые операции должны учитывать `tenant_id`.
-- Используйте существующие механизмы изоляции (`BelongsToTenant`, `TenantScope`) и явные фильтры там, где скоуп не применим.
-- Для Spatie permissions учитывайте team context (`tenant_id`) через текущий контекст пользователя.
-- Для `is_super_admin=true` не ломайте кросс-tenant сценарии админ-операций.
+1. Найди существующий доменный сервис/репозиторий, близкий к задаче.
+2. Используй существующие FormRequest/Resource паттерны вместо кастомного формата в контроллере.
+3. Переиспользуй текущие интеграционные и доменные сервисы (`RAGService`, `LlmProxyService`, `YandexService`, `TenantAccessService`, `DemoProvisioningService` и т.д.).
+4. Меняй API-контракты только после анализа клиентов (`frontend`, `admin`, integrations).
 
-## 4. Admin API контракт
+## 3. Обязательная мульти-тенантность
 
-Админка — отдельный React-клиент (`admin/`), backend предоставляет контракт в `/api/admin/*`.
+- Любая tenant-зависимая выборка и запись должна учитывать `tenant_id`.
+- Используй `BelongsToTenant`/`TenantScope` и явные фильтры там, где scope неприменим.
+- Проверяй, что права доступа валидируются на backend, а не только в UI.
+- Для super admin сценариев не допускай утечки данных между tenant.
+- Для demo-ограничений и статусов доступа используй `TenantAccessService` как единый guard-слой (а не дублируй проверки по контроллерам).
 
-- Не меняйте структуру ответа/поля без анализа влияния на `admin/src/features/*`.
-- Держите контроллеры тонкими:
-  - валидация в `FormRequest` или `$request->validate()`;
-  - бизнес-правила в сервисах/репозиториях;
-  - ответы через `JsonResource`/нормализованный JSON.
+## 4. Контракты API (критично)
 
-## 5. Интеграции и доменные зоны
+- `/api/admin/*` должен оставаться совместимым с `admin/src/features/*`.
+- `/api/public/demo-access` используется внешними формами: не меняй обязательные поля и ошибки без обратной совместимости.
+- `/api/auth/access-state` используется frontend (`frontend/src/composables/demo/useDemoAccess.js`): не ломай формат `access_type/access_status/limits/usage`.
 
-- RAG: сервис `App\Services\RAGService`, job-контур публикации/ответов.
-- LLM Proxy: `App\Services\LlmProxyService`, модели и профили маршрутизации LLM.
-- SpeechKit/Telegram: отдельные контроллеры/сервисы с tenant-контекстом.
-- MediaLibrary: хранение tenant-aware путей через `TenantPathGenerator`.
+## 5. Demo Access и фоновые процессы
 
-## 6. Практики качества
+- Основные сущности: `DemoRequest`, `DemoSettings`, demo-поля в `Tenant`.
+- Бизнес-логика выдачи/настроек demo-доступа должна жить в сервисах (`DemoProvisioningService`, `DemoSettingsService`, `TenantAccessService`).
+- Email-рассылки и повторные отправки выполняй через job/mail слой (`SendDemoAccessEmailJob`, `DemoAccessCredentialsMail`, `DemoManagerNotificationMail`).
+- Планировщик в `routes/console.php` уже содержит:
+  - синхронизацию моделей из `llm-proxy`;
+  - `demo:expire-access`.
+  Изменения этой логики делай согласованно с `config/demo.php` и потребителями в admin/frontend.
 
-- Предпочитайте value objects/enums/константы вместо магических значений.
-- Не дублируйте query-условия: выносите повтор в repository/service.
-- Следите за N+1 (`with`, `load`, `loadMissing`).
-- В транзакционных сценариях используйте `DB::transaction`.
-- Сложные изменения API подтверждайте тестами (feature/integration).
+## 6. Правила архитектуры
 
-## 7. Проверка перед завершением
+- Держи контроллеры тонкими: входная валидация, вызов сервиса, сериализация ответа.
+- Бизнес-правила размещай в service/repository, а не в контроллерах и не в роут-файлах.
+- Используй `JsonResource` или согласованный JSON-формат для ответов.
+- Для связанных записей/мультишаговых изменений применяй `DB::transaction`.
+- Устраняй N+1 через `with`, `load`, `loadMissing`.
 
-Минимум:
+## 7. Анти-паттерны
+
+- Прямые внешние HTTP-вызовы из контроллера вместо сервисного слоя.
+- Массовое присвоение без контроля допустимых полей.
+- Повторение одинаковых query-условий в нескольких контроллерах.
+- Проверка доступа только на фронтенде.
+- Дублирование demo-валидации/лимитов вне `TenantAccessService`.
+
+## 8. Проверка перед завершением
 
 ```bash
 cd backend
 php artisan test
 ```
 
-Если менялись только формат/стиль — прогоните релевантные проверки (или зафиксируйте, что не запускалось).
+Если менялся только стиль PHP-кода, дополнительно полезно проверить формат:
 
-## 8. Частые ошибки
+```bash
+cd backend
+php artisan pint --test
+```
 
-- Потеря фильтра `tenant_id` в `index/show/update/delete`.
-- Проверка прав только на UI-стороне без backend-валидации.
-- Массовое присвоение без контроля допустимых полей.
-- Прямой доступ к внешним API из контроллера вместо сервисного слоя.
+Если менялись API-контракты, дополнительно проверь связанные клиенты:
+
+- `admin/src/features/*/api/*`
+- `frontend/src/helpers/api/api.js`
+- `integrations/telegram/services/api_client.py`

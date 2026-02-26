@@ -16,6 +16,7 @@ class GetChatHistoryRequest extends FormRequest
         $rules = [
             'limit' => ['sometimes', 'integer', 'min:1', 'max:100'],
             'offset' => ['sometimes', 'integer', 'min:0'],
+            'tenant_id' => ['sometimes', 'integer', 'exists:tenants,id'],
         ];
 
         if (!auth()->check()) {

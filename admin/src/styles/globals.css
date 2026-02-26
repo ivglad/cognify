@@ -22,7 +22,7 @@
     --border: 214.3 31.8% 91.4%;
     --input: 214.3 31.8% 91.4%;
     --ring: 221.2 83.2% 53.3%;
-    --radius: 0.5rem;
+    --radius: 1rem;
   }
 
   .dark {
@@ -161,12 +161,14 @@ thead {
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--radius);
   box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
 }
 
 .glass-input {
   background: rgba(27, 27, 28, 0.6);
   border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: calc(var(--radius) - 0.25rem);
   color: white;
   transition: all 0.3s ease;
 }

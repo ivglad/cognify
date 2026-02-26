@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use App\Repositories\DocumentRepository;
 use App\Repositories\UserRepository;
+use App\Services\TenantAccessService;
 use App\Http\Resources\Documents\DocumentCollection;
 use App\Http\Responses\NotExistsResponse;
 use Illuminate\Http\JsonResponse;
@@ -14,7 +15,8 @@ class DocumentController extends Controller
 {
     public function __construct(
         private DocumentRepository $documentRepository,
-        private UserRepository $userRepository
+        private UserRepository $userRepository,
+        private TenantAccessService $tenantAccessService,
     ) {}
 
     public function list(Request $request): DocumentCollection | NotExistsResponse
@@ -39,6 +41,8 @@ class DocumentController extends Controller
         if (!$user) {
             return new NotExistsResponse("Пользователь не найден");
         }
+
+        $this->tenantAccessService->assertTenantAccessForUser($user);
 
         $documents = $this->documentRepository->list($user);
 

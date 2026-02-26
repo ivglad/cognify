@@ -1,97 +1,85 @@
 ---
 name: integrations-python
-description: Разработка интеграционных Python-сервисов в `integrations/`: Telegram Bot (aiogram), SpeechKit (FastAPI), LLM Proxy конфигурация, Code Executor sandbox. Используйте, когда задача связана с внешними интеграциями, ботами, STT, проксированием LLM или безопасным выполнением кода.
+description: "Разработка интеграционных Python-сервисов в `integrations/`: Telegram Bot (aiogram), SpeechKit (FastAPI), LLM Proxy конфигурация и Code Executor sandbox. Используйте, когда задача связана с внешними API, ботами, STT, LLM-маршрутизацией или безопасным выполнением кода."
 ---
 
 # Integrations Development (Python)
 
-## 1. Telegram Bot (`integrations/telegram`)
+## 1. Доменные зоны
 
-### Стек
+- `integrations/telegram` — aiogram-бот и tenant-aware маршрутизация.
+- `integrations/speech/yandex` — STT-сервис FastAPI (`app/main.py`).
+- `integrations/llm-proxy` — конфиг OpenAI-совместимого прокси (`config.yaml`, `config.example.yaml`).
+- `integrations/code-executor` — sandbox выполнения Python-кода (`app/main.py`).
 
-- `aiogram 3.x`
-- `httpx`
-- `pydantic-settings`
-- пакетный менеджер: `uv`
+## 2. Reuse-First workflow
 
-### Архитектура
+1. Найди существующий сервис/handler/конфиг в целевой интеграции.
+2. Расширяй текущую структуру модулей (`handlers`, `services`, `app/*`), не создавай альтернативные слои без необходимости.
+3. Используй текущие модели конфигурации (`pydantic-settings`, `.env`, `config.example.yaml`).
+4. Проверяй совместимость с backend и RAG до изменения контракта.
 
-- Менеджер: `services/bot_manager.py`.
-- Поддержка нескольких tenant-ботов (динамическая загрузка из backend API).
-- Handlers: `handlers/commands.py`, `handlers/messages.py`, `handlers/voice.py`.
-- Middleware approval: `middlewares/approval.py`.
+## 3. Telegram Bot
 
-### Правила
+- Сохраняй асинхронный стиль и tenant-контекст во всех handler-цепочках.
+- Не храни состояние в глобальных mutable объектах.
+- Изменения в approval/middleware делай обратно совместимо с текущими сценариями модерации.
+- Учитывай текущий runtime-паттерн multi-bot manager (`services/bot_manager.py`) и контракты backend API-клиента (`services/api_client.py`).
 
-- Все handler-ы асинхронные.
-- Не храните состояние в глобальных mutable объектах.
-- Учитывайте tenant-контекст в каждом потоке обработки.
+## 4. Speech Service
 
-## 2. Speech Service (`integrations/speech/yandex`)
+- Валидируй `file_path` как безопасный относительный путь внутри ожидаемого volume.
+- Контролируй ошибки внешнего STT API без утечки чувствительных данных.
+- Не убирай health-check (`GET /health`) и стабильный контракт `POST /transcribe`.
+- Не ломай совместимость с backend/telegram, где `file_path` формируется относительно tenant storage.
 
-### Стек
+## 5. LLM Proxy
 
-- FastAPI
-- `httpx`
-- `pydantic`
-- `uv`
+- Изменения в `integrations/llm-proxy/config.yaml` синхронизируй с `config.example.yaml`.
+- Учитывай, что прокси используется backend (`LlmProxyService`) и RAG.
+- Не вводи конфликтующие алиасы/маршруты моделей без проверки клиентов.
+- Учитывай публикацию прокси через nginx по префиксу `/api/llm/` при внешнем доступе.
 
-### API
+## 6. Code Executor (безопасность обязательна)
 
-- `GET /health`
-- `POST /transcribe` (`file_path`, `language`)
+- Сохраняй AST-валидацию и ограничения sandbox.
+- Не ослабляй network/resource/time limits без явного запроса и анализа риска.
+- Любые изменения `POST /execute` делай обратно совместимо с RAG-клиентом.
+- Учитывай, что сервис работает через Docker socket и читает данные из `rag_data` в режиме read-only.
 
-### Правила
+## 7. Общие правила
 
-- `file_path` должен быть безопасным относительным путём внутри ожидаемого volume.
-- Ошибки внешнего API возвращайте контролируемо, без утечки чувствительных деталей.
+- Любой внешний вызов выполняй с timeout и обработкой ошибок.
+- Логируй событийно с контекстом tenant/request/job, где применимо.
+- Не коммить секреты; обновляй `.env.example`/пример-конфиги при изменении обязательных переменных.
 
-## 3. LLM Proxy (`integrations/llm-proxy`)
+## 8. Анти-паттерны
 
-- Конфиг: `integrations/llm-proxy/config.yaml`.
-- Шаблон: `integrations/llm-proxy/config.example.yaml`.
-- Внутренний адрес: `http://llm-proxy:8317/`.
-- Внешний доступ через nginx: `/api/llm/`.
+- Дублирование HTTP-клиент логики по разным файлам вместо общего сервиса.
+- Прямое изменение runtime-конфига без обновления шаблонов.
+- Ослабление ограничений sandbox для «быстрого фикса».
+- Ломающие контракт изменения без синхронной правки потребителей.
 
-Изменения маршрутизации моделей должны быть совместимы с backend (`LlmProxyService`, admin endpoints) и RAG-клиентом.
+## 9. Проверка перед завершением
 
-## 4. Code Executor (`integrations/code-executor`)
-
-### Назначение
-
-Безопасное выполнение Python-кода (LLM-generated) в sandbox-контейнере.
-
-### API
-
-- `GET /health`
-- `POST /execute`
-
-### Безопасность (обязательно)
-
-- AST-валидация кода.
-- Изоляция контейнера (без сети, read-only, лимиты ресурсов).
-- Таймаут выполнения.
-
-### Интеграционный контекст
-
-- Сервис используется RAG (`rag/api/services/code_executor.py`).
-- При изменении payload/response обязательно проверьте обратную совместимость.
-
-## 5. Общие правила для integrations
-
-- Конфигурация через `.env` + `pydantic-settings`.
-- Любой внешний вызов (backend, Yandex, LLM) должен иметь timeout и обработку ошибок.
-- Логируйте событийно: действие, tenant/context, результат.
-- Не коммитьте токены/ключи/секреты.
-
-## 6. Проверка перед завершением
-
-Для изменённого сервиса:
+Для затронутого сервиса выполни минимум compile/smoke-check:
 
 ```bash
-# пример
+# telegram
 cd integrations/telegram
 uv run python -m compileall .
 ```
 
-Либо эквивалентный smoke-check запуска контейнера через `make up` и логи соответствующего сервиса.
+```bash
+# speech
+cd integrations/speech/yandex
+uv run python -m compileall .
+```
+
+```bash
+# code-executor
+cd integrations/code-executor
+uv run python -m compileall .
+```
+
+При изменении docker/run-поведения дополнительно проверь запуск через `make up` и логи нужного сервиса.

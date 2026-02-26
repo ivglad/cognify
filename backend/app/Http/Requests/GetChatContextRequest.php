@@ -15,6 +15,7 @@ class GetChatContextRequest extends FormRequest
     {
         $rules = [
             'messages_count' => ['sometimes', 'integer', 'min:1', 'max:50'],
+            'tenant_id' => ['sometimes', 'integer', 'exists:tenants,id'],
         ];
 
         if (!auth()->check()) {

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\ChatController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\DemoSettingsController;
 use App\Http\Controllers\Admin\DocumentController;
 use App\Http\Controllers\Admin\LlmProfileController;
 use App\Http\Controllers\Admin\PermissionController;
@@ -44,6 +45,17 @@ Route::prefix('integrations')->group(function () {
     Route::get('llm/system-settings', [LlmProfileController::class, 'getSystemSettings']);
     Route::post('llm/system-settings', [LlmProfileController::class, 'updateSystemSettings']);
     Route::apiResource('llm', LlmProfileController::class);
+
+    // Demo-доступ: управление настройками (только super admin)
+    Route::get('demo-settings', [DemoSettingsController::class, 'show']);
+    Route::put('demo-settings', [DemoSettingsController::class, 'update']);
+    Route::get('demo-requests', [DemoSettingsController::class, 'requests']);
+    Route::post('demo-requests', [DemoSettingsController::class, 'createManual']);
+    Route::put('demo-requests/{id}', [DemoSettingsController::class, 'updateRequest']);
+    Route::put('demo-requests/{id}/limits', [DemoSettingsController::class, 'updateLimits']);
+    Route::put('demo-requests/{id}/unblock', [DemoSettingsController::class, 'unblock']);
+    Route::delete('demo-requests/{id}', [DemoSettingsController::class, 'destroy']);
+    Route::delete('demo-requests/{id}/force', [DemoSettingsController::class, 'forceDelete']);
 });
 
 // Access Control

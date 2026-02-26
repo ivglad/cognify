@@ -7,11 +7,13 @@ use App\Http\Requests\StoreUserTelegramRequest;
 use App\Http\Responses\NotExistsResponse;
 use App\Http\Resources\Users\TelegramUserResource;
 use App\Repositories\UserRepository;
+use App\Services\TenantAccessService;
 
 class TelegramController extends Controller
 {
     public function __construct(
-        private UserRepository $userRepository
+        private UserRepository $userRepository,
+        private TenantAccessService $tenantAccessService,
     ) {}
 
     /**
@@ -29,8 +31,14 @@ class TelegramController extends Controller
             : $this->userRepository->findByTelegramId($telegramId);
 
         if (!$user) {
+            if ($tenantId) {
+                $this->tenantAccessService->assertCanCreateUser((int) $tenantId);
+            }
+
             $user = $this->userRepository->createFromTelegram($telegramData, $tenantId);
         }
+
+        $this->tenantAccessService->assertTenantAccessForUser($user);
 
         return new TelegramUserResource($user);
     }
@@ -50,6 +58,8 @@ class TelegramController extends Controller
         if (!$user) {
             return new NotExistsResponse('Пользователь не найден');
         }
+
+        $this->tenantAccessService->assertTenantAccessForUser($user);
 
         return new TelegramUserResource($user->load('roles', 'permissions'));
     }

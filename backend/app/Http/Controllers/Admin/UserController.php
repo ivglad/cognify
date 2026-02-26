@@ -5,12 +5,17 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\TenantAccessService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 
 class UserController extends Controller
 {
+    public function __construct(
+        private readonly TenantAccessService $tenantAccessService,
+    ) {}
+
     /**
      * Получить список пользователей с пагинацией
      */
@@ -104,6 +109,10 @@ class UserController extends Controller
         $tenantId = $currentUser->is_super_admin
             ? ($validated['tenant_id'] ?? null)
             : $currentUser->tenant_id;
+
+        if ($tenantId) {
+            $this->tenantAccessService->assertCanCreateUser((int) $tenantId);
+        }
 
         $user = User::create([
             'name' => $validated['name'],

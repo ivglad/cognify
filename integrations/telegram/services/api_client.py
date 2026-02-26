@@ -141,19 +141,21 @@ class APIClient:
         duration: int | None = None,
         file_size: int | None = None,
         mime_type: str = "audio/ogg",
+        tenant_id: Optional[int] = None,
     ) -> dict[str, Any]:
+        payload = {
+            "telegram_id": telegram_id,
+            "audio_path": audio_path,
+            "duration": duration,
+            "file_size": file_size,
+            "mime_type": mime_type,
+        }
+        if tenant_id:
+            payload["tenant_id"] = tenant_id
+
         try:
             async with httpx.AsyncClient(timeout=120.0) as client:
-                response = await client.post(
-                    self.audio_url,
-                    json={
-                        "telegram_id": telegram_id,
-                        "audio_path": audio_path,
-                        "duration": duration,
-                        "file_size": file_size,
-                        "mime_type": mime_type,
-                    },
-                )
+                response = await client.post(self.audio_url, json=payload)
                 response.raise_for_status()
                 return response.json()
         except httpx.RequestError as e:

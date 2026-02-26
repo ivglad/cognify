@@ -4,11 +4,16 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Document;
+use App\Services\TenantAccessService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class DocumentController extends Controller
 {
+    public function __construct(
+        private readonly TenantAccessService $tenantAccessService,
+    ) {}
+
     /**
      * Получить список документов с пагинацией
      */
@@ -75,6 +80,11 @@ class DocumentController extends Controller
 
         $file = $request->file('file');
         $name = $validated['name'] ?? pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
+
+        $this->tenantAccessService->assertCanUploadDocument(
+            tenantId: (int) $validated['tenant_id'],
+            fileSizeBytes: (int) $file->getSize(),
+        );
 
         $document = Document::create([
             'name' => $name,

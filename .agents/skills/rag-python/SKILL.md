@@ -1,77 +1,77 @@
 ---
 name: rag-python
-description: Разработка RAG-подсистемы в `rag/` (FastAPI + Redis Streams workers + Qdrant). Используйте, когда задача затрагивает API `/answer/search/ingest`, воркеры конвейера, чанкинг/эмбеддинги/индексацию, конфиги OmegaConf, LLM routing и интеграцию с Code Executor.
+description: Разработка RAG-подсистемы в `rag/` (FastAPI + Redis Streams workers + Qdrant). Используйте, когда задача затрагивает API `/answer/search/ingest`, pipeline-воркеры, чанкинг/эмбеддинги/индексацию, OmegaConf-конфиги, LLM routing и интеграцию с Code Executor.
 ---
 
 # RAG System Development (Python)
 
-## 1. Стек
+## 1. Ключевой стек
 
-- Python `3.11+`
-- FastAPI + Uvicorn
-- Pydantic v2
-- Redis Streams
-- Qdrant
-- OmegaConf (`config/app.yaml`, `config/profiles/*.yaml`)
-- ML/NLP: Docling, FlagEmbedding, spaCy, pymorphy3, RapidOCR
+- Python `3.11+`, FastAPI, Pydantic v2.
+- Redis Streams pipeline + worker-процессы.
+- Qdrant для векторного индекса.
+- Конфигурация: OmegaConf (`config/app.yaml`, `config/profiles/*.yaml`).
+- В рантайме `rag` запускает API и стадии воркеров через supervisord (один контейнер с конвейером `convertor → chunker → embedder → indexer`).
 
-## 2. Архитектура
+Опорные файлы:
 
-### API слой
+- `rag/api/routes/*`, `rag/api/services/*`
+- `rag/worker/process.py`, `rag/workers/stream.py`
+- `rag/workers/convertor.py`, `chunker.py`, `embedder.py`, `indexer.py`
 
-- Роуты: `rag/api/routes/*` (`answer`, `search`, `ingest`, `documents`, `jobs`, `upload`, `embed`).
-- Сервисный слой: `rag/api/services/*`.
+## 2. Reuse-First workflow
 
-### Worker слой
+1. Найди существующую стадию/сервис, близкую к задаче.
+2. Встраивай изменение в текущий pipeline, а не создавай параллельный поток обработки.
+3. Добавляй поля в payload и артефакты обратно совместимо.
+4. Конфигурируй поведение через OmegaConf, избегай hardcode.
 
-- Оркестрация pipeline: `rag/workers/stream.py`.
-- Стадии: `convertor -> chunker -> embedder -> indexer`.
-- Результаты стадий сохраняются в артефакты (`normalized.pkl`, `chunks.pkl`, `embedded.pkl`).
+## 3. Надёжность pipeline (обязательно)
 
-### Процессы
+- Сохраняй lock-механику на уровне `tenant_id + document_id`.
+- Сохраняй корректную обработку retries и DLQ.
+- Учитывай отмену через cancel marker.
+- Очищай временные артефакты после успешной обработки.
+- При изменениях ingestion учитывай текущие контракты `POST /upload`, `POST /ingest`, `GET /jobs/{job_id}`, `POST /jobs/batch`.
 
-- Воркеры поднимаются через `rag/worker/process.py`.
-- Для конвертации используется изоляция отдельным процессом (spawn), чтобы снижать риск зависаний/утечек.
+## 4. API и производительность
 
-## 3. Надёжность пайплайна
+- Не блокируй event loop тяжёлыми синхронными операциями в API-роутах.
+- Тяжёлые этапы обработки выполняй в worker-контуре.
+- Контролируй размер чанков, батчей и объём промежуточных файлов.
+- Не дублируй сериализацию крупных объектов без необходимости.
 
-- lock на уровне документа (`tenant_id + document_id`) для предотвращения параллельной гонки.
-- retries и перевод в DLQ при исчерпании попыток.
-- отмена задач через Redis-маркер cancel.
-- очистка job-артефактов после успешной индексации.
+## 5. Интеграции
 
-## 4. LLM routing и Code Executor
+- Сохраняй совместимость с backend и integrations при изменении API-контрактов.
+- Для `code-executor` учитывай текущий контракт `rag/api/services/code_executor.py`.
+- Для LLM routing соблюдай конфиги `LLM_PROXY_BASE_URL`, `LLM_PROXY_API_KEY`.
+- Учитывай, что `llm-proxy` также публикуется через nginx (`/api/llm/`), поэтому изменения alias/моделей должны быть обратно совместимы для backend/admin.
 
-- RAG поддерживает вызовы через `llm-proxy` с fallback-сценариями.
-- Настройки прокси: `LLM_PROXY_BASE_URL`, `LLM_PROXY_API_KEY`.
-- Для вычислительных задач используется клиент `rag/api/services/code_executor.py` (`http://code-executor:8100`).
-- Любые изменения контрактов `code-executor` должны быть обратно совместимы.
+## 6. Анти-паттерны
 
-## 5. Практики разработки
-
-- Строгая типизация (`mypy --strict`).
-- Явные pydantic-схемы для API и внутренних payload.
-- Не блокируйте event loop тяжёлыми синхронными операциями в API-обработчиках.
-- Логи должны позволять трассировать `tenant_id`, `document_id`, `job_id`, стадию и ошибку.
-
-## 6. Производительность
-
-- Контролируйте размер чанков и batch-параметры эмбеддинга.
-- Избегайте лишних сериализаций/десериализаций больших объектов.
-- Следите за размером артефактов и своевременной очисткой временных директорий.
+- Параллельные альтернативные пайплайны без связи с текущим stream-процессором.
+- Хардкод URL/таймаутов/моделей вне конфигов.
+- Потеря контекста трассировки в логах (`tenant_id`, `document_id`, `job_id`, stage).
+- Смешивание API-слоя и worker-логики в одном модуле.
 
 ## 7. Проверка перед завершением
 
 ```bash
 cd rag
-mypy .
+uv run mypy .
 ```
 
-Или минимум:
+Если менялись линтер-правила или импортные зависимости, дополнительно:
+
+```bash
+cd rag
+uv run ruff check .
+```
+
+Минимальный smoke-check, если полная проверка недоступна:
 
 ```bash
 cd rag
 python -m compileall .
 ```
-
-Если меняли API-контракты — проверьте совместимость с backend и integrations.

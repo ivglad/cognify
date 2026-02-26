@@ -6,7 +6,7 @@ import { OrganizationsPage } from '@/features/organizations';
 import { UsersPage } from '@/features/users';
 import { DocumentsPage } from '@/features/documents';
 import { ChatHistoryPage } from '@/features/chat-history';
-import { TelegramBotsPage, LlmModelsPage } from '@/features/integrations';
+import { TelegramBotsPage, LlmModelsPage, DemoSettingsPage } from '@/features/integrations';
 import { RolesPage } from '@/features/access-control';
 
 export function AppRoutes() {
@@ -36,6 +36,14 @@ export function AppRoutes() {
             element={
               <RequireSuperAdmin>
                 <LlmModelsPage />
+              </RequireSuperAdmin>
+            }
+          />
+          <Route
+            path="/integrations/demo"
+            element={
+              <RequireSuperAdmin>
+                <DemoSettingsPage />
               </RequireSuperAdmin>
             }
           />

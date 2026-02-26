@@ -41,6 +41,7 @@ async def handle_voice(message: Message, tenant_id: int = None):
             duration=message.voice.duration,
             file_size=message.voice.file_size,
             mime_type=message.voice.mime_type or "audio/ogg",
+            tenant_id=tenant_id,
         )
 
         data = result.get("data", result)
@@ -102,6 +103,7 @@ async def handle_audio(message: Message, tenant_id: int = None):
             duration=message.audio.duration,
             file_size=message.audio.file_size,
             mime_type=message.audio.mime_type or "audio/mpeg",
+            tenant_id=tenant_id,
         )
 
         # Laravel Resource оборачивает в data
