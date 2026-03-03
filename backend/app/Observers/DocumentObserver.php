@@ -2,9 +2,8 @@
 
 namespace App\Observers;
 
-use App\Models\Document;
 use App\Facades\RAG;
-use Illuminate\Support\Facades\Log;
+use App\Models\Document;
 
 class DocumentObserver
 {
@@ -13,12 +12,7 @@ class DocumentObserver
      */
     public function created(Document $document): void
     {
-        RAG::publish($document);
-
-        Log::info('Документ отправлен на обработку RAG', [
-            'document_id' => $document->id,
-            'tenant_id' => $document->tenant_id,
-        ]);
+        // Публикация в RAG выполняется после прикрепления media в контроллере.
     }
 
 

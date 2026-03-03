@@ -24,6 +24,43 @@ class RAGService
         $this->publish($document);
     }
 
+    public function getJobsBatchStatus(array $jobIds): array
+    {
+        $jobIds = array_values(array_unique(array_filter(array_map(static fn ($id) => (string) $id, $jobIds))));
+        if (empty($jobIds)) {
+            return [];
+        }
+
+        $response = $this->call('post', 'jobs/batch', [
+            'job_ids' => $jobIds,
+        ]);
+
+        if (!$response?->successful()) {
+            return [];
+        }
+
+        $statuses = $response->json('statuses');
+        if (!is_array($statuses)) {
+            return [];
+        }
+
+        $result = [];
+        foreach ($statuses as $status) {
+            if (!is_array($status)) {
+                continue;
+            }
+
+            $jobId = $status['job_id'] ?? null;
+            if (!is_string($jobId) || $jobId === '') {
+                continue;
+            }
+
+            $result[$jobId] = $status;
+        }
+
+        return $result;
+    }
+
     /**
      * Асинхронная генерация ответа через очередь.
      * Если tenant_id не передан, берётся из текущего auth-контекста.

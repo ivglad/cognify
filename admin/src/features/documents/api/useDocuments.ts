@@ -4,6 +4,9 @@ import type {
   Document,
   Role,
   UploadDocumentDto,
+  UploadDocumentsBatchDto,
+  BatchUploadResponse,
+  BatchUploadStatusResponse,
   UpdateDocumentDto,
   DocumentsListParams,
   PaginatedResponse,
@@ -15,6 +18,8 @@ const USE_MOCK = false;
 
 // Статусы документов, которые находятся в процессе обработки
 const PROCESSING_STATUSES = ['queued', 'converted', 'chunked', 'embedded', 'retrying'];
+const LIVE_REFETCH_INTERVAL_MS = 2000;
+const IDLE_REFETCH_INTERVAL_MS = 15000;
 
 // Получить список документов
 export function useDocuments(params: DocumentsListParams) {
@@ -31,12 +36,63 @@ export function useDocuments(params: DocumentsListParams) {
     // Автообновление: 5 сек если есть документы в обработке, иначе 30 сек для новых документов
     refetchInterval: (query) => {
       const data = query.state.data;
-      if (!data?.data) return 30000; // 30 сек по умолчанию
+      if (!data?.data) return IDLE_REFETCH_INTERVAL_MS;
       const hasProcessing = data.data.some((doc: Document) => 
         PROCESSING_STATUSES.includes(doc.rag_status)
       );
-      return hasProcessing ? 5000 : 30000;
+      return hasProcessing ? LIVE_REFETCH_INTERVAL_MS : IDLE_REFETCH_INTERVAL_MS;
     },
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+  });
+}
+
+// Массовая загрузка документов
+export function useUploadDocumentsBatch() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (data: UploadDocumentsBatchDto) => {
+      const formData = new FormData();
+
+      data.files.forEach((file) => formData.append('files[]', file));
+      if (data.tenant_id) formData.append('tenant_id', data.tenant_id.toString());
+
+      if (data.roles) {
+        data.roles.forEach((roleId) => formData.append('roles[]', roleId.toString()));
+      }
+
+      if (data.permissions) {
+        data.permissions.forEach((permId) => formData.append('permissions[]', permId.toString()));
+      }
+
+      const response = await api.post<{ success: boolean; data: BatchUploadResponse }>('/admin/documents/batch', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+
+      return response.data.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['documents', 'list'] });
+    },
+  });
+}
+
+// Получить статус массовой загрузки
+export function useDocumentUploadBatchStatus(batchId?: number) {
+  return useQuery({
+    queryKey: ['documents', 'batch', batchId],
+    queryFn: async () => {
+      const response = await api.get<{ success: boolean; data: BatchUploadStatusResponse }>(`/admin/documents/batch/${batchId}`);
+      return response.data.data;
+    },
+    enabled: Boolean(batchId),
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      return status === 'processing' ? LIVE_REFETCH_INTERVAL_MS : false;
+    },
+    refetchIntervalInBackground: true,
   });
 }
 

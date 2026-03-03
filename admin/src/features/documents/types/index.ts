@@ -49,6 +49,48 @@ export interface UploadDocumentDto {
   permissions?: number[];
 }
 
+export interface UploadDocumentsBatchDto {
+  files: File[];
+  tenant_id?: number;
+  roles?: number[];
+  permissions?: number[];
+}
+
+export interface BatchUploadRejectedItem {
+  file_name: string;
+  reason: string;
+}
+
+export interface BatchUploadSummary {
+  total: number;
+  accepted: number;
+  rejected: number;
+}
+
+export interface BatchUploadResponse {
+  batch_id: number;
+  status: 'processing' | 'completed' | 'error';
+  summary: BatchUploadSummary;
+  documents: Document[];
+  rejected: BatchUploadRejectedItem[];
+}
+
+export interface BatchUploadProgress {
+  total: number;
+  queued: number;
+  processing: number;
+  indexed: number;
+  error: number;
+}
+
+export interface BatchUploadStatusResponse {
+  batch_id: number;
+  status: 'processing' | 'completed' | 'error';
+  summary: BatchUploadSummary;
+  progress: BatchUploadProgress;
+  documents: Document[];
+}
+
 // DTO для обновления документа
 export interface UpdateDocumentDto {
   name?: string;

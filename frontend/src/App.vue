@@ -6,60 +6,32 @@ const isDarkMode = computed(() => {
 })
 provide('isDarkMode', isDarkMode)
 
-// Demo-доступ: уведомления об истечении и лимитах
+// Demo-доступ: показываем только уведомление об исчерпании доступа
 const toast = useToast()
-const { isDemo, isExpired, isBlocked, formattedExpiry, remainingHours, lowLimits, getLimitLabel } = useDemoAccess()
+const { isDemo, isExpired, isBlocked } = useDemoAccess()
+
+const isDemoExhausted = computed(() => isDemo.value && (isExpired.value || isBlocked.value))
 
 const demoNotifiedRef = ref(false)
 
 watch(
-  [isDemo, isExpired, isBlocked, remainingHours, lowLimits],
-  () => {
-    if (!isDemo.value || demoNotifiedRef.value) return
-
-    if (isExpired.value) {
-      toast.add({
-        severity: 'error',
-        summary: 'Demo-доступ истёк',
-        detail: 'Срок пробного периода завершён. Обратитесь к администратору для продления.',
-        life: 0,
-      })
-      demoNotifiedRef.value = true
+  isDemoExhausted,
+  (isExhausted) => {
+    if (!isExhausted) {
+      demoNotifiedRef.value = false
       return
     }
 
-    if (isBlocked.value) {
-      toast.add({
-        severity: 'warn',
-        summary: 'Demo-доступ заблокирован',
-        detail: 'Ваш demo-доступ приостановлен. Обратитесь к администратору.',
-        life: 0,
-      })
-      demoNotifiedRef.value = true
-      return
-    }
+    if (demoNotifiedRef.value) return
 
-    // Уведомление о скором истечении (менее 24 часов)
-    if (remainingHours.value !== null && remainingHours.value > 0 && remainingHours.value <= 24) {
-      toast.add({
-        severity: 'warn',
-        summary: 'Demo-период заканчивается',
-        detail: `Доступ истекает ${formattedExpiry.value}. Осталось ${remainingHours.value} ч.`,
-        life: 10000,
-      })
-      demoNotifiedRef.value = true
-    }
+    toast.add({
+      severity: 'error',
+      summary: 'Демо-доступ исчерпан',
+      detail: 'Обратитесь к администратору для восстановления доступа.',
+      life: 0,
+    })
 
-    // Уведомление о низких лимитах
-    if (lowLimits.value.length > 0) {
-      const labels = lowLimits.value.map(getLimitLabel).join(', ')
-      toast.add({
-        severity: 'info',
-        summary: 'Лимиты Demo почти исчерпаны',
-        detail: `Заканчиваются: ${labels}.`,
-        life: 8000,
-      })
-    }
+    demoNotifiedRef.value = true
   },
   { immediate: false },
 )

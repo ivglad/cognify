@@ -24,6 +24,7 @@ export const mockDashboardStats: DashboardStats = {
   total_messages: 12847,
   documents_count: 89,
   users_count: 34,
+  demo_access: null,
 };
 
 export function getMockMessagesChart(period: string): ChartData {

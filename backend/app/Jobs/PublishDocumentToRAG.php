@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use DateTimeInterface;
 use Exception;
+use InvalidArgumentException;
 use Throwable;
 
 class PublishDocumentToRAG implements ShouldQueue
@@ -161,12 +162,13 @@ class PublishDocumentToRAG implements ShouldQueue
         $data = $res->json();
         $statusStr = $data['status'] ?? null;
 
-        // Мапим статус RAG на наш Enum
-        $status = DocumentStatus::tryFrom($statusStr);
-        if (!$status) {
-             Log::warning("Неизвестный статус RAG: {$statusStr}", ['doc_id' => $this->document->id]);
-             $this->release(10);
-             return;
+        // Мапим статус RAG на наш Enum с поддержкой legacy-статусов (completed/failed)
+        try {
+            $status = DocumentStatus::fromString(is_string($statusStr) ? $statusStr : null);
+        } catch (InvalidArgumentException) {
+            Log::warning("Неизвестный статус RAG: {$statusStr}", ['doc_id' => $this->document->id]);
+            $this->release(10);
+            return;
         }
 
         Log::info("RAG check status", [
@@ -192,6 +194,10 @@ class PublishDocumentToRAG implements ShouldQueue
             ]);
             $this->fail(new Exception("RAG processing failed: {$error}"));
             return;
+        }
+
+        if ($status->isProcessing()) {
+            $this->document->update(['rag_status' => $status]);
         }
 
         // Если все еще Processing или Queued — возвращаем в очередь с задержкой

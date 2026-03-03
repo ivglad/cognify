@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Upload, Trash2 } from 'lucide-react';
 import { useSelector } from 'react-redux';
 import { Button } from '@/components/ui/button';
@@ -16,7 +16,7 @@ import { useOrganizations } from '@/features/organizations/api';
 import {
   useDocuments,
   useAvailableRoles,
-  useUploadDocument,
+  useUploadDocumentsBatch,
   useUpdateDocument,
   useDeleteDocument,
 } from './api';
@@ -26,7 +26,66 @@ import {
   DocumentFormSheet,
   DeleteDocumentDialog,
 } from './components';
-import type { Document, UploadDocumentDto, UpdateDocumentDto } from './types';
+import type { BatchUploadRejectedItem, Document, UploadDocumentsBatchDto, UpdateDocumentDto } from './types';
+
+const REJECTED_FILES_STORAGE_KEY = 'documents:last-rejected-files';
+
+function toRussianReason(reason: string): string {
+  const normalized = reason.trim().toLowerCase();
+
+  if (!normalized) {
+    return 'Неизвестная ошибка при загрузке';
+  }
+
+  if (normalized.includes('уже загружен в этой организации')) {
+    return 'Документ с таким содержимым уже загружен в этой организации';
+  }
+
+  if (normalized.includes('уже существует')) {
+    return 'Документ с таким содержимым уже существует';
+  }
+
+  if (normalized.includes('duplicate key') || normalized.includes('unique violation') || normalized.includes('sqlstate')) {
+    return 'Документ с таким содержимым уже загружен';
+  }
+
+  if (normalized.includes('invalid file') || normalized.includes('invalid format')) {
+    return 'Некорректный формат файла';
+  }
+
+  if (normalized.includes('too large') || normalized.includes('max')) {
+    return 'Файл превышает допустимый размер';
+  }
+
+  if (
+    /[а-яё]/i.test(reason)
+    && !normalized.includes('sqlstate')
+    && !normalized.includes('duplicate key')
+    && !normalized.includes('insert into')
+  ) {
+    return reason;
+  }
+
+  return 'Не удалось загрузить файл';
+}
+
+function readRejectedFromStorage(): BatchUploadRejectedItem[] {
+  if (typeof window === 'undefined') {
+    return [];
+  }
+
+  const raw = window.localStorage.getItem(REJECTED_FILES_STORAGE_KEY);
+  if (!raw) {
+    return [];
+  }
+
+  try {
+    const parsed = JSON.parse(raw) as BatchUploadRejectedItem[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 export function DocumentsPage() {
   const isSuperAdmin = useSelector(selectIsSuperAdmin);
@@ -47,6 +106,7 @@ export function DocumentsPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [selectedDocument, setSelectedDocument] = useState<Document | null>(null);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [lastRejected, setLastRejected] = useState<BatchUploadRejectedItem[]>(readRejectedFromStorage);
 
   // API
   const queryParams = {
@@ -55,12 +115,30 @@ export function DocumentsPage() {
   };
   const { data, isLoading } = useDocuments(queryParams);
   const { data: roles = [] } = useAvailableRoles();
-  const uploadMutation = useUploadDocument();
+  const uploadMutation = useUploadDocumentsBatch();
   const updateMutation = useUpdateDocument();
   const deleteMutation = useDeleteDocument();
 
+  const clearRejectedMessage = () => {
+    setLastRejected([]);
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+
+    if (lastRejected.length === 0) {
+      window.localStorage.removeItem(REJECTED_FILES_STORAGE_KEY);
+      return;
+    }
+
+    window.localStorage.setItem(REJECTED_FILES_STORAGE_KEY, JSON.stringify(lastRejected));
+  }, [lastRejected]);
+
   // Обработчики
   const handleUpload = () => {
+    clearRejectedMessage();
     setUploadOpen(true);
   };
 
@@ -74,8 +152,10 @@ export function DocumentsPage() {
     setDeleteOpen(true);
   };
 
-  const handleUploadSubmit = async (formData: UploadDocumentDto) => {
-    await uploadMutation.mutateAsync(formData);
+  const handleUploadSubmit = async (formData: UploadDocumentsBatchDto) => {
+    clearRejectedMessage();
+    const result = await uploadMutation.mutateAsync(formData);
+    setLastRejected(result.rejected ?? []);
     setUploadOpen(false);
   };
 
@@ -89,6 +169,7 @@ export function DocumentsPage() {
   const handleConfirmDelete = async () => {
     if (selectedDocument) {
       await deleteMutation.mutateAsync(selectedDocument.id);
+      clearRejectedMessage();
       setDeleteOpen(false);
     }
   };
@@ -97,6 +178,7 @@ export function DocumentsPage() {
     for (const id of selectedIds) {
       await deleteMutation.mutateAsync(id);
     }
+    clearRejectedMessage();
     setSelectedIds([]);
   };
 
@@ -159,6 +241,19 @@ export function DocumentsPage() {
           </div>
         </div>
       </div>
+
+      {lastRejected.length > 0 && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-2">
+          <p className="text-sm font-medium text-amber-200">Отклонённые файлы при последней загрузке:</p>
+          <ul className="space-y-1">
+            {lastRejected.map((item, index) => (
+              <li key={`${item.file_name}-${index}`} className="text-sm text-amber-100">
+                <span className="font-medium">{item.file_name}</span>: {toRussianReason(item.reason)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* Таблица */}
       <DocumentsTable

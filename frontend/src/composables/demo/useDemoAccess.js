@@ -1,12 +1,3 @@
-const LIMIT_LABELS = {
-  max_users: 'пользователей',
-  max_documents: 'документов',
-  max_storage_mb: 'МБ хранилища',
-  max_requests_per_day: 'запросов в день',
-  max_tokens_per_day: 'токенов в день',
-  max_stt_seconds_per_day: 'секунд голоса в день',
-}
-
 /**
  * Composable для получения состояния demo-доступа текущего тенанта.
  * Используется для показа уведомлений и блокировки UI.
@@ -34,44 +25,7 @@ export function useDemoAccess() {
   const isBlocked = computed(() => accessStateData.value?.access_status === 'blocked')
   const isActive = computed(() => !isExpired.value && !isBlocked.value)
 
-  const expiresAt = computed(() => {
-    const raw = accessStateData.value?.expires_at
-    if (!raw) return null
-    return new Date(raw)
-  })
-
   const remainingSeconds = computed(() => accessStateData.value?.remaining_seconds ?? null)
-
-  const lowLimits = computed(() => accessStateData.value?.low_limits ?? [])
-
-  /**
-   * Человекочитаемое описание низкого лимита
-   * @param {string} limitKey
-   */
-  const getLimitLabel = (limitKey) => LIMIT_LABELS[limitKey] ?? limitKey
-
-  /**
-   * Форматированное время истечения демо
-   */
-  const formattedExpiry = computed(() => {
-    if (!expiresAt.value) return null
-    return expiresAt.value.toLocaleString('ru-RU', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-  })
-
-  /**
-   * Количество оставшихся часов до истечения демо
-   */
-  const remainingHours = computed(() => {
-    const secs = remainingSeconds.value
-    if (secs === null || secs <= 0) return 0
-    return Math.floor(secs / 3600)
-  })
 
   return {
     isLoading,
@@ -80,11 +34,6 @@ export function useDemoAccess() {
     isExpired,
     isBlocked,
     isActive,
-    expiresAt,
     remainingSeconds,
-    remainingHours,
-    formattedExpiry,
-    lowLimits,
-    getLimitLabel,
   }
 }

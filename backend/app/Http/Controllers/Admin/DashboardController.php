@@ -7,18 +7,24 @@ use App\Models\AiUsageEvent;
 use App\Models\ChatHistory;
 use App\Models\Document;
 use App\Models\User;
+use App\Services\TenantAccessService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
+    public function __construct(
+        private readonly TenantAccessService $tenantAccessService,
+    ) {}
+
     /**
      * Получить статистику для дашборда
      */
     public function stats(Request $request): JsonResponse
     {
         $tenantId = $request->query('tenant_id');
+        $accessState = $this->tenantAccessService->getAccessStateForUser($request->user());
 
         $todayMessages = ChatHistory::query()
             ->when($tenantId, fn($q) => $q->where('tenant_id', $tenantId))
@@ -44,6 +50,7 @@ class DashboardController extends Controller
                 'total_messages' => $totalMessages,
                 'documents_count' => $documentsCount,
                 'users_count' => $usersCount,
+                'demo_access' => $accessState['is_demo'] ? $accessState : null,
             ],
         ]);
     }
