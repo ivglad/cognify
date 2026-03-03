@@ -8,6 +8,7 @@ use App\Facades\RAG;
 use App\Http\Controllers\Controller;
 use App\Models\Document;
 use App\Models\DocumentUploadBatch;
+use App\Models\Role;
 use App\Services\TenantAccessService;
 use InvalidArgumentException;
 use Illuminate\Database\QueryException;
@@ -20,6 +21,13 @@ use Throwable;
 
 class DocumentController extends Controller
 {
+    private const DEFAULT_ADMIN_ROLE_NAMES = [
+        'админ',
+        'admin',
+        'администратор',
+        'administrator',
+    ];
+
     public function __construct(
         private readonly TenantAccessService $tenantAccessService,
     ) {}
@@ -499,9 +507,15 @@ class DocumentController extends Controller
             'upload_batch_id' => $uploadBatchId,
         ]);
 
+        $resolvedRoleIds = $this->resolveRoleIdsForUpload($roleIds, $tenantId);
         $teamKey = config('permission.column_names.team_foreign_key') ?? 'tenant_id';
-        if (!empty($roleIds)) {
-            $document->roles()->syncWithPivotValues($roleIds, [$teamKey => $tenantId]);
+        if (!empty($resolvedRoleIds)) {
+            $document->roles()->syncWithPivotValues($resolvedRoleIds, [$teamKey => $tenantId]);
+        } else {
+            Log::warning('Документ загружен без ролей: роль администратора не найдена', [
+                'document_id' => $document->id,
+                'tenant_id' => $tenantId,
+            ]);
         }
 
         if (!empty($permissionIds)) {
@@ -511,6 +525,21 @@ class DocumentController extends Controller
         $document->load(['user', 'roles', 'permissions']);
 
         return $document;
+    }
+
+    private function resolveRoleIdsForUpload(array $roleIds, int $tenantId): array
+    {
+        $providedRoleIds = array_values(array_unique(array_map(static fn ($id) => (int) $id, $roleIds)));
+        if (!empty($providedRoleIds)) {
+            return $providedRoleIds;
+        }
+
+        $adminRoleId = Role::query()
+            ->where('tenant_id', $tenantId)
+            ->whereRaw('LOWER(name) IN (?, ?, ?, ?)', self::DEFAULT_ADMIN_ROLE_NAMES)
+            ->value('id');
+
+        return $adminRoleId ? [(int) $adminRoleId] : [];
     }
 
     private function assertTenantAccess(Request $request, int $tenantId): void

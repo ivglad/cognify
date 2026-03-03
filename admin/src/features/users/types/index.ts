@@ -2,6 +2,8 @@
 export interface Role {
   id: number;
   name: string;
+  tenant_id?: number | null;
+  tenant_name?: string | null;
 }
 
 // Данные из Telegram

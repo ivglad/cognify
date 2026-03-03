@@ -12,6 +12,8 @@ export type RagStatus =
 export interface Role {
   id: number;
   name: string;
+  tenant_id?: number | null;
+  tenant_name?: string | null;
 }
 
 // Владелец документа

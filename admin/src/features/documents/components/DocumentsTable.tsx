@@ -133,7 +133,7 @@ export function DocumentsTable({
       render: (doc) => (
         <div className="flex flex-wrap gap-1">
           {doc.roles.length === 0 ? (
-            <span className="text-slate-500 text-sm">Все</span>
+            <span className="text-slate-500 text-sm">Никто</span>
           ) : (
             doc.roles.map((role) => (
               <StatusBadge key={role.id} label={role.name} variant="info" />

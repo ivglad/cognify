@@ -40,6 +40,12 @@ interface UploadDocumentSheetProps {
 const ACCEPTED_FORMATS = '.pdf,.docx,.pptx,.xlsx,.html,.md,.csv,.png,.jpeg,.jpg,.tiff,.bmp,.webp,.vtt,.xml';
 const MAX_FILE_SIZE = 30 * 1024 * 1024; // 30 МБ
 const MAX_FILES_COUNT = 50;
+const ADMIN_ROLE_NAMES = ['админ', 'admin', 'администратор', 'administrator'];
+
+function findDefaultAdminRoleId(roles: Role[]): number | null {
+  const adminRole = roles.find((role) => ADMIN_ROLE_NAMES.includes(role.name.trim().toLowerCase()));
+  return adminRole ? adminRole.id : null;
+}
 
 export function UploadDocumentSheet({
   open,
@@ -52,11 +58,15 @@ export function UploadDocumentSheet({
   userTenantId,
 }: UploadDocumentSheetProps) {
   const getDefaultTenantId = () => (!isSuperAdmin && userTenantId ? userTenantId.toString() : '');
+  const getDefaultRoleIds = () => {
+    const adminRoleId = findDefaultAdminRoleId(roles);
+    return adminRoleId !== null ? [adminRoleId] : [];
+  };
 
   const [files, setFiles] = useState<File[]>([]);
   // Для не-супер-админа подставляем организацию автоматически
   const [tenantId, setTenantId] = useState<string>(getDefaultTenantId);
-  const [selectedRoles, setSelectedRoles] = useState<number[]>([]);
+  const [selectedRoles, setSelectedRoles] = useState<number[]>(getDefaultRoleIds);
   const [dragActive, setDragActive] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -70,12 +80,14 @@ export function UploadDocumentSheet({
     if (!isSuperAdmin) {
       setTenantId(getDefaultTenantId());
     }
-  }, [open, isSuperAdmin, userTenantId]);
+
+    setSelectedRoles((prev) => (prev.length > 0 ? prev : getDefaultRoleIds()));
+  }, [open, isSuperAdmin, userTenantId, roles]);
 
   const resetForm = () => {
     setFiles([]);
     setTenantId(getDefaultTenantId());
-    setSelectedRoles([]);
+    setSelectedRoles(getDefaultRoleIds());
     setError(null);
   };
 
@@ -293,6 +305,7 @@ export function UploadDocumentSheet({
               selectedIds={selectedRoles}
               onChange={setSelectedRoles}
               placeholder="Выберите роли..."
+              showTenant={isSuperAdmin}
             />
           </div>
 
