@@ -20,6 +20,7 @@ interface DocumentFormSheetProps {
   onDelete?: (doc: Document) => void;
   isSubmitting?: boolean;
   roles?: Role[];
+  isSuperAdmin?: boolean;
 }
 
 export function DocumentFormSheet({
@@ -30,6 +31,7 @@ export function DocumentFormSheet({
   onDelete,
   isSubmitting = false,
   roles = [],
+  isSuperAdmin = false,
 }: DocumentFormSheetProps) {
   const [name, setName] = useState('');
   const [selectedRoles, setSelectedRoles] = useState<number[]>([]);
@@ -95,6 +97,7 @@ export function DocumentFormSheet({
               selectedIds={selectedRoles}
               onChange={setSelectedRoles}
               placeholder="Выберите роли..."
+              showTenant={isSuperAdmin}
             />
           </div>
 

@@ -113,8 +113,9 @@ export function DocumentsPage() {
     ...tableState.queryParams,
     tenant_id: tenantFilter ? parseInt(tenantFilter, 10) : undefined,
   };
+  const rolesTenantId = tenantFilter ? parseInt(tenantFilter, 10) : undefined;
   const { data, isLoading } = useDocuments(queryParams);
-  const { data: roles = [] } = useAvailableRoles();
+  const { data: roles = [] } = useAvailableRoles(rolesTenantId);
   const uploadMutation = useUploadDocumentsBatch();
   const updateMutation = useUpdateDocument();
   const deleteMutation = useDeleteDocument();
@@ -298,6 +299,7 @@ export function DocumentsPage() {
         onDelete={handleDelete}
         isSubmitting={updateMutation.isPending}
         roles={roles}
+        isSuperAdmin={isSuperAdmin}
       />
 
       {/* Диалог подтверждения удаления */}

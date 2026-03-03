@@ -205,23 +205,33 @@ class UserController extends Controller
      */
     public function roles(Request $request): JsonResponse
     {
-        $query = Role::query();
+        $query = Role::query()
+            ->with('tenant:id,name')
+            ->where('guard_name', 'web');
         $currentUser = $request->user();
 
         // Изоляция ролей по организации
         if (!$currentUser->is_super_admin) {
-            $query->where(function ($q) use ($currentUser) {
-                $q->where('tenant_id', $currentUser->tenant_id)
-                  ->orWhereNull('tenant_id');
-            });
+            $query->where('tenant_id', $currentUser->tenant_id);
         } elseif ($tenantId = $request->query('tenant_id')) {
-            $query->where(function ($q) use ($tenantId) {
-                $q->where('tenant_id', $tenantId)
-                  ->orWhereNull('tenant_id');
-            });
+            $query->where('tenant_id', $tenantId);
+        } else {
+            // Для super admin в селекте документов показываем только tenant-роли.
+            $query->whereNotNull('tenant_id');
         }
 
-        $roles = $query->get(['id', 'name']);
+        // Исключаем legacy-роли без валидной связанной организации.
+        $query->whereHas('tenant');
+
+        $roles = $query
+            ->orderBy('name')
+            ->get()
+            ->map(fn (Role $role) => [
+                'id' => $role->id,
+                'name' => $role->name,
+                'tenant_id' => $role->tenant_id,
+                'tenant_name' => $role->tenant?->name,
+            ]);
 
         return response()->json([
             'success' => true,

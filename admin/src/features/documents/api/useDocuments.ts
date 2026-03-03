@@ -113,15 +113,17 @@ export function useDocument(id: number) {
 }
 
 // Получить доступные роли
-export function useAvailableRoles() {
+export function useAvailableRoles(tenantId?: number) {
   return useQuery({
-    queryKey: ['documents', 'roles'],
+    queryKey: ['documents', 'roles', tenantId ?? null],
     queryFn: async () => {
       if (USE_MOCK) {
         await new Promise((resolve) => setTimeout(resolve, 100));
         return getMockRoles();
       }
-      const response = await api.get<{ success: boolean; data: Role[] }>('/admin/roles');
+      const response = await api.get<{ success: boolean; data: Role[] }>('/admin/roles', {
+        params: tenantId ? { tenant_id: tenantId } : undefined,
+      });
       return response.data.data;
     },
   });

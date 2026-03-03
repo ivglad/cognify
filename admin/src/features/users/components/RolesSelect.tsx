@@ -15,6 +15,7 @@ interface RolesSelectProps {
   onChange: (ids: number[]) => void;
   disabled?: boolean;
   placeholder?: string;
+  showTenant?: boolean;
 }
 
 export function RolesSelect({
@@ -23,6 +24,7 @@ export function RolesSelect({
   onChange,
   disabled,
   placeholder = 'Выберите роли...',
+  showTenant = false,
 }: RolesSelectProps) {
   const [open, setOpen] = useState(false);
 
@@ -39,6 +41,14 @@ export function RolesSelect({
   const removeRole = (roleId: number, e: React.MouseEvent) => {
     e.stopPropagation();
     onChange(selectedIds.filter((id) => id !== roleId));
+  };
+
+  const formatRoleLabel = (role: Role) => {
+    if (!showTenant || !role.tenant_name) {
+      return role.name;
+    }
+
+    return `${role.name} (${role.tenant_name})`;
   };
 
   return (
@@ -61,7 +71,7 @@ export function RolesSelect({
                   key={role.id}
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-primary-500/20 text-primary-400 text-xs"
                 >
-                  {role.name}
+                  {formatRoleLabel(role)}
                   <X
                     className="w-3 h-3 cursor-pointer hover:text-white"
                     onClick={(e) => removeRole(role.id, e)}
@@ -75,8 +85,13 @@ export function RolesSelect({
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="p-0 glass-panel border-white/10" align="start">
-        <div className="max-h-60 overflow-auto">
+      <PopoverContent
+        className="p-0 glass-panel border-white/10 max-h-60 overflow-y-auto overscroll-contain"
+        align="start"
+        onWheelCapture={(event) => event.stopPropagation()}
+        onTouchMoveCapture={(event) => event.stopPropagation()}
+      >
+        <div>
           {roles.length === 0 ? (
             <div className="p-4 text-center text-slate-500 text-sm">
               Нет доступных ролей
@@ -103,7 +118,7 @@ export function RolesSelect({
                     <Check className="w-3 h-3 text-white" />
                   )}
                 </div>
-                <span className="text-white text-sm">{role.name}</span>
+                <span className="text-white text-sm">{formatRoleLabel(role)}</span>
               </div>
             ))
           )}
