@@ -30,6 +30,8 @@ Route::apiResource('users', UserController::class);
 Route::get('roles', [UserController::class, 'roles']);
 
 // Documents
+Route::post('documents/batch', [DocumentController::class, 'storeBatch']);
+Route::get('documents/batch/{batchId}', [DocumentController::class, 'showBatch']);
 Route::get('documents/{id}/download', [DocumentController::class, 'download']);
 Route::apiResource('documents', DocumentController::class);
 

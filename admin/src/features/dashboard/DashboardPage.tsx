@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { selectIsSuperAdmin, selectSelectedTenantId, setSelectedTenant } from '@/features/auth/authSlice';
 import { useDashboardStats, useMessagesChart, useResourcesChart } from './api';
-import { StatsGrid, MessagesChart, ResourcesChart, TenantSelector } from './components';
+import { DemoAccessCard, StatsGrid, MessagesChart, ResourcesChart, TenantSelector } from './components';
 import type { ChartPeriod } from './types';
 
 export function DashboardPage() {
@@ -40,7 +40,7 @@ export function DashboardPage() {
 
           {/* Селектор организации (только для Super Admin) */}
           {isSuperAdmin && (
-            <div className="flex-shrink-0 w-full sm:w-auto">
+            <div className="shrink-0 w-full sm:w-auto">
               <TenantSelector value={selectedTenantId} onChange={handleTenantChange} />
             </div>
           )}
@@ -49,6 +49,9 @@ export function DashboardPage() {
 
       {/* Статистика */}
       <StatsGrid stats={stats} isLoading={statsLoading} />
+
+      {/* Лимиты demo-доступа */}
+      {stats?.demo_access && <DemoAccessCard demoAccess={stats.demo_access} />}
 
       {/* Графики */}
       <div className="grid grid-cols-1 gap-6">

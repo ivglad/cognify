@@ -7,7 +7,6 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -18,7 +17,7 @@ import {
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { RolesSelect } from '@/features/users/components/RolesSelect';
-import type { UploadDocumentDto, Role } from '../types';
+import type { UploadDocumentsBatchDto, Role } from '../types';
 
 // Тип организации
 interface Organization {
@@ -29,7 +28,7 @@ interface Organization {
 interface UploadDocumentSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSubmit: (data: UploadDocumentDto) => Promise<void>;
+  onSubmit: (data: UploadDocumentsBatchDto) => Promise<void>;
   isSubmitting?: boolean;
   roles?: Role[];
   organizations?: Organization[];
@@ -40,6 +39,7 @@ interface UploadDocumentSheetProps {
 // Поддерживаемые форматы
 const ACCEPTED_FORMATS = '.pdf,.docx,.pptx,.xlsx,.html,.md,.csv,.png,.jpeg,.jpg,.tiff,.bmp,.webp,.vtt,.xml';
 const MAX_FILE_SIZE = 30 * 1024 * 1024; // 30 МБ
+const MAX_FILES_COUNT = 50;
 
 export function UploadDocumentSheet({
   open,
@@ -51,23 +51,33 @@ export function UploadDocumentSheet({
   isSuperAdmin = false,
   userTenantId,
 }: UploadDocumentSheetProps) {
-  const [file, setFile] = useState<File | null>(null);
-  const [name, setName] = useState('');
+  const getDefaultTenantId = () => (!isSuperAdmin && userTenantId ? userTenantId.toString() : '');
+
+  const [files, setFiles] = useState<File[]>([]);
   // Для не-супер-админа подставляем организацию автоматически
-  const [tenantId, setTenantId] = useState<string>(
-    !isSuperAdmin && userTenantId ? userTenantId.toString() : ''
-  );
+  const [tenantId, setTenantId] = useState<string>(getDefaultTenantId);
   const [selectedRoles, setSelectedRoles] = useState<number[]>([]);
   const [dragActive, setDragActive] = useState(false);
-
-  // Синхронизация tenantId при получении данных пользователя
-  useEffect(() => {
-    if (!isSuperAdmin && userTenantId) {
-      setTenantId(userTenantId.toString());
-    }
-  }, [isSuperAdmin, userTenantId]);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // Синхронизация tenantId при открытии формы/обновлении пользователя
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    if (!isSuperAdmin) {
+      setTenantId(getDefaultTenantId());
+    }
+  }, [open, isSuperAdmin, userTenantId]);
+
+  const resetForm = () => {
+    setFiles([]);
+    setTenantId(getDefaultTenantId());
+    setSelectedRoles([]);
+    setError(null);
+  };
 
   const handleDrag = (e: React.DragEvent) => {
     e.preventDefault();
@@ -86,67 +96,69 @@ export function UploadDocumentSheet({
     return null;
   };
 
+  const handleFiles = (incomingFiles: File[]) => {
+    if (incomingFiles.length === 0) {
+      return;
+    }
+
+    const next = [...files];
+    const existingKeys = new Set(next.map((item) => `${item.name}:${item.size}`));
+
+    for (const incomingFile of incomingFiles) {
+      const validationError = validateFile(incomingFile);
+      if (validationError) {
+        setError(`${incomingFile.name}: ${validationError}`);
+        return;
+      }
+
+      const key = `${incomingFile.name}:${incomingFile.size}`;
+      if (!existingKeys.has(key)) {
+        next.push(incomingFile);
+        existingKeys.add(key);
+      }
+    }
+
+    if (next.length > MAX_FILES_COUNT) {
+      setError(`Можно загрузить не более ${MAX_FILES_COUNT} файлов за раз`);
+      return;
+    }
+
+    setFiles(next);
+    setError(null);
+  };
+
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
     setDragActive(false);
 
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      const droppedFile = e.dataTransfer.files[0];
-      const validationError = validateFile(droppedFile);
-      if (validationError) {
-        setError(validationError);
-        return;
-      }
-      setFile(droppedFile);
-      setError(null);
-      if (!name) {
-        setName(droppedFile.name.replace(/\.[^/.]+$/, ''));
-      }
+    if (e.dataTransfer.files) {
+      handleFiles(Array.from(e.dataTransfer.files));
     }
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const selectedFile = e.target.files[0];
-      const validationError = validateFile(selectedFile);
-      if (validationError) {
-        setError(validationError);
-        return;
-      }
-      setFile(selectedFile);
-      setError(null);
-      if (!name) {
-        setName(selectedFile.name.replace(/\.[^/.]+$/, ''));
-      }
+    if (e.target.files) {
+      handleFiles(Array.from(e.target.files));
+      e.target.value = '';
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!file) return;
+    if (files.length === 0) return;
 
     await onSubmit({
-      file,
-      name: name || undefined,
+      files,
       tenant_id: tenantId ? parseInt(tenantId, 10) : undefined,
       roles: selectedRoles.length > 0 ? selectedRoles : undefined,
     });
 
-    // Сброс формы
-    setFile(null);
-    setName('');
-    setTenantId('');
-    setSelectedRoles([]);
-    setError(null);
+    resetForm();
   };
 
   const handleClose = () => {
-    setFile(null);
-    setName('');
-    setTenantId('');
-    setSelectedRoles([]);
-    setError(null);
+    resetForm();
     onOpenChange(false);
   };
 
@@ -159,7 +171,7 @@ export function UploadDocumentSheet({
             <Button
               variant="ghost"
               size="icon"
-              onClick={() => onOpenChange(false)}
+              onClick={handleClose}
               className="text-slate-400 hover:text-white hover:bg-white/10 flex-shrink-0"
             >
               <X className="w-5 h-5" />
@@ -175,7 +187,7 @@ export function UploadDocumentSheet({
               dragActive
                 ? 'border-primary-500 bg-primary-500/10'
                 : 'border-white/20 hover:border-white/40',
-              file && 'border-green-500/50 bg-green-500/10'
+              files.length > 0 && 'border-green-500/50 bg-green-500/10'
             )}
             onDragEnter={handleDrag}
             onDragLeave={handleDrag}
@@ -186,21 +198,20 @@ export function UploadDocumentSheet({
             <input
               ref={inputRef}
               type="file"
+              multiple
               accept={ACCEPTED_FORMATS}
               onChange={handleFileChange}
               className="hidden"
             />
 
-            {file ? (
+            {files.length > 0 ? (
               <div className="flex flex-col items-center gap-3">
                 <div className="w-12 h-12 rounded-lg bg-green-500/20 flex items-center justify-center">
                   <FileText className="w-6 h-6 text-green-400" />
                 </div>
                 <div>
-                  <p className="text-white font-medium">{file.name}</p>
-                  <p className="text-slate-400 text-sm">
-                    {(file.size / 1024 / 1024).toFixed(2)} МБ
-                  </p>
+                  <p className="text-white font-medium">Выбрано файлов: {files.length}</p>
+                  <p className="text-slate-400 text-sm">Нажмите на блок, чтобы добавить ещё</p>
                 </div>
                 <Button
                   type="button"
@@ -208,12 +219,12 @@ export function UploadDocumentSheet({
                   size="sm"
                   onClick={(e) => {
                     e.stopPropagation();
-                    setFile(null);
+                    setFiles([]);
                   }}
                   className="text-red-400 hover:text-red-300"
                 >
                   <X className="w-4 h-4 mr-1" />
-                  Удалить
+                  Очистить
                 </Button>
               </div>
             ) : (
@@ -223,33 +234,32 @@ export function UploadDocumentSheet({
                 </div>
                 <div>
                   <p className="text-white font-medium">
-                    Перетащите файл или нажмите для выбора
+                    Перетащите файлы или нажмите для выбора
                   </p>
                   <p className="text-slate-400 text-sm mt-1">
-                    PDF, DOCX, PPTX, XLSX, HTML, MD и другие. Макс. 30 МБ
+                    PDF, DOCX, PPTX, XLSX, HTML, MD и другие. До 50 файлов, по 30 МБ каждый
                   </p>
                 </div>
               </div>
             )}
           </div>
 
+          {files.length > 0 && (
+            <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
+              {files.map((selectedFile) => (
+                <div key={`${selectedFile.name}-${selectedFile.size}`} className="flex items-center justify-between rounded-lg bg-white/5 px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="text-sm text-white truncate">{selectedFile.name}</p>
+                    <p className="text-xs text-slate-400">{(selectedFile.size / 1024 / 1024).toFixed(2)} МБ</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
           {error && (
             <p className="text-red-400 text-sm">{error}</p>
           )}
-
-          {/* Название */}
-          <div className="space-y-2">
-            <Label htmlFor="name" className="text-slate-300">
-              Название (опционально)
-            </Label>
-            <Input
-              id="name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Будет взято из имени файла"
-              className="glass-input border-white/10 text-white"
-            />
-          </div>
 
           {/* Организация */}
           {organizations.length > 0 && (
@@ -298,7 +308,7 @@ export function UploadDocumentSheet({
             </Button>
             <Button
               type="submit"
-              disabled={!file || isSubmitting}
+              disabled={files.length === 0 || isSubmitting}
               className="flex-1 bg-primary-500 hover:bg-primary-600 text-white"
             >
               {isSubmitting ? 'Загрузка...' : 'Загрузить'}

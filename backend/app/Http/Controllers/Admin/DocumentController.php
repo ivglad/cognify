@@ -2,11 +2,21 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\DocumentStatus;
+use App\Exceptions\DemoAccessException;
+use App\Facades\RAG;
 use App\Http\Controllers\Controller;
 use App\Models\Document;
+use App\Models\DocumentUploadBatch;
 use App\Services\TenantAccessService;
+use InvalidArgumentException;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class DocumentController extends Controller
 {
@@ -47,7 +57,10 @@ class DocumentController extends Controller
         $perPage = min((int) $request->query('per_page', 15), 100);
         $paginated = $query->paginate($perPage);
 
-        $documents = collect($paginated->items())->map(function ($doc) {
+        $documents = collect($paginated->items());
+        $this->syncProcessingStatuses($documents);
+
+        $documents = $documents->map(function ($doc) {
             return $this->formatDocument($doc);
         });
 
@@ -78,43 +91,174 @@ class DocumentController extends Controller
             'permissions.*' => 'exists:permissions,id',
         ]);
 
+        $tenantId = (int) $validated['tenant_id'];
+        $this->assertTenantAccess($request, $tenantId);
+
+        /** @var UploadedFile $file */
         $file = $request->file('file');
-        $name = $validated['name'] ?? pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
-
-        $this->tenantAccessService->assertCanUploadDocument(
-            tenantId: (int) $validated['tenant_id'],
-            fileSizeBytes: (int) $file->getSize(),
+        $document = $this->createDocumentForUpload(
+            file: $file,
+            tenantId: $tenantId,
+            roleIds: $validated['roles'] ?? [],
+            permissionIds: $validated['permissions'] ?? [],
+            customName: $validated['name'] ?? null,
         );
-
-        $document = Document::create([
-            'name' => $name,
-            'tenant_id' => $validated['tenant_id'],
-            'content_hash' => md5_file($file->getRealPath()),
-            'rag_status' => 'queued',
-        ]);
-
-        // Загрузка файла через Spatie MediaLibrary
-        $document->addMedia($file)
-            ->toMediaCollection('documents', 'documents');
-
-        // Привязка ролей и разрешений с tenant_id в pivot таблице
-        $tenantId = $document->tenant_id;
-        $teamKey = config('permission.column_names.team_foreign_key') ?? 'tenant_id';
-
-        if (!empty($validated['roles'])) {
-            $document->roles()->syncWithPivotValues($validated['roles'], [$teamKey => $tenantId]);
-        }
-
-        if (!empty($validated['permissions'])) {
-            $document->permissions()->syncWithPivotValues($validated['permissions'], [$teamKey => $tenantId]);
-        }
-
-        $document->load(['user', 'roles', 'permissions']);
 
         return response()->json([
             'success' => true,
             'data' => $this->formatDocument($document),
         ], 201);
+    }
+
+    /**
+     * Массовая загрузка документов одним запросом.
+     */
+    public function storeBatch(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'files' => 'required|array|min:1|max:50',
+            'files.*' => 'file|max:30720',
+            'tenant_id' => 'required|exists:tenants,id',
+            'roles' => 'nullable|array',
+            'roles.*' => 'exists:roles,id',
+            'permissions' => 'nullable|array',
+            'permissions.*' => 'exists:permissions,id',
+        ]);
+
+        $tenantId = (int) $validated['tenant_id'];
+        $this->assertTenantAccess($request, $tenantId);
+
+        $files = $request->file('files', []);
+        $batch = DocumentUploadBatch::create([
+            'tenant_id' => $tenantId,
+            'user_id' => $request->user()?->id,
+            'status' => 'processing',
+            'total_files' => count($files),
+        ]);
+
+        $accepted = [];
+        $rejected = [];
+        $roleIds = $validated['roles'] ?? [];
+        $permissionIds = $validated['permissions'] ?? [];
+
+        foreach ($files as $file) {
+            try {
+                if (!$file instanceof UploadedFile) {
+                    throw new \RuntimeException('Некорректный формат файла');
+                }
+
+                $document = $this->createDocumentForUpload(
+                    file: $file,
+                    tenantId: $tenantId,
+                    roleIds: $roleIds,
+                    permissionIds: $permissionIds,
+                    uploadBatchId: $batch->id,
+                );
+
+                $accepted[] = $this->formatDocument($document);
+            } catch (Throwable $exception) {
+                Log::warning('Не удалось загрузить файл в batch', [
+                    'batch_id' => $batch->id,
+                    'tenant_id' => $tenantId,
+                    'file_name' => $file instanceof UploadedFile ? $file->getClientOriginalName() : 'unknown',
+                    'error' => $exception->getMessage(),
+                ]);
+
+                $rejected[] = [
+                    'file_name' => $file instanceof UploadedFile ? $file->getClientOriginalName() : 'unknown',
+                    'reason' => $this->mapUploadExceptionToReason($exception),
+                ];
+            }
+        }
+
+        $batchStatus = count($accepted) > 0 ? 'processing' : 'error';
+        $batch->update([
+            'status' => $batchStatus,
+            'accepted_files' => count($accepted),
+            'rejected_files' => count($rejected),
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'batch_id' => $batch->id,
+                'status' => $batch->status,
+                'summary' => [
+                    'total' => $batch->total_files,
+                    'accepted' => $batch->accepted_files,
+                    'rejected' => $batch->rejected_files,
+                ],
+                'documents' => $accepted,
+                'rejected' => $rejected,
+            ],
+        ], 202);
+    }
+
+    /**
+     * Получить текущий статус массовой загрузки.
+     */
+    public function showBatch(Request $request, int $batchId): JsonResponse
+    {
+        $batch = DocumentUploadBatch::with([
+            'documents.user',
+            'documents.roles',
+            'documents.permissions',
+        ])->findOrFail($batchId);
+
+        $this->assertTenantAccess($request, (int) $batch->tenant_id);
+
+        $documents = $batch->documents;
+        $this->syncProcessingStatuses($documents);
+
+        $progress = [
+            'total' => $batch->total_files,
+            'queued' => 0,
+            'processing' => 0,
+            'indexed' => 0,
+            'error' => 0,
+        ];
+
+        foreach ($documents as $document) {
+            $statusValue = $document->rag_status?->value ?? (string) $document->rag_status;
+
+            if ($statusValue === DocumentStatus::INDEXED->value) {
+                $progress['indexed']++;
+                continue;
+            }
+
+            if ($statusValue === DocumentStatus::ERROR->value) {
+                $progress['error']++;
+                continue;
+            }
+
+            if ($statusValue === DocumentStatus::QUEUED->value) {
+                $progress['queued']++;
+                continue;
+            }
+
+            $progress['processing']++;
+        }
+
+        $batch->update([
+            'status' => $this->resolveBatchStatus($batch->total_files, $progress['indexed'], $progress['error']),
+            'indexed_files' => $progress['indexed'],
+            'error_files' => $progress['error'],
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'batch_id' => $batch->id,
+                'status' => $batch->status,
+                'summary' => [
+                    'total' => $batch->total_files,
+                    'accepted' => $batch->accepted_files,
+                    'rejected' => $batch->rejected_files,
+                ],
+                'progress' => $progress,
+                'documents' => $documents->map(fn (Document $doc) => $this->formatDocument($doc))->values(),
+            ],
+        ]);
     }
 
     /**
@@ -252,5 +396,208 @@ class DocumentController extends Controller
             'file_url' => $media?->getUrl() ?? null,
             'created_at' => $document->created_at?->toISOString(),
         ];
+    }
+
+    private function syncProcessingStatuses(Collection $documents): void
+    {
+        $processingStatuses = [
+            DocumentStatus::QUEUED->value,
+            DocumentStatus::CONVERTED->value,
+            DocumentStatus::CHUNKED->value,
+            DocumentStatus::EMBEDDED->value,
+            DocumentStatus::RETRYING->value,
+        ];
+
+        $candidates = $documents->filter(function (Document $document) use ($processingStatuses) {
+            $currentStatus = $document->rag_status?->value ?? $document->rag_status;
+
+            return !empty($document->rag_job_id)
+                && is_string($currentStatus)
+                && in_array($currentStatus, $processingStatuses, true);
+        });
+
+        if ($candidates->isEmpty()) {
+            return;
+        }
+
+        $jobStatuses = RAG::getJobsBatchStatus($candidates->pluck('rag_job_id')->all());
+        if (empty($jobStatuses)) {
+            return;
+        }
+
+        foreach ($candidates as $document) {
+            $jobId = (string) $document->rag_job_id;
+            $payload = $jobStatuses[$jobId] ?? null;
+            if (!is_array($payload)) {
+                continue;
+            }
+
+            $statusRaw = $payload['status'] ?? null;
+
+            try {
+                $status = DocumentStatus::fromString(is_string($statusRaw) ? $statusRaw : null);
+            } catch (InvalidArgumentException) {
+                continue;
+            }
+
+            if ($status->isSuccess()) {
+                $document->update([
+                    'rag_status' => DocumentStatus::INDEXED,
+                    'rag_document_id' => $payload['document_id'] ?? $document->rag_document_id ?? $document->id,
+                    'rag_indexed_at' => $document->rag_indexed_at ?? now(),
+                    'rag_error' => null,
+                ]);
+                continue;
+            }
+
+            if ($status->isError()) {
+                $document->update([
+                    'rag_status' => DocumentStatus::ERROR,
+                    'rag_error' => is_string($payload['detail'] ?? null)
+                        ? $payload['detail']
+                        : ($document->rag_error ?: 'RAG processing failed'),
+                ]);
+                continue;
+            }
+
+            if ($status->isProcessing() && $document->rag_status !== $status) {
+                $document->update(['rag_status' => $status]);
+            }
+        }
+    }
+
+    private function createDocumentForUpload(
+        UploadedFile $file,
+        int $tenantId,
+        array $roleIds = [],
+        array $permissionIds = [],
+        ?string $customName = null,
+        ?int $uploadBatchId = null,
+    ): Document {
+        $this->tenantAccessService->assertCanUploadDocument(
+            tenantId: $tenantId,
+            fileSizeBytes: (int) $file->getSize(),
+        );
+
+        $name = $customName ?: pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
+        $document = Document::create([
+            'name' => $name,
+            'tenant_id' => $tenantId,
+            'upload_batch_id' => $uploadBatchId,
+            'content_hash' => md5_file($file->getRealPath()),
+            'rag_status' => DocumentStatus::QUEUED->value,
+        ]);
+
+        $document->addMedia($file)
+            ->toMediaCollection('documents', 'documents');
+
+        RAG::publish($document);
+
+        Log::info('Документ отправлен на обработку RAG', [
+            'document_id' => $document->id,
+            'tenant_id' => $document->tenant_id,
+            'upload_batch_id' => $uploadBatchId,
+        ]);
+
+        $teamKey = config('permission.column_names.team_foreign_key') ?? 'tenant_id';
+        if (!empty($roleIds)) {
+            $document->roles()->syncWithPivotValues($roleIds, [$teamKey => $tenantId]);
+        }
+
+        if (!empty($permissionIds)) {
+            $document->permissions()->syncWithPivotValues($permissionIds, [$teamKey => $tenantId]);
+        }
+
+        $document->load(['user', 'roles', 'permissions']);
+
+        return $document;
+    }
+
+    private function assertTenantAccess(Request $request, int $tenantId): void
+    {
+        $currentUser = $request->user();
+        if (!$currentUser->is_super_admin && (int) $currentUser->tenant_id !== $tenantId) {
+            abort(403, 'Нет доступа');
+        }
+    }
+
+    private function resolveBatchStatus(int $total, int $indexed, int $error): string
+    {
+        if ($total === 0) {
+            return 'error';
+        }
+
+        if ($indexed + $error >= $total) {
+            return $indexed > 0 ? 'completed' : 'error';
+        }
+
+        return 'processing';
+    }
+
+    private function mapUploadExceptionToReason(Throwable $exception): string
+    {
+        if ($exception instanceof DemoAccessException) {
+            if ($exception->errorCode === TenantAccessService::CODE_DEMO_EXPIRED) {
+                return 'Срок demo-доступа для организации истёк';
+            }
+
+            if ($exception->errorCode === TenantAccessService::CODE_TENANT_BLOCKED) {
+                return 'Доступ к организации ограничен';
+            }
+
+            if ($exception->errorCode === TenantAccessService::CODE_LIMIT_EXCEEDED) {
+                $limitKey = (string) ($exception->context['limit_key'] ?? '');
+                $limit = (int) ($exception->context['limit'] ?? 0);
+
+                return match ($limitKey) {
+                    'max_documents' => $limit > 0
+                        ? "Достигнут лимит документов для организации ({$limit})"
+                        : 'Достигнут лимит документов для организации',
+                    'max_storage_mb' => $limit > 0
+                        ? "Превышен лимит хранилища организации ({$limit} МБ)"
+                        : 'Превышен лимит хранилища организации',
+                    'max_document_size_mb' => $limit > 0
+                        ? "Файл превышает лимит размера для организации ({$limit} МБ)"
+                        : 'Файл превышает лимит размера для организации',
+                    default => 'Превышены ограничения demo-доступа для организации',
+                };
+            }
+
+            return $exception->getMessage() ?: 'Ограничение доступа организации';
+        }
+
+        if ($exception instanceof QueryException) {
+            $sqlState = (string) ($exception->errorInfo[0] ?? '');
+            $details = mb_strtolower((string) ($exception->errorInfo[2] ?? $exception->getMessage()));
+
+            if ($sqlState === '23505' && str_contains($details, 'documents_tenant_content_hash_unique')) {
+                return 'Документ с таким содержимым уже загружен в этой организации';
+            }
+
+            if ($sqlState === '23505' && str_contains($details, 'documents_content_hash_unique')) {
+                return 'Документ с таким содержимым уже существует';
+            }
+        }
+
+        $message = mb_strtolower($exception->getMessage());
+
+        if (str_contains($message, 'некорректный формат файла')) {
+            return 'Некорректный формат файла';
+        }
+
+        if (str_contains($message, 'максимальный размер') || str_contains($message, 'слишком большой')) {
+            return 'Файл превышает допустимый размер';
+        }
+
+        if (
+            preg_match('/[а-яё]/iu', $exception->getMessage())
+            && !str_contains($message, 'sqlstate')
+            && !str_contains($message, 'duplicate key')
+            && !str_contains($message, 'insert into')
+        ) {
+            return mb_strimwidth($exception->getMessage(), 0, 240, '...');
+        }
+
+        return 'Не удалось загрузить файл';
     }
 }

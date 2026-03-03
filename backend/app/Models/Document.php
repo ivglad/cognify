@@ -21,6 +21,7 @@ class Document extends Model implements HasMedia
         'name',
         'user_id',
         'tenant_id',
+        'upload_batch_id',
         'content_hash',
         'rag_document_id',
         'rag_job_id',
@@ -37,6 +38,11 @@ class Document extends Model implements HasMedia
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function uploadBatch(): BelongsTo
+    {
+        return $this->belongsTo(DocumentUploadBatch::class, 'upload_batch_id');
     }
 
     protected static function boot()
